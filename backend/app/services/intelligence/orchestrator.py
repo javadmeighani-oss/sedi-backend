@@ -411,6 +411,9 @@ def _post_validation_reason(status: PostGenerationSafetyStatus) -> ReasonCode:
     return ReasonCode.SAFETY_POST_VALIDATION_FAILED_CLOSED
 
 
+REPLAY_WINDOW_SECONDS = 120  # D-559 / DEBT-118: a resend of the same message within this window gets the same introduction
+
+
 class IntelligenceOrchestrator:
     """Stateless gateway: each process() builds a fresh request-scoped context."""
 
@@ -658,6 +661,44 @@ class IntelligenceOrchestrator:
             except Exception:  # noqa: BLE001
                 home = None
             return last_known_place(rows, home)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _replayed_care_nav(self, user_id: int, said: Optional[str]):
+        """D-559 / DEBT-118: the app re-sent the very same message (its wait ran out while a long search was running). When the newest
+        stored turn is that same message, at most 120 s old, and its answer was a deterministic introduction (links or an introduction
+        state stored with it), the SAME answer is returned - the free model never answers a resend with a changed history.
+        Returns (message, links, intro_state) or None (fail-open)."""
+        try:
+            if self._db is None or not said or not said.strip():
+                return None
+            from datetime import datetime, timedelta
+
+            from backend.app.services.i6.consent_service import PERM_READ, has_permission
+            from backend.app.services.i7 import governed_raw
+            from backend.app.services.i7.retention import query_eligible_raw
+
+            if not has_permission(self._db, user_id, PERM_READ):
+                return None
+            rows = query_eligible_raw(self._db, user_id, limit=1) or []
+            last = rows[0] if rows else None
+            if last is None or last.created_at is None:
+                return None
+            if datetime.utcnow() - last.created_at.replace(tzinfo=None) > timedelta(seconds=REPLAY_WINDOW_SECONDS):
+                return None
+            norm = lambda t: " ".join(str(t or "").replace(chr(0x200C), " ").split())  # noqa: E731
+            if norm(getattr(last, "user_message", "")) != norm(said):
+                return None
+            from backend.app.services.i5 import provider_next as _pn
+
+            if _pn.wants_next(said) or _pn.wants_again(said) or _pn.says_not_yet(said) or _pn.confirms_search(said):
+                return None  # «پنج تای بعدی» twice is a request for the NEXT page, never a resend to replay
+            links = governed_raw.links_of_turn(last)
+            state = governed_raw.provider_intro_of_turn(last)
+            reply = str(getattr(last, "sedi_response", "") or "").strip()
+            if not reply or not (links or state):
+                return None
+            return reply, tuple(links), state
         except Exception:  # noqa: BLE001
             return None
 
@@ -1637,15 +1678,16 @@ class IntelligenceOrchestrator:
 
             from backend.app.services.i5 import provider_next as _pn
 
-            _again = _pn.again_reply(self._db, authenticated_user_id, original_user_message, lang)  # D-550: «introduce them again» = the same five
-            _next_req = None if _again is not None else _pn.next_request(self._db, authenticated_user_id, message, lang)  # R-116: «the next five»
-            _known = self._known_place(message, authenticated_user_id) if (_next_req is None and _again is None) else None
+            _replay = self._replayed_care_nav(authenticated_user_id, original_user_message)  # DEBT-118: a resend gets the same answer
+            _again = None if _replay is not None else _pn.again_reply(self._db, authenticated_user_id, original_user_message, lang)  # D-550
+            _next_req = None if (_again is not None or _replay is not None) else _pn.next_request(self._db, authenticated_user_id, message, lang)  # R-116
+            _known = self._known_place(message, authenticated_user_id) if (_next_req is None and _again is None and _replay is None) else None
             if _known:  # R-120: a place the user already gave is not asked again
                 from backend.app.services.i5.care_nav_interview import _swap_place
 
                 message = _swap_place(message, _known, lang)
                 extra_reason_codes.append("R120_PLACE_ALREADY_KNOWN")
-            elif _next_req is None and _again is None:
+            elif _next_req is None and _again is None and _replay is None:
                 _last = self._last_place(message, authenticated_user_id)
                 if _last:  # R-120 am.2: a request without a place uses the place he already gave (named briefly, so he can correct it)
                     message = f"{message.strip()} در {_last}" if lang == "fa" else f"{message.strip()} in {_last}"
@@ -1654,14 +1696,20 @@ class IntelligenceOrchestrator:
 
                         _memory_notes = tuple(_memory_notes) + (_copy.t("care_nav.memory.place_used", lang, place=_last.replace("شهر ", "")),)
                     extra_reason_codes.append("R120_LAST_PLACE_USED")
-            _reason_q = None if (_next_req is not None or _again is not None) else (reason_question(message, lang) if not is_directory_source_question(message) else None)
+            _reason_q = None if (_next_req is not None or _again is not None or _replay is not None) else (reason_question(message, lang) if not is_directory_source_question(message) else None)
             # R-109: reason and place are settled -> the grouped interview comes BEFORE the introduction (the best fit is chosen after)
-            _intake_q = None if (_reason_q or _next_req is not None or _again is not None) else (self._journey_intake(message, lang, authenticated_user_id, said=original_user_message) if (_memory_req is None or self._answering_open_interview(authenticated_user_id)) else None)
-            if _memory_req is not None and not _reason_q and _again is None and self._db is not None:
+            _intake_q = None if (_reason_q or _next_req is not None or _again is not None or _replay is not None) else (self._journey_intake(message, lang, authenticated_user_id, said=original_user_message) if (_memory_req is None or self._answering_open_interview(authenticated_user_id)) else None)
+            if _memory_req is not None and not _reason_q and _again is None and _replay is None and self._db is not None:
                 from backend.app.services.care_journey import journey as _cj
 
                 _cj.track(self._db, authenticated_user_id, _memory_req.tier_text or message, lang)  # the follow-up starts even though no interview is asked (urgency from the ORIGINAL complaint)
-            if _again is not None:
+            if _replay is not None:
+                care_nav_handled = True
+                directory_message, directory_links, directory_intro_state = _replay[0], _replay[1], _replay[2]
+                extra_reason_codes.append("D559_RESEND_REPLAYED")
+                skip_generator = True
+                clarification_message = None
+            elif _again is not None:
                 care_nav_handled = True
                 directory_message = _again.message
                 directory_links = tuple(_again.links)
