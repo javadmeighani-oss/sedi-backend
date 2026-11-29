@@ -1495,6 +1495,11 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'الهاتف: {phone}',
         'en': 'phone: {phone}',
     },
+    'care_nav.hit.days_service': {
+        'fa': 'روزهای کاری طبق صفحه: {days}',
+        'ar': 'أيام العمل حسب الصفحة: {days}',
+        'en': 'open days on the page: {days}',
+    },
     'care_nav.hit.days': {
         'fa': 'روزهای ویزیت طبق صفحه: {days}',
         'ar': 'أيام الزيارة حسب الصفحة: {days}',

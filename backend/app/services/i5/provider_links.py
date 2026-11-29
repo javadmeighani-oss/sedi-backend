@@ -109,8 +109,8 @@ def links_for_identities(identities: Iterable[Any], language: Optional[str], spe
             phone = " ".join(str(getattr(ident, "phone", None) or "").split())
             if phone:
                 item["phone"] = phone[:40]
-        if item and item["url"] not in seen:
-            seen.add(item["url"])
+        if item and (item["url"], name) not in seen:  # D-572: one listing page can introduce several places
+            seen.add((item["url"], name))
             out.append(item)
         if len(out) >= MAX_LINKS:
             break

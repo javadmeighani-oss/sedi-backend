@@ -48,6 +48,10 @@ _V = {
     "pool_only": {"fa": "فقط استخر", "ar": "المسبح فقط", "en": "just the pool"},
     "women": {"fa": "سالن زنانه", "ar": "صالون نسائي", "en": "women's salon"},
     "men": {"fa": "سالن مردانه", "ar": "صالون رجالي", "en": "men's salon"},
+    "muscle": {"fa": "عضله‌سازی", "ar": "بناء العضلات", "en": "building muscle"},
+    "weight_loss": {"fa": "کاهش وزن", "ar": "إنقاص الوزن", "en": "losing weight"},
+    "fitness": {"fa": "تناسب اندام", "ar": "اللياقة", "en": "fitness"},
+    "no_injury": {"fa": "آسیب یا بیماری خاصی ندارد", "ar": "لا إصابة ولا مرض", "en": "no injury or condition"},
     "in_person": {"fa": "حضوری", "ar": "حضورياً", "en": "in person"},
     "online": {"fa": "آنلاین", "ar": "عبر الإنترنت", "en": "online"},
 }
@@ -82,6 +86,17 @@ _CUES: dict = {
         ("online", re.compile(r"آنلاین|اینترنتی|مجازی|\bonline\b|عبر\s+الإنترنت|أونلاين", re.I), False),
         ("in_person", re.compile(r"حضوری|\bin\s+person\b|حضوري|حضورياً", re.I), False),
     ),
+    "goal": (
+        # an INTENT to build muscle, never a mention of muscles («درد عضله») (Codex P2, PR 237)
+        ("muscle", re.compile(r"عضله\s*سازی|عضله‌سازی|عضله\s*بسازم|حجم\s*بگیرم|حجم\s*گرفتن|بدن\s*بسازم|\b(?:build|gain|building|gaining)\s+muscle|\bbulk(?:ing)?\b|بناء\s+العضلات", re.I), False),
+        ("weight_loss", re.compile(r"کاهش\s*وزن|لاغر|چربی\s*سوزی|وزن\s*کم|\blose\s+weight|\bweight\s+loss|إنقاص\s+الوزن|تخسيس", re.I), False),
+        ("fitness", re.compile(r"تناسب|فیتنس|آمادگی\s*جسمانی|\bfitness\b|\bin\s+shape\b|لياقة", re.I), False),
+    ),
+    "injury": (
+        # «آسیب ندارم» IS the answer (a negation by itself); «بدنم سالم است» only when its clause is not negated (Codex P2, PR 237)
+        ("no_injury", re.compile(r"آسیب(?:ی)?\s*ندارم|مشکل(?:ی)?\s*ندارم|بیماری(?:\s*خاصی)?\s*ندارم|\bno\s+injur|لا\s+إصابة", re.I), True),
+        ("no_injury", re.compile(r"(?:بدنم|بدن)\s*سالم|سالمم|\bhealthy\b|سليم", re.I), False),
+    ),
     "salon": (
         ("women", re.compile(r"زنانه|\bwomen'?s?\b|\bladies\b|نسائي", re.I), False),
         ("men", re.compile(r"مردانه|\bmen'?s?\b|\bbarber\b|رجالي", re.I), False),
@@ -89,6 +104,12 @@ _CUES: dict = {
 }
 _CLAUSES = re.compile(r"[،,؛;.!?؟\n]+|\s+(?:ولی|اما|but|however|لكن|بل)\s+", re.I)
 _NEGATED = re.compile(r"(?:^|\s)(?:نه|نمی|نمي|ن(?:دار|یست|ميخوا|می‌خوا|می‌تون|میتون)\S*)|\b(?:not|no|never|can'?t|cannot|don'?t|won'?t)\b|n't\b|(?:^|\s)(?:لا|لست|ليس|لن)(?:\s|$)", re.I)
+_HEALTH_ISSUE = re.compile(
+    r"دیابت|قند|فشار\s*خون|درد|آسیب\s*دیده|آسم|قلب|بیماری\s+\S+\s+دارم|مشکل\s+\S+\s+دارم|جراحی|"
+    r"\bdiabet|\bpain\b|\bhurt|\binjured\b|\basthma\b|\bheart\b|\bblood\s+pressure\b|\bsurgery\b|\bi\s+have\s+(?:a|an)\s+\w+\s+(?:condition|problem)\b|"
+    r"سكري|ألم|ضغط\s+الدم|ربو|قلب|إصابة\s+في",
+    re.I,
+)
 _SINGLE = re.compile(r"مجرد|فرزند\s*ندار|بچه\s*ندار|\bsingle\b|\bno\s+(?:kids|children)\b|أعزب|عزباء|ليس\s+لدي\s+أطفال", re.I)
 
 
@@ -104,6 +125,8 @@ def cues(field: str, text: str, language: Optional[str] = "fa") -> dict[str, str
     clauses = [(c, bool(_NEGATED.search(c))) for c in (x.strip() for x in _CLAUSES.split(t)) if c]
     out: dict[str, str] = {}
     for slot in SLOTS.get(field, ()):
+        if slot == "injury" and _HEALTH_ISSUE.search(t):
+            continue  # «آسیب ندارم ولی دیابت دارم»: a stated condition - never stored as «nothing» (Codex P2, PR 237)
         for value_key, rx, negation_ok in _CUES.get((field, slot), _CUES.get(slot, ())):
             if any(rx.search(c) and (negation_ok or not negated) for c, negated in clauses):
                 out[slot] = _V[value_key][lang]
