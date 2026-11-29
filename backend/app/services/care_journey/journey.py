@@ -109,7 +109,19 @@ def intake_message(db: Any, user_id: int, request_text: str, language: str, *, i
             if sv is None or not sv.intake:
                 return None
             lang = language if language in ("fa", "ar", "en") else "en"
-            return sedi_copy.t("journey.intake.lead_service", lang) + "\n\n" + sedi_copy.t(_key("interview", area), lang)
+            # R-124: what the user already told Sedi about this field is never asked again - only the missing slots
+            from backend.app.services.care_journey import preferences as _prefs
+
+            known = _prefs.known(db, user_id, area, lang)
+            if not known:
+                return sedi_copy.t("journey.intake.lead_service", lang) + "\n\n" + sedi_copy.t(_key("interview", area), lang)
+            missing = _prefs.missing(area, known)
+            asks = _prefs.questions(area, missing, lang)
+            if not asks:
+                return None  # everything is known: search now (the list ends with «یادم هست: …»)
+            marker = sedi_copy.variants(MARKER_KEY, lang)[0]
+            return (sedi_copy.t("journey.intake.lead_service", lang) + "\n\n" + _prefs.remembered_line(area, known, lang) + "\n\n"
+                    + marker[:1].upper() + marker[1:] + ": " + asks)
         tier = tier_for(request_text, language)
         if tier is None:
             return None
@@ -167,8 +179,13 @@ def results_block(db: Any, user_id: int, request_text: str, language: str, expla
         lang = language if language in ("fa", "ar", "en") else "en"
         area = area_of(request_text)
         if is_service_area(area):  # R-122 am.1: a service list ends with the field's practical tip (no care chain, no urgent line)
+            from backend.app.services.care_journey import preferences as _prefs
+
             key = f"journey.care.{area}"
-            return sedi_copy.t(key, lang) if sedi_copy.has(key) else None
+            parts = [_prefs.remembered_line(area, _prefs.known(db, user_id, area, lang), lang),  # R-124: Sedi shows she remembers
+                     sedi_copy.t(key, lang) if sedi_copy.has(key) else ""]
+            text = "\n\n".join(p for p in parts if p)
+            return text or None
         if tier_for(request_text, language) is None or not _journey_open(db, user_id):
             return None
         if explanations:
@@ -444,7 +461,12 @@ def record_answer(
         if not (is_interview_reply(last_sedi_reply) or _guide_asked(last_user_message, last_sedi_reply, language, context)):
             return False
         if is_service_interview_reply(last_sedi_reply):
-            return False  # «سه روز در هفته، در خانه» answers a gym / pool / salon question: a preference, never a symptom episode (Codex P2, PR 233)
+            # «سه روز در هفته، در خانه» answers a gym / pool / salon question: a PREFERENCE, never a symptom episode (Codex P2, PR 233);
+            # R-124: it is remembered as that field's preferences (deterministic cues now; the LLM extractor adds the rest)
+            from backend.app.services.care_journey import preferences as _prefs
+
+            _prefs.record_answer(db, user_id, last_sedi_reply, answer, language)
+            return False
         text = " ".join(answer.split())[:90]
         if len(text) < 3:
             return False

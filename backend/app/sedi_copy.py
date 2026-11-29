@@ -2457,6 +2457,137 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'إذا كان هدفك إنقاص الوزن أو زيادته فأخصائي التغذية يساعدك أيضاً مع التمرين؛ للاقتراح اكتب «اقترح لي أخصائي تغذية».',
         'en': 'If your goal is losing or gaining weight, a nutrition specialist helps alongside the training; to find one write «find a nutrition specialist».',
     },
+    # ---- R-124 (D-565/D-566): remembered service preferences - one question per slot, asked only when unknown ----
+    'care_nav.links.open_on_service': {
+        'fa': 'صفحه در {site}',
+        'ar': 'الصفحة على {site}',
+        'en': 'Page on {site}',
+    },
+    'journey.remembered': {
+        'fa': 'یادم هست: {items}.',
+        'ar': 'أتذكّر: {items}.',
+        'en': 'I remember: {items}.',
+    },
+    'journey.slot.swim.for_whom': {
+        'fa': 'برای خودت می‌خواهی یا برای فرزندت؟',
+        'ar': 'هل هو لك أم لطفلك؟',
+        'en': 'Is it for you or your child?',
+    },
+    'journey.slot.swim.skill': {
+        'fa': 'شنا بلدی یا می‌خواهی یاد بگیری؟',
+        'ar': 'هل تجيد السباحة أم تريد أن تتعلمها؟',
+        'en': 'Can you swim, or do you want to learn?',
+    },
+    'journey.slot.swim.mode': {
+        'fa': 'آموزش شنا می‌خواهی یا فقط استخر؟',
+        'ar': 'تريد دروس سباحة أم المسبح فقط؟',
+        'en': 'Swimming lessons or just the pool?',
+    },
+    'journey.slot.swim.time': {
+        'fa': 'چه روزها و ساعت‌هایی برایت مناسب است؟',
+        'ar': 'ما الأيام والأوقات المناسبة لك؟',
+        'en': 'Which days and times suit you?',
+    },
+    'journey.slot.swim.company': {
+        'fa': 'تنها می‌روی یا با دوستان و خانواده؟',
+        'ar': 'هل تذهب وحدك أم مع الأصدقاء أو العائلة؟',
+        'en': 'Do you go alone or with friends or family?',
+    },
+    'journey.slot.gym.goal': {
+        'fa': 'هدفت از باشگاه چیست: کاهش وزن، عضله‌سازی یا تناسب اندام؟',
+        'ar': 'ما هدفك من النادي: إنقاص الوزن أو بناء العضلات أو اللياقة؟',
+        'en': 'What is your goal at the gym: weight loss, muscle or fitness?',
+    },
+    'journey.slot.gym.injury': {
+        'fa': 'آسیب یا بیماری خاصی داری که مربی باید بداند؟',
+        'ar': 'هل عندك إصابة أو مرض يجب أن يعرفه المدرب؟',
+        'en': 'Any injury or condition the coach should know about?',
+    },
+    'journey.slot.gym.days': {
+        'fa': 'چند روز در هفته می‌توانی بروی؟',
+        'ar': 'كم يوماً في الأسبوع يمكنك الذهاب؟',
+        'en': 'How many days a week can you go?',
+    },
+    'journey.slot.yoga.kind': {
+        'fa': 'یوگا می‌خواهی یا پیلاتس؟',
+        'ar': 'تريد اليوغا أم البيلاتس؟',
+        'en': 'Yoga or pilates?',
+    },
+    'journey.slot.yoga.goal': {
+        'fa': 'برای آرامش، انعطاف یا کمردرد؟',
+        'ar': 'للاسترخاء أو المرونة أو ألم الظهر؟',
+        'en': 'For relaxation, flexibility or back pain?',
+    },
+    'journey.slot.yoga.format': {
+        'fa': 'کلاس گروهی برایت بهتر است یا خصوصی؟',
+        'ar': 'هل يناسبك صف جماعي أم خاص؟',
+        'en': 'Group class or private?',
+    },
+    'journey.slot.trainer.goal': {
+        'fa': 'هدفت از مربی چیست؟',
+        'ar': 'ما هدفك من المدرب؟',
+        'en': 'What is your goal with a trainer?',
+    },
+    'journey.slot.trainer.days': {
+        'fa': 'چند روز در هفته وقت داری؟',
+        'ar': 'كم يوماً في الأسبوع عندك؟',
+        'en': 'How many days a week do you have?',
+    },
+    'journey.slot.trainer.place': {
+        'fa': 'در باشگاه تمرین می‌کنی یا در خانه؟',
+        'ar': 'تتمرن في النادي أم في البيت؟',
+        'en': 'At a gym or at home?',
+    },
+    'journey.slot.hydro.purpose': {
+        'fa': 'برای چه چیزی آب‌درمانی می‌خواهی: درد مفاصل و کمر، بعد از آسیب، یا آرامش؟',
+        'ar': 'لأي غرض تريد العلاج المائي: ألم المفاصل والظهر، بعد إصابة، أم الاسترخاء؟',
+        'en': 'What is the hydrotherapy for: joint or back pain, after an injury, or relaxation?',
+    },
+    'journey.slot.hydro.heart': {
+        'fa': 'بیماری قلبی یا فشار خون داری؟',
+        'ar': 'هل عندك مرض قلبي أو ضغط دم؟',
+        'en': 'Do you have a heart condition or high blood pressure?',
+    },
+    'journey.slot.massage.purpose': {
+        'fa': 'ماساژ را برای آرامش می‌خواهی یا برای درد و گرفتگی عضله؟',
+        'ar': 'تريد التدليك للاسترخاء أم لألم العضلات وتشنجها؟',
+        'en': 'Is the massage for relaxation or for muscle pain and tightness?',
+    },
+    'journey.slot.massage.area': {
+        'fa': 'کدام قسمت بدنت؟',
+        'ar': 'في أي جزء من الجسم؟',
+        'en': 'Which part of your body?',
+    },
+    'journey.slot.massage.therapist': {
+        'fa': 'ماساژدرمانگر خانم می‌خواهی یا آقا؟',
+        'ar': 'تفضّل معالجة أم معالجاً؟',
+        'en': 'Would you prefer a female or male therapist?',
+    },
+    'journey.slot.nutrition_coach.goal': {
+        'fa': 'هدفت چیست: کاهش وزن، افزایش وزن یا عادت‌های غذایی بهتر؟',
+        'ar': 'ما هدفك: إنقاص الوزن أو زيادته أو عادات غذائية أفضل؟',
+        'en': 'What is your goal: losing weight, gaining weight or better eating habits?',
+    },
+    'journey.slot.nutrition_coach.mode': {
+        'fa': 'برنامه را حضوری می‌خواهی یا آنلاین؟',
+        'ar': 'تريد المتابعة حضورياً أم عبر الإنترنت؟',
+        'en': 'In person or online?',
+    },
+    'journey.slot.beauty.service': {
+        'fa': 'چه خدمتی می‌خواهی: مو، ناخن، پوست یا آرایش؟',
+        'ar': 'ما الخدمة التي تريدها: الشعر أو الأظافر أو البشرة أو المكياج؟',
+        'en': 'Which service do you want: hair, nails, skin or make-up?',
+    },
+    'journey.slot.beauty.salon': {
+        'fa': 'سالن زنانه یا مردانه؟',
+        'ar': 'صالون نسائي أم رجالي؟',
+        'en': 'A women\'s or men\'s salon?',
+    },
+    'journey.slot.beauty.day': {
+        'fa': 'برای چه روزی؟',
+        'ar': 'لأي يوم؟',
+        'en': 'For which day?',
+    },
     'journey.care.chest': {
         'fa': 'تا رسیدن به پزشک: فعالیت سنگین نکن، زمان و شدت دردها را یادداشت کن و فهرست داروها و نوار یا آزمایش‌های قبلی را آماده کن. اگر درد شدید شد یا تنگی نفس، عرق سرد یا درد به دست و فک آمد، فوراً به اورژانس برو یا ۱۱۵ را بگیر.',
         'ar': 'حتى موعد الطبيب: تجنّب المجهود الشاق، دوّن وقت الألم وشدته، وجهّز قائمة أدويتك وتخطيط القلب أو التحاليل السابقة. وإن اشتد الألم أو ظهر ضيق في التنفس أو عرق بارد أو ألم في الذراع والفك فاذهب فوراً إلى الطوارئ.',

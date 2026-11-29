@@ -664,6 +664,28 @@ class IntelligenceOrchestrator:
         except Exception:  # noqa: BLE001
             return None
 
+    def _remember_turn(self, user_id: int, said: Optional[str], lang: str) -> None:
+        """R-124 am.1: a turn answered on a deterministic path (doctor / pool list, interview, reminder…) reaches memory through the SAME
+        pipeline as a model turn - the stated-facts extractor now, the LLM extractor in the background (it reads Sedi's question as
+        context). Before, only model turns were ever extracted. Fail-open, consent-gated inside."""
+        if self._db is None or not said or not said.strip():
+            return
+        try:
+            from backend.app.services.knowledge.conversation_extraction_service import process_message as kc_process_message
+
+            kc_process_message(db=self._db, user_id=user_id, text=said, language=lang or "fa", source_message_id=None)
+        except Exception:  # noqa: BLE001
+            try:
+                self._db.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+        try:
+            from backend.app.services.knowledge.llm_memory_extractor_v2 import schedule_llm_extraction
+
+            schedule_llm_extraction(user_id, said, lang or "fa", answers_a_question=True)
+        except Exception:  # noqa: BLE001
+            pass
+
     def _replayed_care_nav(self, user_id: int, said: Optional[str]):
         """D-559 / DEBT-118: the app re-sent the very same message (its wait ran out while a long search was running). When the newest
         stored turn is that same message, at most 120 s old, and its answer was a deterministic introduction (links or an introduction
@@ -2582,6 +2604,8 @@ class IntelligenceOrchestrator:
                     from backend.app.services.i7.governed_raw import attach_provider_intro
 
                     attach_provider_intro(self._db, user_id=authenticated_user_id, sedi_response=out_message.strip(), state=directory_intro_state)
+                if saved_turn is not None:
+                    self._remember_turn(authenticated_user_id, original_user_message, out_language)
             except Exception:
                 try:
                     self._db.rollback()

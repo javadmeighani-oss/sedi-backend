@@ -57,6 +57,7 @@ ALLOWED_KEYS: Dict[str, List[str]] = {
     "preferences": [
         "communication_style",
         "notification_preferences",
+        "service_preferences",  # R-124: {field: {slot: text}} - pool / gym / salon … what the user told Sedi (care_journey.preferences)
         "language_preference",
         "interests",
         "timezone",
