@@ -1490,10 +1490,10 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'en': 'Based on what you told me, it is best that a doctor sees you within the next day or two.',
     },
     # ---- care navigation: facts confirmed against the provider's own page (J3-b, D-407)
-    'care_nav.hit.phone_unverified': {
-        'fa': 'تلفن (تأییدنشده): {phone}',
-        'ar': 'الهاتف (غير مؤكد): {phone}',
-        'en': 'phone (not verified): {phone}',
+    'care_nav.hit.phone_unverified': {  # R-122: the number as the page publishes it, no doubt in front of it
+        'fa': 'تلفن: {phone}',
+        'ar': 'الهاتف: {phone}',
+        'en': 'phone: {phone}',
     },
     'care_nav.hit.days': {
         'fa': 'روزهای ویزیت طبق صفحه: {days}',
@@ -1564,6 +1564,16 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'fa': 'این همان پزشکانی است که معرفی کردم:',
         'ar': 'هؤلاء هم الأطباء أنفسهم الذين عرّفتك بهم:',
         'en': 'These are the same doctors I introduced:',
+    },
+    'care_nav.again.not_yet': {
+        'fa': 'اشکالی ندارد؛ این همان پزشکانی است که معرفی کردم:',
+        'ar': 'لا بأس؛ هؤلاء هم الأطباء أنفسهم الذين عرّفتك بهم:',
+        'en': 'That is fine; these are the doctors I introduced:',
+    },
+    'care_nav.booking.encourage': {
+        'fa': 'با یکی از پزشکانی که معرفی کردم تماس بگیر و وقت ویزیت را با من هماهنگ کن. اگر هیچ‌کدام مناسب نبود، بگو تا پنج پزشک بعدی را بیاورم.',
+        'ar': 'اتصل بأحد الأطباء الذين عرّفتك بهم ونسّق موعد الزيارة معي. وإذا لم يناسبك أي منهم فقل لي لأحضر الخمسة التالين.',
+        'en': 'Call one of the doctors I introduced and plan the visit with me. If none of them suits you, say so and I will bring the next five.',
     },
     'care_nav.again.close': {
         'fa': 'با هر کدام تماس گرفتی یا وقت گرفتی، به من بگو. اگر هیچ‌کدام مناسب نبود، بگو تا پنج پزشک بعدی را بیاورم.',
@@ -2220,6 +2230,232 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'fa': 'الان وضعیتت چطور است؟',
         'ar': 'كيف حالك الآن؟',
         'en': 'How are you doing right now?',
+    },
+    # ---- R-122 / R-122 am.1 (D-554, D-555): one profile per field and service ----
+    'journey.intake.lead_service': {
+        'fa': 'پیش از معرفی، چند نکته را بدانم تا مناسب\u200cترین گزینه را برایت پیدا کنم.',
+        'ar': 'قبل أن أقترح، أريد أن أعرف بعض النقاط لأجد لك الخيار الأنسب.',
+        'en': 'Before I introduce any, let me know a few things so I can find the best fit for you.',
+    },
+    'care_nav.intro.head_service': {
+        'fa': 'این\u200cها را برایت پیدا کردم:',
+        'ar': 'وجدتُ لك هذه الأماكن:',
+        'en': 'Here is what I found for you:',
+    },
+    'care_nav.intro.close_service': {
+        'fa': 'تماس بگیر، شرایط و ساعت\u200cها را بپرس و نتیجه را به من بگو تا با هم ادامه بدهیم.',
+        'ar': 'اتصل واسأل عن الشروط والأوقات، ثم أخبرني بالنتيجة لنكمل معاً.',
+        'en': 'Call them, ask about their terms and hours, and tell me how it went so we can carry on together.',
+    },
+    'journey.interview.dental': {
+        'fa': 'برای اینکه دقیق\u200cتر کمکت کنم: کدام دندان یا کدام قسمت دهانت اذیتت می\u200cکند و از کی؟ درد با سرما و گرما یا هنگام جویدن بیشتر می\u200cشود، یا تورم و خونریزی لثه داری؟ یا برای چکاپ، جرم\u200cگیری یا زیبایی می\u200cخواهی بروی؟',
+        'ar': 'لأساعدك بدقة أكبر: أي سن أو أي جزء من فمك يزعجك ومنذ متى؟ هل يزداد الألم مع البارد والساخن أو عند المضغ، أو عندك تورم أو نزيف في اللثة؟ أم تريد فحصاً أو تنظيفاً أو تجميلاً؟',
+        'en': 'So I can help you more precisely: Which tooth or which part of your mouth bothers you, and since when? Does it hurt more with cold, heat or chewing, or do you have swelling or bleeding gums? Or is it for a check-up, cleaning or cosmetic work?',
+    },
+    'journey.interview.eye': {
+        'fa': 'برای اینکه دقیق\u200cتر کمکت کنم: چه چیزی در چشمت تغییر کرده و از کی؟ تاری دید، قرمزی، درد یا خارش داری؟ یا برای معاینه و تعویض عینک می\u200cخواهی بروی؟',
+        'ar': 'لأساعدك بدقة أكبر: ما الذي تغيّر في عينك ومنذ متى؟ هل عندك تشوش في الرؤية أو احمرار أو ألم أو حكة؟ أم تريد فحصاً أو تغيير النظارة؟',
+        'en': 'So I can help you more precisely: What has changed in your eye, and since when? Blurred vision, redness, pain or itching? Or is it for an eye test or new glasses?',
+    },
+    'journey.interview.skin': {
+        'fa': 'برای اینکه دقیق\u200cتر کمکت کنم: مشکل پوستت کجای بدن است و از کی شروع شده؟ خارش، جوش، لکه یا ریزش مو داری؟ چیزی هم رویش زده\u200cای؟',
+        'ar': 'لأساعدك بدقة أكبر: أين مشكلة الجلد في جسمك ومنذ متى بدأت؟ هل هي حكة أو حبوب أو بقع أو تساقط شعر؟ وهل وضعت عليها شيئاً؟',
+        'en': 'So I can help you more precisely: Where on your body is the skin problem, and when did it start? Itching, spots, patches or hair loss? Have you put anything on it?',
+    },
+    'journey.interview.msk': {
+        'fa': 'برای اینکه دقیق\u200cتر کمکت کنم: درد یا محدودیت حرکتی کجای بدنت است و از کی؟ بعد از ضربه یا فعالیت خاصی شروع شد؟ با حرکت بیشتر می\u200cشود یا در استراحت هم هست؟',
+        'ar': 'لأساعدك بدقة أكبر: أين الألم أو صعوبة الحركة في جسمك ومنذ متى؟ هل بدأ بعد ضربة أو نشاط معيّن؟ هل يزداد مع الحركة أم يبقى في الراحة أيضاً؟',
+        'en': 'So I can help you more precisely: Where is the pain or stiffness, and since when? Did it start after a blow or a particular activity? Does it get worse with movement or stay at rest too?',
+    },
+    'journey.interview.mind': {
+        'fa': 'برای اینکه دقیق\u200cتر کمکت کنم: این روزها چه چیزی بیشتر از همه ذهنت را درگیر کرده و از کی؟ روی خواب، کار یا رابطه\u200cهایت اثر گذاشته است؟',
+        'ar': 'لأساعدك بدقة أكبر: ما الذي يشغل بالك أكثر هذه الأيام ومنذ متى؟ هل أثّر على نومك أو عملك أو علاقاتك؟',
+        'en': 'So I can help you more precisely: What has been on your mind most these days, and since when? Has it affected your sleep, work or relationships?',
+    },
+    'journey.interview.women': {
+        'fa': 'برای اینکه دقیق\u200cتر کمکت کنم: برای چه موضوعی می\u200cخواهی متخصص زنان را ببینی: بارداری، دوره\u200cهای ماهانه، درد یا چکاپ؟ از کی این موضوع شروع شده است؟',
+        'ar': 'لأساعدك بدقة أكبر: لأي موضوع تريدين زيارة طبيبة النساء: الحمل أو الدورة الشهرية أو ألم أو فحص؟ ومنذ متى بدأ؟',
+        'en': 'So I can help you more precisely: What is the visit for: pregnancy, periods, pain or a check-up? When did it start?',
+    },
+    'journey.interview.child': {
+        'fa': 'برای اینکه دقیق\u200cتر کمکت کنم: کودک چند سال دارد و چه چیزی نگرانت کرده است؟ از کی شروع شده و تب، بی\u200cاشتهایی یا بی\u200cحالی هم دارد؟',
+        'ar': 'لأساعدك بدقة أكبر: كم عمر الطفل وما الذي يقلقك؟ منذ متى بدأ، وهل عنده حرارة أو فقدان شهية أو خمول؟',
+        'en': 'So I can help you more precisely: How old is the child and what worries you? Since when, and is there fever, poor appetite or unusual tiredness?',
+    },
+    'journey.interview.ent': {
+        'fa': 'برای اینکه دقیق\u200cتر کمکت کنم: مشکل در گوش، حلق یا بینی است و از کی؟ درد، کم\u200cشنوایی، گرفتگی یا خونریزی بینی داری؟',
+        'ar': 'لأساعدك بدقة أكبر: هل المشكلة في الأذن أو الحلق أو الأنف ومنذ متى؟ هل عندك ألم أو ضعف في السمع أو انسداد أو نزيف من الأنف؟',
+        'en': 'So I can help you more precisely: Is it the ear, throat or nose, and since when? Pain, hearing loss, blockage or nosebleeds?',
+    },
+    'journey.interview.nutrition': {
+        'fa': 'برای اینکه دقیق\u200cتر کمکت کنم: هدفت از دیدن متخصص تغذیه چیست: کاهش یا افزایش وزن، قند و چربی، یا برنامهٔ غذایی سالم\u200cتر؟ قد و وزنت را هم بگو.',
+        'ar': 'لأساعدك بدقة أكبر: ما هدفك من زيارة أخصائي التغذية: إنقاص الوزن أو زيادته، السكر والدهون، أم نظام غذائي أصح؟ واذكر طولك ووزنك.',
+        'en': 'So I can help you more precisely: What is your goal with a nutrition specialist: losing or gaining weight, blood sugar and fats, or a healthier diet? Tell me your height and weight too.',
+    },
+    'journey.interview.swim': {
+        'fa': 'برای اینکه دقیق\u200cتر کمکت کنم: برای خودت می\u200cخواهی یا برای فرزندت؟ آموزش شنا می\u200cخواهی یا فقط استخر؟ چه روزها و ساعت\u200cهایی برایت مناسب است؟',
+        'ar': 'لأساعدك بدقة أكبر: هل هو لك أم لطفلك؟ تريد تعلّم السباحة أم المسبح فقط؟ وما الأيام والأوقات المناسبة لك؟',
+        'en': 'So I can help you more precisely: Is it for you or your child? Swimming lessons or just a pool? Which days and times suit you?',
+    },
+    'journey.interview.gym': {
+        'fa': 'برای اینکه دقیق\u200cتر کمکت کنم: هدفت از باشگاه چیست: کاهش وزن، عضله\u200cسازی یا تناسب اندام؟ آسیب یا بیماری خاصی داری که مربی باید بداند؟',
+        'ar': 'لأساعدك بدقة أكبر: ما هدفك من النادي: إنقاص الوزن أو بناء العضلات أو اللياقة؟ هل عندك إصابة أو مرض يجب أن يعرفه المدرب؟',
+        'en': 'So I can help you more precisely: What is your goal at the gym: weight loss, muscle or general fitness? Any injury or condition the coach should know about?',
+    },
+    'journey.interview.yoga': {
+        'fa': 'برای اینکه دقیق\u200cتر کمکت کنم: یوگا می\u200cخواهی یا پیلاتس، و برای آرامش، انعطاف یا کمردرد؟ کلاس گروهی برایت بهتر است یا خصوصی؟',
+        'ar': 'لأساعدك بدقة أكبر: تريد اليوغا أم البيلاتس، وللاسترخاء أو المرونة أو ألم الظهر؟ هل يناسبك صف جماعي أم خاص؟',
+        'en': 'So I can help you more precisely: Yoga or pilates, and for relaxation, flexibility or back pain? Group class or private?',
+    },
+    'journey.interview.trainer': {
+        'fa': 'برای اینکه دقیق\u200cتر کمکت کنم: هدفت از مربی چیست و چند روز در هفته وقت داری؟ در باشگاه تمرین می\u200cکنی یا در خانه؟',
+        'ar': 'لأساعدك بدقة أكبر: ما هدفك من المدرب وكم يوماً في الأسبوع عندك؟ تتمرن في النادي أم في البيت؟',
+        'en': 'So I can help you more precisely: What is your goal with a trainer and how many days a week do you have? At a gym or at home?',
+    },
+    'journey.interview.hydro': {
+        'fa': 'برای اینکه دقیق\u200cتر کمکت کنم: برای چه چیزی آب\u200cدرمانی می\u200cخواهی: درد مفاصل و کمر، بعد از آسیب، یا آرامش؟ بیماری قلبی یا فشار خون داری؟',
+        'ar': 'لأساعدك بدقة أكبر: لأي غرض تريد العلاج المائي: ألم المفاصل والظهر، بعد إصابة، أم الاسترخاء؟ هل عندك مرض قلبي أو ضغط دم؟',
+        'en': 'So I can help you more precisely: What is the hydrotherapy for: joint or back pain, after an injury, or relaxation? Do you have a heart condition or high blood pressure?',
+    },
+    'journey.interview.massage': {
+        'fa': 'برای اینکه دقیق\u200cتر کمکت کنم: ماساژ را برای آرامش می\u200cخواهی یا برای درد و گرفتگی عضله، و کجای بدنت؟ ماساژدرمانگر خانم می\u200cخواهی یا آقا؟',
+        'ar': 'لأساعدك بدقة أكبر: تريد التدليك للاسترخاء أم لألم العضلات وتشنجها، وفي أي جزء من الجسم؟ تفضّل معالجة أم معالجاً؟',
+        'en': 'So I can help you more precisely: Is the massage for relaxation or for muscle pain and tightness, and where? Would you prefer a female or male therapist?',
+    },
+    'journey.interview.nutrition_coach': {
+        'fa': 'برای اینکه دقیق\u200cتر کمکت کنم: هدفت چیست: کاهش وزن، افزایش وزن یا عادت\u200cهای غذایی بهتر؟ برنامه را حضوری می\u200cخواهی یا آنلاین؟',
+        'ar': 'لأساعدك بدقة أكبر: ما هدفك: إنقاص الوزن أو زيادته أو عادات غذائية أفضل؟ تريد المتابعة حضورياً أم عبر الإنترنت؟',
+        'en': 'So I can help you more precisely: What is your goal: losing weight, gaining weight or better eating habits? In person or online?',
+    },
+    'journey.interview.beauty': {
+        'fa': 'برای اینکه دقیق\u200cتر کمکت کنم: چه خدمتی می\u200cخواهی: مو، ناخن، پوست یا آرایش؟ برای چه روزی، و سالن زنانه یا مردانه؟',
+        'ar': 'لأساعدك بدقة أكبر: ما الخدمة التي تريدها: الشعر أو الأظافر أو البشرة أو المكياج؟ لأي يوم، وصالون نسائي أم رجالي؟',
+        'en': "So I can help you more precisely: Which service do you want: hair, nails, skin or make-up? For which day, and a women's or men's salon?",
+    },
+    'journey.care.dental': {
+        'fa': 'تا رسیدن به دندانپزشک: با سمت دیگر دهان بجو، غذای خیلی سرد، داغ و شیرین نخور و دهانت را با آب\u200cنمک ولرم بشوی. اگر درد خیلی شدید شد، به نزدیک\u200cترین درمانگاه دندانپزشکی شبانه\u200cروزی برو.',
+        'ar': 'حتى موعد طبيب الأسنان: امضغ بالجهة الأخرى، وتجنّب الطعام البارد جداً والساخن والحلو، واغسل فمك بماء دافئ وملح. وإذا اشتد الألم كثيراً فاذهب إلى أقرب عيادة أسنان تعمل على مدار الساعة.',
+        'en': 'Until you see the dentist: chew on the other side, avoid very cold, hot and sweet food, and rinse with warm salt water. If the pain gets very strong, go to the nearest 24-hour dental clinic.',
+    },
+    'journey.care.eye': {
+        'fa': 'تا رسیدن به چشم\u200cپزشک: چشمت را نمال، لنز نگذار و به صفحه\u200cها کمتر نگاه کن.',
+        'ar': 'حتى موعد طبيب العيون: لا تفرك عينك ولا تضع العدسات وقلّل النظر إلى الشاشات.',
+        'en': 'Until you see the eye doctor: do not rub your eye, leave contact lenses out and spend less time on screens.',
+    },
+    'journey.care.skin': {
+        'fa': 'تا رسیدن به متخصص پوست: آن قسمت را نخاران، محصول تازه\u200cای رویش نزن و از آفتاب دورش نگه دار.',
+        'ar': 'حتى موعد طبيب الجلد: لا تحكّ المكان ولا تضع عليه منتجاً جديداً وأبعده عن الشمس.',
+        'en': 'Until you see the dermatologist: do not scratch it, put no new product on it and keep it out of the sun.',
+    },
+    'journey.care.msk': {
+        'fa': 'تا رسیدن به پزشک: به آن قسمت فشار نیاور، بار سنگین بلند نکن و دو سه بار در روز کمپرس سرد بگذار.',
+        'ar': 'حتى موعد الطبيب: لا تضغط على المكان ولا ترفع أحمالاً ثقيلة، وضع كمادات باردة مرتين أو ثلاثاً في اليوم.',
+        'en': 'Until you see the doctor: take the load off that area, lift nothing heavy and use a cold pack two or three times a day.',
+    },
+    'journey.care.mind': {
+        'fa': 'تا آن موقع: هر روز کمی پیاده\u200cروی کن، ساعت خوابت را ثابت نگه دار و هر وقت فشار زیاد شد با من حرف بزن.',
+        'ar': 'حتى ذلك الحين: امشِ قليلاً كل يوم وحافظ على موعد نومك، وتحدّث معي كلما زاد الضغط.',
+        'en': 'Until then: walk a little every day, keep a steady sleep time and talk to me whenever it gets heavy.',
+    },
+    'journey.care.women': {
+        'fa': 'تا رسیدن به پزشک: زمان و شدت علائمت را یادداشت کن و تاریخ آخرین دوره\u200cات را هم بنویس.',
+        'ar': 'حتى موعد الطبيبة: سجّلي وقت الأعراض وشدتها، وتاريخ آخر دورة شهرية.',
+        'en': 'Until the visit: note when your symptoms come and how strong they are, and the date of your last period.',
+    },
+    'journey.care.child': {
+        'fa': 'تا رسیدن به پزشک: به کودک مایعات کافی بده، تبش را اندازه بگیر و یادداشت کن.',
+        'ar': 'حتى موعد الطبيب: أعطِ الطفل سوائل كافية وقِس حرارته وسجّلها.',
+        'en': 'Until the visit: give the child enough fluids, and measure and note the temperature.',
+    },
+    'journey.care.ent': {
+        'fa': 'تا رسیدن به پزشک: مایعات گرم بنوش، چیزی داخل گوشت نکن و زمان علائم را یادداشت کن.',
+        'ar': 'حتى موعد الطبيب: اشرب سوائل دافئة ولا تُدخل شيئاً في أذنك وسجّل وقت الأعراض.',
+        'en': 'Until the visit: drink warm fluids, put nothing in your ear and note when the symptoms come.',
+    },
+    'journey.care.nutrition': {
+        'fa': 'تا آن موقع: سه روز هر چه می\u200cخوری و می\u200cنوشی را یادداشت کن تا با متخصص دقیق\u200cتر برنامه بریزید.',
+        'ar': 'حتى ذلك الحين: سجّل لمدة ثلاثة أيام كل ما تأكله وتشربه لتضعا خطة أدق مع الأخصائي.',
+        'en': 'Until then: write down everything you eat and drink for three days so the plan with the specialist is more precise.',
+    },
+    'journey.care.swim': {
+        'fa': 'پیش از اولین جلسه: کلاه و عینک شنا آماده کن و یک ساعت قبلش غذای سنگین نخور.',
+        'ar': 'قبل أول جلسة: جهّز قبعة ونظارة السباحة ولا تأكل وجبة ثقيلة قبلها بساعة.',
+        'en': 'Before the first session: get a swim cap and goggles ready, and skip heavy food in the hour before.',
+    },
+    'journey.care.gym': {
+        'fa': 'از شدت کم شروع کن، پیش از هر تمرین ده دقیقه گرم کن و آب کافی بنوش.',
+        'ar': 'ابدأ بشدة خفيفة، وقم بالإحماء عشر دقائق قبل كل تمرين واشرب ماءً كافياً.',
+        'en': 'Start light, warm up for ten minutes before every session and drink enough water.',
+    },
+    'journey.care.yoga': {
+        'fa': 'در جلسهٔ اول به مربی بگو کجای بدنت درد یا محدودیت دارد و حرکت\u200cها را آهسته شروع کن.',
+        'ar': 'في الجلسة الأولى أخبر المدرب أين عندك ألم أو محدودية، وابدأ الحركات ببطء.',
+        'en': 'In the first session, tell the instructor where you have pain or limits, and start the moves slowly.',
+    },
+    'journey.care.trainer': {
+        'fa': 'در جلسهٔ اول هدفت و هر آسیب یا بیماری را به مربی بگو تا برنامه را به اندازهٔ تو بچیند.',
+        'ar': 'في الجلسة الأولى أخبر المدرب بهدفك وبأي إصابة أو مرض ليضع خطة تناسبك.',
+        'en': 'In the first session, tell the trainer your goal and any injury or condition so the plan fits you.',
+    },
+    'journey.care.hydro': {
+        'fa': 'اگر بیماری قلبی یا فشار خون داری، اول با پزشکت هماهنگ کن و در آب گرم بیشتر از پانزده دقیقه نمان.',
+        'ar': 'إذا كان عندك مرض قلبي أو ضغط دم فنسّق أولاً مع طبيبك، ولا تبقَ في الماء الساخن أكثر من خمس عشرة دقيقة.',
+        'en': 'If you have a heart condition or high blood pressure, check with your doctor first and stay no longer than fifteen minutes in hot water.',
+    },
+    'journey.care.massage': {
+        'fa': 'به ماساژدرمانگر بگو کجا درد داری و اگر فشار زیاد بود همان لحظه بگو. بعد از ماساژ آب کافی بنوش.',
+        'ar': 'أخبر المعالج أين الألم، وقل له فوراً إذا كان الضغط قوياً. واشرب ماءً كافياً بعد التدليك.',
+        'en': 'Tell the therapist where it hurts and speak up at once if the pressure is too strong. Drink enough water afterwards.',
+    },
+    'journey.care.nutrition_coach': {
+        'fa': 'تا اولین جلسه، سه روز هر چه می\u200cخوری را یادداشت کن تا برنامه از عادت\u200cهای خودت شروع شود.',
+        'ar': 'حتى الجلسة الأولى سجّل لمدة ثلاثة أيام كل ما تأكله، لتبدأ الخطة من عاداتك.',
+        'en': 'Until the first session, note everything you eat for three days so the plan starts from your own habits.',
+    },
+    'journey.care.beauty': {
+        'fa': 'اگر به محصولی حساسیت داری، پیش از شروع به سالن بگو.',
+        'ar': 'إذا كانت عندك حساسية من أي منتج فأخبر الصالون قبل البدء.',
+        'en': 'If you are sensitive to any product, tell the salon before they start.',
+    },
+    'journey.care.emergency.dental': {
+        'fa': 'اگر درد خیلی شدید شد، به نزدیک\u200cترین درمانگاه دندانپزشکی شبانه\u200cروزی برو. فقط اگر تورم صورت یا گردن با سختی بلع یا نفس همراه شد، همان لحظه به اورژانس بیمارستان برو.',
+        'ar': 'إذا اشتد الألم كثيراً فاذهب إلى أقرب عيادة أسنان تعمل على مدار الساعة. وفقط إذا رافق تورمَ الوجه أو الرقبة صعوبةٌ في البلع أو التنفس فاذهب فوراً إلى طوارئ المستشفى.',
+        'en': 'If the pain gets very strong, go to the nearest 24-hour dental clinic. Only if swelling of the face or neck comes with trouble swallowing or breathing, go to a hospital emergency room at once.',
+    },
+    'journey.care.emergency.eye': {
+        'fa': 'اگر دیدت ناگهان کم شد یا درد چشمت خیلی شدید شد، همان روز به اورژانس چشم\u200cپزشکی برو.',
+        'ar': 'إذا ضعف نظرك فجأة أو اشتد ألم العين كثيراً، فاذهب في اليوم نفسه إلى طوارئ العيون.',
+        'en': 'If your sight drops suddenly or the eye pain gets very strong, go to an eye emergency service the same day.',
+    },
+    'journey.care.emergency.msk': {
+        'fa': 'اگر بی\u200cحسی یا ضعف ناگهانی در دست یا پا پیدا کردی، یا کنترل ادرار را از دست دادی، همان لحظه به اورژانس برو.',
+        'ar': 'إذا ظهر خدر أو ضعف مفاجئ في اليد أو الساق، أو فقدت التحكم في البول، فاذهب فوراً إلى الطوارئ.',
+        'en': 'If sudden numbness or weakness appears in an arm or leg, or you lose bladder control, go to the emergency room at once.',
+    },
+    'care_nav.related.msk': {
+        'fa': 'در کنار ارتوپد، فیزیوتراپی و ورزش در آب هم به بهبودت کمک می\u200cکند؛ برای معرفی بنویس «کلینیک فیزیوتراپی» یا «آب\u200cدرمانی».',
+        'ar': 'إلى جانب طبيب العظام، يساعدك العلاج الطبيعي والتمارين في الماء أيضاً؛ للاقتراح اكتب «علاج طبيعي» أو «علاج مائي».',
+        'en': 'Alongside the orthopaedist, physiotherapy and water exercise also help you recover; to find them write «physiotherapy clinic» or «hydrotherapy».',
+    },
+    'care_nav.related.mind': {
+        'fa': 'در کنار درمان، یوگا و پیاده\u200cروی منظم هم به آرامشت کمک می\u200cکند؛ برای معرفی کلاس بنویس «کلاس یوگا».',
+        'ar': 'إلى جانب العلاج، تساعدك اليوغا والمشي المنتظم على الهدوء؛ لاقتراح صف اكتب «صف يوغا».',
+        'en': 'Alongside treatment, yoga and regular walking help you feel calmer; to find a class write «yoga class».',
+    },
+    'care_nav.related.nutrition': {
+        'fa': 'برنامهٔ غذایی با ورزش منظم نتیجهٔ بهتری می\u200cدهد؛ برای معرفی باشگاه یا مربی بنویس «باشگاه ورزشی».',
+        'ar': 'النظام الغذائي يعطي نتيجة أفضل مع رياضة منتظمة؛ لاقتراح نادٍ أو مدرب اكتب «نادي رياضي».',
+        'en': 'A diet works better with regular exercise; to find a gym or trainer write «gym».',
+    },
+    'care_nav.related.gym': {
+        'fa': 'اگر هدفت کاهش یا افزایش وزن است، متخصص تغذیه هم کنار ورزش کمکت می\u200cکند؛ برای معرفی بنویس «متخصص تغذیه».',
+        'ar': 'إذا كان هدفك إنقاص الوزن أو زيادته فأخصائي التغذية يساعدك أيضاً مع الرياضة؛ للاقتراح اكتب «أخصائي تغذية».',
+        'en': 'If your goal is losing or gaining weight, a nutrition specialist helps alongside the exercise; to find one write «nutrition specialist».',
+    },
+    'care_nav.related.trainer': {
+        'fa': 'اگر هدفت کاهش یا افزایش وزن است، متخصص تغذیه هم کنار تمرین کمکت می\u200cکند؛ برای معرفی بنویس «متخصص تغذیه».',
+        'ar': 'إذا كان هدفك إنقاص الوزن أو زيادته فأخصائي التغذية يساعدك أيضاً مع التمرين؛ للاقتراح اكتب «أخصائي تغذية».',
+        'en': 'If your goal is losing or gaining weight, a nutrition specialist helps alongside the training; to find one write «nutrition specialist».',
     },
     'journey.care.chest': {
         'fa': 'تا رسیدن به پزشک: فعالیت سنگین نکن، زمان و شدت دردها را یادداشت کن و فهرست داروها و نوار یا آزمایش‌های قبلی را آماده کن. اگر درد شدید شد یا تنگی نفس، عرق سرد یا درد به دست و فک آمد، فوراً به اورژانس برو یا ۱۱۵ را بگیر.',

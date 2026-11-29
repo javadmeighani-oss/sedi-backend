@@ -100,6 +100,104 @@ _PERSON_RX = _compile(tuple(w for sp in _SPECIALTIES for w in sp.persons))
 _BY_NAME = {sp.canonical: sp for sp in _SPECIALTIES}
 
 
+class Service(NamedTuple):
+    """R-122 am.1: a non-medical health / wellness / beauty service, found like a provider (online search, five per introduction)."""
+    canonical: str   # Persian name used in replies and in the stored introduction
+    field: str       # profile key: journey.interview.{field} / journey.care.{field} (one profile table in the copy catalog)
+    aliases: tuple   # fa / ar / en words
+    query: str       # how such places are named in a web search («استخر و آموزش شنا در تهرانپارس»)
+    intake: bool = True  # ask the field's questions before the search (a shop needs none)
+
+
+_SERVICES: tuple[Service, ...] = (
+    Service("استخر و آموزش شنا", "swim", ("استخر", "شنا", "مربی شنا", "کلاس شنا", "آموزش شنا", "swimming", "swim", "swimming pool", "pool",
+                                          "مسبح", "سباحة", "السباحة", "مدرب سباحة"), "استخر و آموزش شنا"),
+    Service("باشگاه ورزشی", "gym", ("باشگاه ورزشی", "باشگاه بدنسازی", "بدنسازی", "باشگاه", "فیتنس", "جیم", "gym", "fitness club", "fitness center",
+                                    "نادي رياضي", "صالة رياضية", "صالة الألعاب الرياضية"), "باشگاه ورزشی"),
+    Service("کلاس یوگا و پیلاتس", "yoga", ("یوگا", "پیلاتس", "کلاس یوگا", "مربی یوگا", "yoga", "pilates", "يوغا", "بيلاتس"), "کلاس یوگا و پیلاتس"),
+    Service("مربی ورزشی", "trainer", ("مربی ورزش", "مربی ورزشی", "مربی بدنسازی", "مربی شخصی", "مربی خصوصی", "personal trainer", "fitness trainer",
+                                     "sport coach", "مدرب رياضي", "مدرب شخصي"), "مربی ورزشی خصوصی"),
+    Service("آب‌درمانی", "hydro", ("آب درمانی", "آبدرمانی", "هیدروتراپی", "استخر آب گرم", "جکوزی", "سونا", "اسپا", "hydrotherapy", "spa", "sauna",
+                                  "العلاج المائي", "علاج مائي", "سبا", "ساونا"), "مرکز آب‌درمانی"),
+    Service("ماساژ", "massage", ("ماساژ", "ماساژ درمانی", "ماساژدرمانی", "ماساژور", "massage", "masseur", "massage therapist", "تدليك", "مساج"),
+            "مرکز ماساژ"),
+    Service("مربی تغذیه", "nutrition_coach", ("مربی تغذیه", "مربی رژیم", "مشاور رژیم", "nutrition coach", "diet coach", "مدرب تغذية"),
+            "مربی و مشاور تغذیه"),
+    Service("سالن زیبایی و آرایشگاه", "beauty", ("سالن زیبایی", "آرایشگاه", "آرایشگاه زنانه", "آرایشگاه مردانه", "سالن آرایش", "آرایشگر", "میکاپ",
+                                                "کاشت ناخن", "کاشت مژه", "اصلاح مو", "پیرایش", "beauty salon", "hair salon", "barber", "barbershop",
+                                                "nail salon", "صالون تجميل", "صالون", "حلاق", "كوافير"), "سالن زیبایی و آرایشگاه"),
+    Service("فروشگاه لوازم آرایشی و بهداشتی", "cosmetics_shop", ("لوازم آرایشی", "آرایشی بهداشتی", "آرایشی و بهداشتی", "فروشگاه آرایشی",
+                                                               "محصولات آرایشی", "cosmetics", "cosmetics store", "cosmetic store", "beauty shop",
+                                                               "beauty store", "مستحضرات تجميل", "مستحضرات التجميل"),
+            "فروشگاه لوازم آرایشی و بهداشتی", False),
+    Service("فروشگاه تجهیزات پزشکی", "health_shop", ("تجهیزات پزشکی", "لوازم پزشکی", "لوازم مراقبت سلامت", "فروشگاه سلامت", "medical supply",
+                                                    "medical supplies", "medical equipment", "health store", "مستلزمات طبية", "معدات طبية"),
+            "فروشگاه تجهیزات پزشکی", False),
+)
+SERVICE_FIELDS = frozenset(sv.field for sv in _SERVICES)
+_SERVICE_RX = [(sv, _compile(sv.aliases)) for sv in _SERVICES]
+_SERVICE_BY_NAME = {sv.canonical: sv for sv in _SERVICES}
+_DOCTOR_WORD = re.compile(r"(?<![a-z" + _LETTERS + r"])(?:دکتر|پزشک|متخصص|doctor|physician|specialist|طبیب|دکتور)(?![a-z" + _LETTERS + r"])")
+# the field profile of each specialty (one table; the copy catalog holds the interview / care / urgent line per field)
+_FIELD_BY_SPECIALTY = {"قلب": "chest", "دندانپزشکی": "dental", "چشم": "eye", "پوست": "skin", "ارتوپدی": "msk", "فیزیوتراپی": "msk",
+                       "روانپزشکی": "mind", "روان‌شناسی": "mind", "زنان": "women", "اطفال": "child", "گوش و حلق و بینی": "ent",
+                       "تغذیه": "nutrition"}
+
+
+def find_service(text: str) -> Optional[Service]:
+    """The non-medical service named in ``text`` (the longest word wins), or None. A doctor request («متخصص تغذیه», «دکتر پوست») and
+    physiotherapy (a clinic request, R-119) stay with the doctors. Never raises."""
+    try:
+        t = fold(text)
+        best: tuple[int, Optional[Service], str] = (0, None, "")
+        for sv, rx in _SERVICE_RX:
+            if rx is None:
+                continue
+            for m in rx.finditer(t):
+                if len(m.group(0)) > best[0]:
+                    best = (len(m.group(0)), sv, m.group(0))
+        if best[1] is None:
+            return None
+        spec = find_specialty(text)
+        if spec == "فیزیوتراپی" or (spec and _DOCTOR_WORD.search(t) and find_specialty(best[2]) != spec):
+            return None
+        return best[1]
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def service_named(canonical: Optional[str]) -> Optional[Service]:
+    return _SERVICE_BY_NAME.get(canonical or "")
+
+
+def field_of(text: str) -> str:
+    """The profile key of a request: a service field, a specialty field, or "" (the caller decides chest / generic)."""
+    sv = find_service(text)
+    if sv is not None:
+        return sv.field
+    return _FIELD_BY_SPECIALTY.get(find_specialty(text) or "", "")
+
+
+def is_bare_field_word(text: str) -> bool:
+    """«دندانپزشک», «متخصص قلب», "a dentist": only the field's name (and filler) - not an explanation of what happened."""
+    t = fold(text)
+    if not t or len(t) > 40:
+        return False
+    named = find_specialty(text) or (find_service(text).canonical if find_service(text) else None)
+    if not named:
+        return False
+    rest = t
+    for _sp, rx in _ALIAS_RX + [(None, r) for _s, r in _SERVICE_RX]:
+        if rx is not None:
+            rest = rx.sub(" ", rest)
+    rest = _DOCTOR_WORD.sub(" ", rest)
+    words = [w for w in re.findall(r"[a-z" + _LETTERS + r"]+", rest) if w not in _BARE_FILLER]
+    return not words
+
+
+_BARE_FILLER = frozenset(fold(w) for w in "یه یک برای پیش رفتن بروم برم می خوام میخوام میخواهم خوب یک a an the to see go i want need for a good please لطفا".split())
+
+
 def find_specialty(text: str) -> Optional[str]:
     """The canonical Persian specialty named in ``text`` (the LONGEST matching word wins), or None. Never raises."""
     try:

@@ -105,7 +105,7 @@ def test_facade_adds_web_results_with_caveat_and_the_link_only_when_asked(monkey
     assert res.status == cn.STATUS_VERIFIED and "WEB_SEARCH_ENRICHED" in res.identity_notes
     # Javad 2026-11-19: the link is shown only when the user asks for the source; the unverified caveat always stays
     assert "کلینیک قلب شیراز" in res.user_message and "https://dr-heart.ir/contact" not in res.user_message
-    assert "تأیید نشده" in res.user_message  # unverified-site caveat
+    assert cn.UNVERIFIED_WEB_NOTE["fa"] in res.user_message  # untrusted-site note (R-122 wording: where it came from + call first, no doubt)
     asked = cn.query_governed_directory(None, cn.parse_care_nav_request("یه متخصص قلب در شیراز معرفی کن و منبعش را هم بگو", language="fa"))
     assert "https://dr-heart.ir/contact" in asked.user_message
 
@@ -114,9 +114,9 @@ def test_facade_trusted_listing_has_link_only_when_asked_and_no_caveat(monkeypat
     web = wl.validate_results([_r()], city="شیراز")
     cn = _facade(monkeypatch, [], web)
     res = cn.query_governed_directory(None, cn.parse_care_nav_request("یه متخصص قلب در شیراز معرفی کن", language="fa"))
-    assert "https://www.paziresh24.com/dr/x/" not in res.user_message and "تأیید نشده" not in res.user_message
+    assert "https://www.paziresh24.com/dr/x/" not in res.user_message and cn.UNVERIFIED_WEB_NOTE["fa"] not in res.user_message
     asked = cn.query_governed_directory(None, cn.parse_care_nav_request("یه متخصص قلب در شیراز معرفی کن و منبعش را هم بگو", language="fa"))
-    assert "https://www.paziresh24.com/dr/x/" in asked.user_message and "تأیید نشده" not in asked.user_message
+    assert "https://www.paziresh24.com/dr/x/" in asked.user_message and cn.UNVERIFIED_WEB_NOTE["fa"] not in asked.user_message
 
 
 def test_facade_does_not_search_when_governed_has_enough(monkeypatch):

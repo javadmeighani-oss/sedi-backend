@@ -170,6 +170,7 @@ _ENTITY_WORDS = {
     "SPECIALTY_CENTER": ("clinic or medical center", "کلینیک یا مرکز درمانی"),
     "LABORATORY": ("medical laboratory", "آزمایشگاه"),
     "PHARMACY": ("pharmacy", "داروخانه"),
+    "SERVICE": ("place", "مکان"),
 }
 
 
@@ -184,7 +185,13 @@ def build_query(entity: str, specialty: Optional[str], city: Optional[str], prov
     word = fa if ir else en
     doctor_by_specialty = entity == "SPECIALIST" and bool(specialty) and ir
     center_by_service = entity == "SPECIALTY_CENTER" and bool(specialty) and ir  # R-119: «کلینیک فیزیوتراپی در پردیس» is how such places are named
-    if doctor_by_specialty:
+    service_by_name = entity == "SERVICE" and bool(specialty)  # R-122 am.1: «استخر و آموزش شنا در تهرانپارس»
+    if service_by_name:
+        from backend.app.services.i5 import specialty_lexicon as _sl
+
+        sv = _sl.service_named(specialty)
+        what = (sv.query if sv else specialty) if ir else (sv.aliases[0] if sv else specialty)
+    elif doctor_by_specialty:
         what = f"متخصص {specialty}"
     elif center_by_service:
         what = f"کلینیک {specialty}"
@@ -195,7 +202,7 @@ def build_query(entity: str, specialty: Optional[str], city: Optional[str], prov
     if "high_rating" in qualifiers:
         what += " با امتیاز بالا" if ir else " highly rated"
     where = ", ".join(x for x in (area, city, province) if x)
-    if doctor_by_specialty or center_by_service:
+    if doctor_by_specialty or center_by_service or (service_by_name and ir):
         return f"{what} در {where}"
     return f"{what} {where}" if ir else f"{what} in {where}"
 
@@ -228,6 +235,20 @@ _SCHEMA = {
 }
 
 
+def _service_instructions(country: str) -> str:
+    """R-122 am.1: pools, gyms, trainers, salons, shops - real places with their own page, never a medical claim."""
+    return (
+        "Search the web and return real, currently operating places or providers matching the query (sports clubs, pools, trainers, "
+        "massage / hydrotherapy centres, beauty salons, shops). Copy name, the kind of place (in the specialty field), city, address and "
+        "phone number exactly as the source page publishes them; visit_days = the opening days shown (empty list when not shown); rating and "
+        "rating_count as plain numbers when shown. Use an empty string (or empty list) when a field is not shown. source_url must be the exact "
+        "page the data came from (the place's own site or page, or a well-known listing / map directory"
+        + (" in Iran" if country == "IR" else "")
+        + "). When the query names a neighbourhood or district, return places located in it or nearby first. "
+        "Never invent places, phones or addresses. Return at most 8 results."
+    )
+
+
 def _instructions(country: str) -> str:
     return (
         "Search the web and return real, currently listed healthcare providers matching the query. "
@@ -243,13 +264,13 @@ def _instructions(country: str) -> str:
     )
 
 
-def _call_web_search(query: str, country: str, client: Any = None) -> list[dict[str, Any]]:
+def _call_web_search(query: str, country: str, client: Any = None, entity: str = "") -> list[dict[str, Any]]:
     if client is None:
         client = new_client()
     resp = client.responses.create(
         model=search_model(),
         tools=[{"type": "web_search"}],
-        instructions=_instructions(country),
+        instructions=_service_instructions(country) if entity == "SERVICE" else _instructions(country),
         input=query,
         text={"format": {"type": "json_schema", "name": "providers", "schema": _SCHEMA, "strict": True}},
         **call_options(),
@@ -381,7 +402,7 @@ def _query_variants(query: str, entity: str, country: str) -> list[str]:
         out.append(query.replace("آزمایشگاه", "آزمایشگاه تشخیص طبی", 1) + " آدرس")
     if ir and entity == "SPECIALTY_CENTER" and "کلینیک فیزیوتراپی" in query:  # R-119: the other common name of the same place
         out.append(query.replace("کلینیک فیزیوتراپی", "مرکز فیزیوتراپی", 1))
-    if ir:  # R-089: last try aimed at the Iranian booking / listing sites
+    if ir and entity != "SERVICE":  # R-089: last try aimed at the Iranian booking / listing sites (not for pools, salons, shops)
         site = query + " نوبت‌دهی پذیرش۲۴ دکترتو دکتر دکتر"
         if entity == "SPECIALIST":  # R-114 am.1: for a doctor the booking sites are what find the doctor pages - they come SECOND
             out.insert(1, site)
@@ -417,7 +438,7 @@ def search_web_providers(*, entity: str, specialty: Optional[str], city: Optiona
             if not _take_request_budget():  # R-114 am.1: one request never drains the daily cap (area + rings share this budget)
                 incomplete = True
                 break
-            found = _call_web_search(variant, country, client)
+            found = _call_web_search(variant, country, client, entity=entity) if entity == "SERVICE" else _call_web_search(variant, country, client)
             # the specialty filter runs on the RAW answer, BEFORE the candidate limit and INSIDE the retry loop: wrong specialties neither use up
             # the slots nor end the search - the other wordings (booking sites, address) are still tried (Codex P2, PR 213)
             raw = _only_the_specialty(found, entity, specialty)

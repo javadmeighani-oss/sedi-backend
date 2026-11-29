@@ -625,7 +625,9 @@ class IntelligenceOrchestrator:
                     break
                 if interview:
                     answer = said if i == 0 else getattr(rows[i - 1], "user_message", None)
-                    if answer and str(answer).strip():
+                    from backend.app.services.i5 import specialty_lexicon as _sl
+
+                    if answer and str(answer).strip() and not _sl.is_bare_field_word(str(answer)):  # «دندانپزشک» explains nothing (D-554)
                         told.append(str(answer))
             return list(reversed(told))
         except Exception:  # noqa: BLE001
@@ -642,7 +644,7 @@ class IntelligenceOrchestrator:
             if not _cn.is_care_navigation_query(message) or place_status(message)[0] != "none":
                 return None
             req = _cn.parse_care_nav_request(message, language="fa")
-            if req.name_hint or req.entity not in (_cn.CareNavEntity.SPECIALIST, _cn.CareNavEntity.SPECIALTY_CENTER):
+            if req.name_hint or req.entity not in (_cn.CareNavEntity.SPECIALIST, _cn.CareNavEntity.SPECIALTY_CENTER, _cn.CareNavEntity.SERVICE):
                 return None
             from backend.app.core.conversation.memory import ConversationMemory
 
@@ -763,7 +765,8 @@ class IntelligenceOrchestrator:
                     def _kind(text: str):  # the provider request kind: entity + specialty (a lab / hospital has no specialty - Codex P2, round 2)
                         if not _cn.is_care_navigation_query(text or ""):
                             return None
-                        return (_cn.parse_care_nav_request(text, language=lang).entity, _sl.find_specialty(text))
+                        _sv = _sl.find_service(text)
+                        return (_cn.parse_care_nav_request(text, language=lang).entity, _sl.find_specialty(text) or (_sv.canonical if _sv else None))
 
                     asked = {_kind(getattr(x, "user_message", None) or "") for x in rows[i:]} - {None}
                     now_kind = _kind(message)
@@ -779,7 +782,8 @@ class IntelligenceOrchestrator:
                     if done and i == 0 and said and not _journey.is_followup_reply(getattr(r, "sedi_response", None)):
                         from backend.app.services.i5.care_nav_interview import _SKIP_INTAKE
 
-                        if not _SKIP_INTAKE.search(said):
+                        # R-122: a service asks its questions once; «دندانپزشک» alone explains nothing - no second round built «from» it
+                        if not _SKIP_INTAKE.search(said) and _sl.find_service(message) is None and not _sl.is_bare_field_word(said):
                             from backend.app.services.care_journey.followup_questions import followup_message
 
                             return followup_message(said, lang, _sl.find_specialty(message))

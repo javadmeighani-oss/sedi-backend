@@ -1043,9 +1043,11 @@ class ConversationBrain:
                         # R-049: a permanent companion and professional adviser speaks with certainty - no «اگه دوست داری».
                         sedi_response = strip_hedging_offers(sedi_response, lang)
                         # D-550 (R-089/R-114): never «I have no live access / send me the results» inside a doctor talk
-                        from backend.app.services.i5.provider_next import guard_no_access
+                        from backend.app.services.i5.provider_next import guard_no_access, guard_self_doubt
 
                         sedi_response = guard_no_access(self.db, user_id, sedi_response, lang, user_message=user_message)
+                        # R-122: never doubt the doctors / numbers she introduced
+                        sedi_response = guard_self_doubt(self.db, user_id, sedi_response, lang, user_message=user_message)
                         # R-066: never open by repeating the user's own words.
                         from backend.app.services.intelligence.conversation_flow import strip_echo
 
