@@ -62,6 +62,8 @@ class CareState:
     resolved_recent: int = 0
     home_city: Optional[str] = None  # R-114: the user's own stated residence (I6 social.home_city / home_area) - never asked again
     home_area: Optional[str] = None
+    preferences: tuple = ()  # R-124: ((field, ((slot, text), …)), …) - what the user told Sedi about pool / gym / salon …
+    household: Optional[str] = None  # R-124: «مجرد است», «فرزند ندارد», «با همسرم زندگی می‌کند» (I6 social.household_context)
 
     @property
     def has_open_journey(self) -> bool:
@@ -206,6 +208,17 @@ def _has_read_consent(db: Any, user_id: int) -> bool:
         return False
 
 
+def _household(db: Any, user_id: int) -> Optional[str]:
+    try:
+        from backend.app.services.i6.memory_writes import get_readonly_fact_or_none
+
+        fact = get_readonly_fact_or_none(db, user_id, "social", "household_context")
+        value = json.loads(fact.value_json) if fact is not None and fact.value_json else None
+        return _clip(value, 60) if isinstance(value, str) and value.strip() else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def get_care_state(db: Any, user_id: int, *, now: Optional[datetime] = None) -> Optional[CareState]:
     """The user's care state through its owners; an empty state without memory-read consent; None when ``db`` is missing or on error."""
     if db is None:
@@ -215,7 +228,12 @@ def get_care_state(db: Any, user_id: int, *, now: Optional[datetime] = None) -> 
         if not _has_read_consent(db, user_id):
             return CareState(user_id=user_id, consent=False)
         area, city = _home(db, user_id)
+        from backend.app.services.care_journey import preferences as _prefs
+
+        prefs = tuple((f, tuple(sorted(s.items()))) for f, s in sorted(_prefs.read(db, user_id).items()))
         return CareState(
+            preferences=prefs,
+            household=_household(db, user_id),
             user_id=user_id,
             consent=True,
             home_area=area,

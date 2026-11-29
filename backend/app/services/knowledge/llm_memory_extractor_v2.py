@@ -227,16 +227,65 @@ def apply_extraction(
     return stored
 
 
-def _call_llm(message: str) -> str:
+def _preferences_instruction() -> str:
+    """R-124: what the user says about a SERVICE (pool, gym, yoga, trainer, hydrotherapy, massage, nutrition coach, salon) - per slot."""
+    from backend.app.services.care_journey.preferences import SLOTS
+
+    fields = "; ".join(f"{f}: {', '.join(s)}" for f, s in SLOTS.items())
+    return (
+        "\nSedi's previous question is given as CONTEXT: read the user's (maybe very short) answer with that question's meaning "
+        "(e.g. question about a pool + answer «شبا باشه» = the time that suits is night).\n"
+        'Also return "preferences":[{"field":"...","slot":"...","value":"<=40 chars, user language","evidence":"exact quote"}] for what the '
+        "user states about one of these services (field: slots): " + fields + ". Only stated facts, never guesses."
+    )
+
+
+def _call_llm(message: str, question: Optional[str] = None) -> str:
     from backend.app.core.conversation import prompts
 
     model = (os.environ.get("SEDI_MEMORY_EXTRACTION_MODEL") or "").strip() or prompts.resolve_openai_chat_model()
+    user = message if not question else f"SEDI ASKED (context only): {question[:400]}\nUSER WROTE: {message}"
     resp = prompts.client.responses.create(
         model=model,
-        input=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": message}],
+        input=[{"role": "system", "content": SYSTEM_PROMPT + _preferences_instruction()}, {"role": "user", "content": user}],
         reasoning={"effort": "low"},
     )
     return (resp.output_text or "").strip()
+
+
+def parse_preferences(raw_text: str, message: str) -> dict[str, dict[str, str]]:
+    """R-124: the validated per-field slot values of one extraction ({} when none) - unknown field / slot / no quote = dropped."""
+    from backend.app.services.care_journey.preferences import MAX_VALUE_CHARS, SLOTS
+
+    try:
+        start, end = raw_text.index("{"), raw_text.rindex("}") + 1
+        data = json.loads(raw_text[start:end])
+    except (ValueError, TypeError, AttributeError):
+        return {}
+    out: dict[str, dict[str, str]] = {}
+    msg = _norm(message)
+    for item in (data.get("preferences") or [])[:12] if isinstance(data, dict) else []:
+        if not isinstance(item, dict):
+            continue
+        field, slot, value = str(item.get("field") or ""), str(item.get("slot") or ""), _clean_item(item.get("value"))
+        if slot not in SLOTS.get(field, ()) or not value or len(value) > MAX_VALUE_CHARS or not _evidence_ok(item.get("evidence"), msg):
+            continue
+        out.setdefault(field, {})[slot] = value
+    return out
+
+
+def _previous_sedi_reply(db: Any, user_id: int, message: str) -> Optional[str]:
+    """Sedi's reply BEFORE this message (the question it answers), through the governed raw reader; None when none / error."""
+    try:
+        from backend.app.services.i7.retention import query_eligible_raw
+
+        rows = list(query_eligible_raw(db, user_id, limit=3) or [])
+        if rows and " ".join(str(getattr(rows[0], "user_message", "") or "").split()) == " ".join(str(message or "").split()):
+            rows = rows[1:]
+        reply = str(getattr(rows[0], "sedi_response", "") or "").strip() if rows else ""
+        return reply[-400:] or None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def run_llm_extraction(
@@ -253,11 +302,20 @@ def run_llm_extraction(
 
         if not has_permission(db, user_id, PERM_WRITE):  # no memory.write: do not even call the model
             return {"facts": 0, "events": 0}
-        raw = (llm_call or _call_llm)(message)
+        question = _previous_sedi_reply(db, user_id, message)  # R-124: the answer is read with Sedi's question
+        raw = llm_call(message) if llm_call is not None else _call_llm(message, question)
         candidates, events = parse_and_validate(raw, message)
-        if not candidates and not events:
-            return {"facts": 0, "events": 0}
-        return apply_extraction(db, user_id, candidates, events, language)
+        prefs = parse_preferences(raw, message)
+        stored = {"facts": 0, "events": 0}
+        if candidates or events:
+            stored = apply_extraction(db, user_id, candidates, events, language)
+        if prefs:
+            from backend.app.services.care_journey import preferences as _prefs
+
+            for field, slots in prefs.items():
+                if _prefs.remember(db, user_id, field, slots, source="llm_memory_v2"):
+                    stored["facts"] += 1
+        return stored
     except Exception:
         logger.exception("llm memory extraction failed (non-critical)")
         return {"facts": 0, "events": 0}
@@ -267,16 +325,18 @@ _last_run: dict[int, float] = {}
 _RATE_SECONDS = 8.0
 
 
-def _worth_extracting(message: str) -> bool:
+def _worth_extracting(message: str, answers_a_question: bool = False) -> bool:
     t = " ".join((message or "").split())
+    if answers_a_question and len(t) >= 2:
+        return True  # R-124: «شبا باشه» answers Sedi's question - short, but full of meaning
     if len(t) < MIN_MESSAGE_CHARS:
         return False
     return not (t.endswith(("؟", "?")) and len(t) < 60)
 
 
-def schedule_llm_extraction(user_id: int, message: str, language: str = "fa") -> bool:
+def schedule_llm_extraction(user_id: int, message: str, language: str = "fa", *, answers_a_question: bool = False) -> bool:
     """Fire-and-forget background pass after the chat reply. Off unless the flag is on; True when a thread was started."""
-    if not llm_extraction_enabled() or not _worth_extracting(message):
+    if not llm_extraction_enabled() or not _worth_extracting(message, answers_a_question):
         return False
     now = time.monotonic()
     if now - _last_run.get(user_id, 0.0) < _RATE_SECONDS:

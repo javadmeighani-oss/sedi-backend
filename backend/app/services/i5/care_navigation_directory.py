@@ -729,6 +729,10 @@ def _web_identities(request: "CareNavRequest") -> tuple[VerifiedDirectoryIdentit
         qualifiers=request.qualifiers,
         exclude_names=tuple(request.exclude_names or ()),  # «next five»: a new page, not the cached first five (Codex P2, PR 233)
     )
+    from backend.app.services.i5 import provider_links as _pl
+
+    # D-563: a result whose page is not a safe link gets no card, so it is not introduced (the count then matches the cards)
+    results = [r for r in results if _pl.safe_url(str(r.get("source_url") or ""))]
     return _identities_from_rows(results, request)
 
 
@@ -991,7 +995,8 @@ def _links_of(result: CareNavResult, req: "CareNavRequest") -> list:
         from backend.app.services.i5 import provider_links
 
         if result.identities:
-            return provider_links.links_for_identities(result.identities, req.language, specialty=req.specialty_or_service)
+            return provider_links.links_for_identities(result.identities, req.language, specialty=req.specialty_or_service,
+                                                       service=req.entity is CareNavEntity.SERVICE)
         if result.status == STATUS_NO_VERIFIED and (req.city or req.area):
             return provider_links.links_for_search(directory_search_links(req), req.language)
     except Exception:  # noqa: BLE001 - links are an enrichment: the text answer never breaks

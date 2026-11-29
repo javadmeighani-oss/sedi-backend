@@ -180,6 +180,13 @@ def _household(sentence: str) -> List[Stated]:
     m = re.search(r"با\s+(همسرم|خانواده|خانواده‌ام|مادرم|پدرم|فرزندم|فرزندانم|بچه‌هام|والدینم)\s+زندگی\s+می[‌ ]?کنم", sentence)
     if m:
         return [Stated("household_context", f"با {m.group(1)} زندگی می‌کند", _conf(sentence), "stated_household_with")]
+    # R-124 (Javad 2026-11-29: «صدی باید بفهمد که من مجرد هستم»): marital status / children, first person, no negation
+    if re.search(r"(?:^|\s)(?:من\s+)?مجرد(?:\s+هستم|م)(?:\s|$|[.،!])|\bi(?:'m|\s+am)\s+single\b", sentence, re.I):
+        return [Stated("household_context", "single" if sentence.isascii() else "مجرد است", _conf(sentence), "stated_household_single")]
+    if re.search(r"(?:^|\s)(?:من\s+)?(?:متأهل|متاهل)(?:\s+هستم|م)(?:\s|$|[.،!])|ازدواج\s+کرده‌?ام|\bi(?:'m|\s+am)\s+married\b", sentence, re.I):
+        return [Stated("household_context", "married" if sentence.isascii() else "متأهل است", _conf(sentence), "stated_household_married")]
+    if re.search(r"(?:بچه|فرزند)\s+ندارم|\bi\s+(?:have\s+no|don'?t\s+have\s+(?:any\s+)?)\s*(?:kids|children)\b", sentence, re.I):
+        return [Stated("household_context", "no children" if sentence.isascii() else "فرزند ندارد", _conf(sentence), "stated_household_no_children")]
     return []
 
 

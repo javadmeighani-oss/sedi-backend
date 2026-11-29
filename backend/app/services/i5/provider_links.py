@@ -27,6 +27,8 @@ _SITE_NAMES = {
     "doctoreto.com": {"fa": "دکترتو", "ar": "Doctoreto", "en": "Doctoreto"},
     "nobat.ir": {"fa": "نوبت", "ar": "Nobat", "en": "Nobat"},
     "irimc.org": {"fa": "نظام پزشکی", "ar": "IRIMC", "en": "Medical Council"},
+    "t.me": {"fa": "تلگرام", "ar": "تيليغرام", "en": "Telegram"},  # D-563: pools / salons often publish on their own channel
+    "instagram.com": {"fa": "اینستاگرام", "ar": "إنستغرام", "en": "Instagram"},
 }
 _URL = re.compile(r"https?://[^\s<>«»\"']+", re.I)
 _SOURCE_LEAD = re.compile(r"[؛;،,]?\s*(?:منبع|المصدر|source)\s*[:：]\s*$", re.I)
@@ -80,7 +82,7 @@ def provider_label(name: str, specialty: Optional[str], site: str) -> str:
     return " — ".join(p for p in parts if p)
 
 
-def links_for_identities(identities: Iterable[Any], language: Optional[str], specialty: Optional[str] = None) -> list[dict]:
+def links_for_identities(identities: Iterable[Any], language: Optional[str], specialty: Optional[str] = None, *, service: bool = False) -> list[dict]:
     """One provider link per verified result that carries its own page («دکتر الف — متخصص پوست — پذیرش۲۴»)."""
     lang = _lang(language)
     out: list[dict] = []
@@ -101,7 +103,8 @@ def links_for_identities(identities: Iterable[Any], language: Optional[str], spe
             note = getattr(ident, "note", None)
             if note:
                 item["note"] = str(note)[:200]
-            item["link_text"] = sedi_copy.t("care_nav.links.open_on", lang, site=site_name(url, lang))
+            # D-563: a pool / gym / salon page is not a «doctor page»
+            item["link_text"] = sedi_copy.t("care_nav.links.open_on_service" if service else "care_nav.links.open_on", lang, site=site_name(url, lang))
             item["index"] = len(out) + 1  # R-120 am.3: doctors are numbered 1..5 (+ the one «worth the trip»)
             phone = " ".join(str(getattr(ident, "phone", None) or "").split())
             if phone:

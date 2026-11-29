@@ -116,7 +116,9 @@ def _doctors(db: Any, user_id: int, rows: list, chain: list, now: datetime, lang
         if not spec:
             return None
         count = int(state.get("shown") or 0) or min(5, len(state.get("names") or ())) or 5
-        if state.get("entity") == "SPECIALTY_CENTER":
+        if state.get("entity") == "SERVICE":
+            kind = spec  # D-563: «امروز ۴ استخر و آموزش شنا …», never «متخصص استخر»
+        elif state.get("entity") == "SPECIALTY_CENTER":
             kind = sedi_copy.t("opener.last.kind.center", lang, specialty=spec)
         elif spec.startswith(("پزشک", "طبيب", "general")):
             kind = spec
