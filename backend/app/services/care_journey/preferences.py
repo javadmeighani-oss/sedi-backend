@@ -87,7 +87,8 @@ _CUES: dict = {
         ("in_person", re.compile(r"حضوری|\bin\s+person\b|حضوري|حضورياً", re.I), False),
     ),
     "goal": (
-        ("muscle", re.compile(r"عضله|حجم\s*بگیرم|حجم\s*گرفتن|\bmuscle|\bbulk|عضلات", re.I), False),
+        # an INTENT to build muscle, never a mention of muscles («درد عضله») (Codex P2, PR 237)
+        ("muscle", re.compile(r"عضله\s*سازی|عضله‌سازی|عضله\s*بسازم|حجم\s*بگیرم|حجم\s*گرفتن|بدن\s*بسازم|\b(?:build|gain|building|gaining)\s+muscle|\bbulk(?:ing)?\b|بناء\s+العضلات", re.I), False),
         ("weight_loss", re.compile(r"کاهش\s*وزن|لاغر|چربی\s*سوزی|وزن\s*کم|\blose\s+weight|\bweight\s+loss|إنقاص\s+الوزن|تخسيس", re.I), False),
         ("fitness", re.compile(r"تناسب|فیتنس|آمادگی\s*جسمانی|\bfitness\b|\bin\s+shape\b|لياقة", re.I), False),
     ),
@@ -103,6 +104,12 @@ _CUES: dict = {
 }
 _CLAUSES = re.compile(r"[،,؛;.!?؟\n]+|\s+(?:ولی|اما|but|however|لكن|بل)\s+", re.I)
 _NEGATED = re.compile(r"(?:^|\s)(?:نه|نمی|نمي|ن(?:دار|یست|ميخوا|می‌خوا|می‌تون|میتون)\S*)|\b(?:not|no|never|can'?t|cannot|don'?t|won'?t)\b|n't\b|(?:^|\s)(?:لا|لست|ليس|لن)(?:\s|$)", re.I)
+_HEALTH_ISSUE = re.compile(
+    r"دیابت|قند|فشار\s*خون|درد|آسیب\s*دیده|آسم|قلب|بیماری\s+\S+\s+دارم|مشکل\s+\S+\s+دارم|جراحی|"
+    r"\bdiabet|\bpain\b|\bhurt|\binjured\b|\basthma\b|\bheart\b|\bblood\s+pressure\b|\bsurgery\b|\bi\s+have\s+(?:a|an)\s+\w+\s+(?:condition|problem)\b|"
+    r"سكري|ألم|ضغط\s+الدم|ربو|قلب|إصابة\s+في",
+    re.I,
+)
 _SINGLE = re.compile(r"مجرد|فرزند\s*ندار|بچه\s*ندار|\bsingle\b|\bno\s+(?:kids|children)\b|أعزب|عزباء|ليس\s+لدي\s+أطفال", re.I)
 
 
@@ -118,6 +125,8 @@ def cues(field: str, text: str, language: Optional[str] = "fa") -> dict[str, str
     clauses = [(c, bool(_NEGATED.search(c))) for c in (x.strip() for x in _CLAUSES.split(t)) if c]
     out: dict[str, str] = {}
     for slot in SLOTS.get(field, ()):
+        if slot == "injury" and _HEALTH_ISSUE.search(t):
+            continue  # «آسیب ندارم ولی دیابت دارم»: a stated condition - never stored as «nothing» (Codex P2, PR 237)
         for value_key, rx, negation_ok in _CUES.get((field, slot), _CUES.get(slot, ())):
             if any(rx.search(c) and (negation_ok or not negated) for c, negated in clauses):
                 out[slot] = _V[value_key][lang]

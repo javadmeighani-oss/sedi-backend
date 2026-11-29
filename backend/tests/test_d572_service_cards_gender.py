@@ -93,3 +93,16 @@ def test_p2_a_negated_health_statement_is_not_no_injury(answer):
 def test_p2_the_gym_kind_is_not_the_goal(answer, goal):
     assert prefs.cues("gym", answer, "fa").get("goal") == goal
 
+
+# --- Codex round 3 (PR 237, cap) -----------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("answer, lang", [("آسیب ندارم ولی دیابت دارم", "fa"), ("I have no injuries, but I have diabetes", "en")])
+def test_p2_a_stated_condition_is_never_no_injury(answer, lang):
+    assert "injury" not in prefs.cues("gym", answer, lang)
+
+
+@pytest.mark.parametrize("answer, lang, goal", [("برای کاهش وزن میخوام، درد عضله دارم", "fa", "کاهش وزن"),
+                                                ("I want to lose weight; I have muscle pain", "en", "losing weight"),
+                                                ("I want to build muscle", "en", "building muscle")])
+def test_p2_a_muscle_mention_is_not_a_muscle_goal(answer, lang, goal):
+    assert prefs.cues("gym", answer, lang).get("goal") == goal
+
