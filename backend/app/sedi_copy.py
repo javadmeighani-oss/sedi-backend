@@ -2588,6 +2588,67 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'لأي يوم؟',
         'en': 'For which day?',
     },
+    # ---- D-569: places, not doctors - service follow-ups and Sedi's first pick ----
+    'care_nav.again.intro_service': {
+        'fa': 'این همان مکان‌هایی است که معرفی کردم:',
+        'ar': 'هذه هي الأماكن نفسها التي اقترحتها:',
+        'en': 'These are the same places I introduced:',
+    },
+    'care_nav.again.not_yet_service': {
+        'fa': 'اشکالی ندارد؛ این همان مکان‌هایی است که معرفی کردم:',
+        'ar': 'لا بأس؛ هذه هي الأماكن نفسها التي اقترحتها:',
+        'en': 'That is fine; these are the places I introduced:',
+    },
+    'care_nav.again.close_service': {
+        'fa': 'با هر کدام تماس گرفتی یا رفتی، به من بگو. اگر هیچ‌کدام مناسب نبود، بگو تا مکان‌های بعدی را بیاورم.',
+        'ar': 'إذا اتصلت بأحدها أو ذهبت إليه فأخبرني. وإذا لم يناسبك أي منها فقل لي لأحضر الأماكن التالية.',
+        'en': 'Tell me when you call or visit one of them. If none of them suits you, say so and I will bring the next places.',
+    },
+    'care_nav.next.intro_service': {
+        'fa': 'این‌ها مکان‌های بعدی هستند و هیچ‌کدام در فهرست قبلی نبودند.',
+        'ar': 'هذه هي الأماكن التالية، ولم يكن أي منها في القائمة السابقة.',
+        'en': 'These are the next places, none of them from the previous list.',
+    },
+    'care_nav.next.none_service': {
+        'fa': 'در همین جست‌وجو مکان دیگری با این مشخصات نماند. نام محله یا شهر نزدیک را بگو تا همان‌جا بگردم.',
+        'ar': 'لم يبقَ في هذا البحث مكان آخر بهذه المواصفات. اذكر حياً أو مدينة قريبة وسأبحث هناك.',
+        'en': 'No other place with these details is left in this search. Tell me a nearby neighbourhood or city and I will search there.',
+    },
+    'care_nav.booking.encourage_service': {
+        'fa': 'با یکی از مکان‌هایی که معرفی کردم تماس بگیر و نتیجه را به من بگو. اگر هیچ‌کدام مناسب نبود، بگو تا مکان‌های بعدی را بیاورم.',
+        'ar': 'اتصل بأحد الأماكن التي اقترحتها وأخبرني بالنتيجة. وإذا لم يناسبك أي منها فقل لي لأحضر الأماكن التالية.',
+        'en': 'Call one of the places I introduced and tell me how it went. If none of them suits you, say so and I will bring the next places.',
+    },
+    'care_nav.no_access.redirect_service': {
+        'fa': 'جست‌وجو را خودم انجام می‌دهم. بنویس «پنج تای بعدی» تا مکان‌های تازه را بیاورم، یا «دوباره معرفی کن» تا همان فهرست را ببینی.',
+        'ar': 'أنا أبحث بنفسي. اكتب «الخمسة التالية» لأحضر أماكن جديدة، أو «أعد القائمة» لترى القائمة نفسها.',
+        'en': 'I search myself. Write «next five» and I will bring new places, or «send the list again» to see the same list.',
+    },
+    'care_nav.service.pick': {
+        'fa': 'پیشنهاد من برای شروع، {name} است؛ {reason}.',
+        'ar': 'اقتراحي للبداية هو {name}؛ {reason}.',
+        'en': 'My pick to start with is {name}; {reason}.',
+    },
+    'care_nav.service.reason.area': {
+        'fa': 'در خود {area} است',
+        'ar': 'يقع في {area} نفسها',
+        'en': 'it is right in {area}',
+    },
+    'care_nav.service.reason.rating': {
+        'fa': 'امتیاز {rating} از {count} نظر دارد',
+        'ar': 'تقييمه {rating} من {count} رأياً',
+        'en': 'it is rated {rating} by {count} reviews',
+    },
+    'care_nav.service.reason.address': {
+        'fa': 'صفحه‌اش نشانی کامل دارد',
+        'ar': 'صفحته فيها العنوان الكامل',
+        'en': 'its page has the full address',
+    },
+    'care_nav.service.ask_time': {
+        'fa': 'وقتی تماس گرفتی، بپرس {time} هم باز هستند یا نه.',
+        'ar': 'عندما تتصل، اسأل إن كانوا يفتحون {time}.',
+        'en': 'When you call, ask whether they are open {time}.',
+    },
     'journey.care.chest': {
         'fa': 'تا رسیدن به پزشک: فعالیت سنگین نکن، زمان و شدت دردها را یادداشت کن و فهرست داروها و نوار یا آزمایش‌های قبلی را آماده کن. اگر درد شدید شد یا تنگی نفس، عرق سرد یا درد به دست و فک آمد، فوراً به اورژانس برو یا ۱۱۵ را بگیر.',
         'ar': 'حتى موعد الطبيب: تجنّب المجهود الشاق، دوّن وقت الألم وشدته، وجهّز قائمة أدويتك وتخطيط القلب أو التحاليل السابقة. وإن اشتد الألم أو ظهر ضيق في التنفس أو عرق بارد أو ألم في الذراع والفك فاذهب فوراً إلى الطوارئ.',
