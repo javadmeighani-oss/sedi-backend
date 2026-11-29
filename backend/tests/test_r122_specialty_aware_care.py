@@ -143,14 +143,32 @@ def test_the_related_field_is_named_once_after_the_list(specialty, entity, key):
     assert line == ("\n\n" + sedi_copy.t(key, "fa") if key else "")
 
 
-@pytest.mark.parametrize("key, phrase_check", [("care_nav.related.msk", "next"), ("care_nav.related.gym", "doctor"), ("care_nav.related.nutrition", "service")])
-def test_the_related_line_quotes_words_that_really_find_the_field(key, phrase_check):
+@pytest.mark.parametrize("key", ["care_nav.related.msk", "care_nav.related.mind", "care_nav.related.nutrition", "care_nav.related.gym",
+                                 "care_nav.related.trainer"])
+@pytest.mark.parametrize("lang", ["fa", "ar", "en"])
+def test_the_related_line_quotes_requests_that_really_start_the_search(key, lang):
+    """Codex P2 (PR 233): what the line tells the user to write must itself be a find request on the deterministic path."""
     import re
 
-    quoted = re.findall(r"«([^»]+)»", sedi_copy.t(key, "fa"))
+    quoted = re.findall(r"«([^»]+)»", sedi_copy.t(key, lang))
     assert quoted
     for q in quoted:
-        assert sl.find_service(q) is not None or sl.find_specialty(q) is not None or cn._PHYSIO_PAT.search(q), q
+        assert cn.is_care_navigation_query(q), (lang, q)
+
+
+@pytest.mark.parametrize("message", ["دندانپزشک نزدیک استخر در تهران معرفی کن", "find a dentist near the gym in Tehran",
+                                     "متخصص پوست نزدیک آرایشگاه الف در شیراز معرفی کن"])
+def test_p2_a_service_named_as_a_landmark_keeps_the_doctor_request(message):
+    assert sl.find_service(message) is None
+    assert cn.parse_care_nav_request(message, language="fa").entity is cn.CareNavEntity.SPECIALIST
+
+
+@pytest.mark.parametrize("message", ["یه استخر خوب در تهرانپارس معرفی کن", "آرایشگاه زنانه خوب در شیراز معرفی کن"])
+def test_p2_a_service_miss_points_to_a_map_never_to_doctor_booking_sites(message):
+    req = cn.parse_care_nav_request(message, language="fa")
+    links = cn.directory_search_links(req)
+    assert links and all("google.com/maps" in url for _label, url in links)
+    assert "paziresh24" not in cn.no_result_message_for(req) and "doctoreto" not in cn.no_result_message_for(req)
 
 
 # --- 3. no self-doubt (the pilot reply) + «not yet» -------------------------------------------------------------------------------------------

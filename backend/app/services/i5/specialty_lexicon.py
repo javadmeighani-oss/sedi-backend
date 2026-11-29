@@ -159,7 +159,8 @@ def find_service(text: str) -> Optional[Service]:
         if best[1] is None:
             return None
         spec = find_specialty(text)
-        if spec == "فیزیوتراپی" or (spec and _DOCTOR_WORD.search(t) and find_specialty(best[2]) != spec):
+        doctor_named = bool(_DOCTOR_WORD.search(t)) or has_practitioner_word(text)  # «دندانپزشک نزدیک استخر»: the pool is a landmark (Codex P2, PR 233)
+        if spec == "فیزیوتراپی" or (spec and doctor_named and find_specialty(best[2]) != spec):
             return None
         return best[1]
     except Exception:  # noqa: BLE001

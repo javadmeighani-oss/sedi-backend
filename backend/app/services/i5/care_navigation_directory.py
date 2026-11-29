@@ -427,6 +427,10 @@ def directory_search_links(request: "CareNavRequest") -> list[tuple[str, str]]:
     from urllib.parse import quote
 
     k = _lk((request.language or "en").lower())
+    if request.entity is CareNavEntity.SERVICE:  # R-122 am.1 (Codex P2, PR 233): pools, gyms, salons, shops - a map search, never a booking site
+        sv = _spec.service_named(request.specialty_or_service)
+        q = " ".join(x for x in ((sv.query if sv else request.specialty_or_service), request.area, request.city) if x)
+        return [({"fa": "نقشه", "ar": "الخريطة", "en": "Map"}[k], f"https://www.google.com/maps/search/?api=1&query={quote(q)}")]
     if request.entity is CareNavEntity.PHARMACY:  # booking sites do not list pharmacies: a plain map search
         q = " ".join(x for x in ("داروخانه", "شبانه‌روزی" if "24h" in request.qualifiers else "", request.area, request.city) if x)
         return [({"fa": "نقشه", "ar": "الخريطة", "en": "Map"}[k], f"https://www.google.com/maps/search/?api=1&query={quote(q)}")]
