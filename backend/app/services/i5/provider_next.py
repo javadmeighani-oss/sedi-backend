@@ -271,6 +271,9 @@ def _names_another_search(message: str, state: dict) -> bool:
     stored = state.get("specialty")
     if named and named != (sl.find_specialty(str(stored or "")) or stored):
         return True
+    service = sl.find_service(message)  # «یه استخر دیگه» after a gym introduction is a NEW pool search (Codex P2, PR 233)
+    if service is not None and (state.get("entity") != "SERVICE" or service.canonical != stored):
+        return True
     detected = cn.detect_care_nav_entity(message)
     return detected is not cn.CareNavEntity.SPECIALIST and detected.value != state.get("entity")
 

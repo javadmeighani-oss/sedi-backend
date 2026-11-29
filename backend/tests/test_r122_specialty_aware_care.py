@@ -225,3 +225,35 @@ def test_the_welcome_finds_the_introduction_after_a_pause(db, user):
     _row(db, user, "تماس نگرفتم", "اشکالی ندارد. با کدام تماس می‌گیری؟", NOW - timedelta(hours=2))
     out = lc.continuation(db, user.id, "fa", now=NOW)
     assert out and "متخصص قلب" in out and "«" not in out
+
+
+
+# --- Codex round 2 (PR 233) --------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("message, answer", [("یه مربی بدنسازی خصوصی معرفی کن", "سه روز در هفته، در خانه"),
+                                             ("find me a personal trainer in Tehran", "Three days a week, at home."),
+                                             ("یه استخر خوب در تهرانپارس معرفی کن", "برای پسرم، عصرها بعد از ساعت ۵")])
+def test_p2_a_service_interview_answer_is_never_a_symptom_episode(monkeypatch, message, answer):
+    stored = []
+    monkeypatch.setattr(journey, "_store_episode", lambda db, uid, text: stored.append(text) or True)
+    asked = journey.intake_message(object(), 1, message, "fa" if "معرفی" in message else "en", intake_done=False)
+    assert journey.is_service_interview_reply(asked)
+    assert journey.record_answer(object(), 1, answer, asked) is False and stored == []
+
+
+def test_p2_a_medical_interview_answer_is_still_recorded(monkeypatch):
+    from backend.app.services.i10 import commitment_followup as cf
+
+    stored = []
+    monkeypatch.setattr(journey, "_store_episode", lambda db, uid, text: stored.append(text) or True)
+    monkeypatch.setattr(journey, "_journey_open", lambda db, uid: True)
+    monkeypatch.setattr(cf, "create_journey_followup", lambda *a, **k: object())
+    asked = journey.intake_message(object(), 1, "دندانپزشک خوب در تهرانپارس معرفی کن", "fa", intake_done=False)
+    assert not journey.is_service_interview_reply(asked)
+    assert journey.record_answer(object(), 1, "دندان عقلم از دیروز درد می‌کند", asked) is True and stored
+
+
+@pytest.mark.parametrize("message", ["یه استخر دیگه معرفی کن", "find me another pool", "یه دندانپزشک دیگه معرفی کن"])
+def test_p2_another_service_or_field_after_a_gym_list_is_a_new_search(message):
+    state = {"v": 1, "entity": "SERVICE", "specialty": "باشگاه ورزشی", "city": "تهران", "keys": [], "names": []}
+    assert pn._names_another_search(message, state)
+    assert not pn._names_another_search("یه باشگاه دیگه معرفی کن", state)  # the same service: the next five

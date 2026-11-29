@@ -251,6 +251,14 @@ def is_followup_reply(sedi_reply: Optional[str]) -> bool:
     )
 
 
+def is_service_interview_reply(sedi_reply: Optional[str]) -> bool:
+    """Sedi's last reply was a SERVICE intake (R-122 am.1: it always opens with ``journey.intake.lead_service``)."""
+    text = re.sub(r"[\W_]+", "", (sedi_reply or "").lower())
+    return bool(text) and any(
+        re.sub(r"[\W_]+", "", v.lower()) in text for lang in ("fa", "ar", "en") for v in sedi_copy.variants("journey.intake.lead_service", lang)
+    )
+
+
 def is_interview_reply(sedi_reply: Optional[str]) -> bool:
     """Sedi's last reply carried the journey interview (any language)."""
     text = re.sub(r"[\W_]+", "", (sedi_reply or "").lower())
@@ -435,6 +443,8 @@ def record_answer(
             return False
         if not (is_interview_reply(last_sedi_reply) or _guide_asked(last_user_message, last_sedi_reply, language, context)):
             return False
+        if is_service_interview_reply(last_sedi_reply):
+            return False  # «سه روز در هفته، در خانه» answers a gym / pool / salon question: a preference, never a symptom episode (Codex P2, PR 233)
         text = " ".join(answer.split())[:90]
         if len(text) < 3:
             return False
