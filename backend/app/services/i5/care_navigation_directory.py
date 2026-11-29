@@ -582,9 +582,9 @@ def _serialize_hits_message(
 
     lang = (language or "en").lower()
     k = _lk(lang)
+    service = entity is CareNavEntity.SERVICE
     # R-120 (Javad 2026-11-26): doctors read from the credible booking sites are introduced as found BY THEIR USERS' REVIEWS on those sites
     verified = bool(hits) and all(h.source_url and h.web_trusted for h in hits)
-    service = entity is CareNavEntity.SERVICE
     lines = [sedi_copy.t("care_nav.intro.head_service" if service else ("care_nav.intro.head_verified" if verified else "care_nav.intro.head"), k)]
     for h in hits:
         head = h.canonical_name + (f" — {h.specialty_or_service}" if h.specialty_or_service else "")
@@ -598,7 +598,8 @@ def _serialize_hits_message(
         elif h.phone:
             line += {"fa": f"؛ تلفن: {h.phone}", "ar": f"؛ الهاتف: {h.phone}", "en": f"; phone: {h.phone}"}[k]
         if h.visit_days:
-            line += sep + sedi_copy.t("care_nav.hit.days", k, days=("، " if k != "en" else ", ").join(h.visit_days))
+            line += sep + sedi_copy.t("care_nav.hit.days_service" if service else "care_nav.hit.days", k,
+                                      days=("، " if k != "en" else ", ").join(h.visit_days))
         if h.next_turn:
             line += sep + sedi_copy.t("care_nav.hit.next_turn", k, when=h.next_turn)
         if h.source_url and h.rating_avg:  # web rows: the page's own rating (governed rows use the feedback phrase below)
@@ -904,6 +905,9 @@ def query_governed_directory(db: Session, request: CareNavRequest) -> CareNavRes
         key = _site_readers._squash(request.area)
         identities = tuple(i for i in identities if i.canonical_name in own or key in _site_readers._squash(i.address or ""))
 
+    if entity is CareNavEntity.SERVICE and identities:
+        identities = _service_fit(db, request, identities)[:_site_readers.PAGE_SIZE]  # D-572: five, and none for the other gender
+
     if not identities:
         return CareNavResult(
             status=STATUS_NO_VERIFIED,
@@ -923,6 +927,36 @@ def query_governed_directory(db: Session, request: CareNavRequest) -> CareNavRes
         identity_notes=tuple(notes),
         intro_state=_intro_state(request, identities, reader_keys),
     )
+
+
+_WOMEN_ONLY = re.compile(r"بانوان|زنانه|خانم‌?ها|ویژه\s*خانم|\bwomen'?s?\b|\bladies\b|\bfemale\b|نسائي|للسيدات", re.I)
+_MEN_ONLY = re.compile(r"آقایان|مردانه|ویژه\s*آقا|\bmen'?s?\b|\bgents?\b|\bbarber|رجالي|للرجال", re.I)
+
+
+def _user_sex(db: Any, user_id: Optional[int]) -> Optional[str]:
+    """«male» / «female» from the user's own profile (UserProfileCore.sex), else None."""
+    try:
+        if db is None or not user_id:
+            return None
+        from backend.app import models
+
+        row = db.query(models.UserProfileCore).filter(models.UserProfileCore.user_id == int(user_id)).first()
+        sex = str(getattr(row, "sex", "") or "").strip().lower()
+        return sex if sex in ("male", "female") else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _service_fit(db: Any, request: "CareNavRequest", identities: Sequence["VerifiedDirectoryIdentity"]) -> tuple:
+    """D-572 / DEBT-134 (pilot: a women's gym was the first pick for a man): a place that names the OTHER gender only («بانوان» for a man,
+    «آقایان» for a woman) is left out when the profile says the user's sex; unknown sex or the request itself naming the gender = unchanged."""
+    sex = _user_sex(db, request.authenticated_user_id)
+    asked = f"{request.specialty_or_service or ''} {' '.join(request.qualifiers or ())}"
+    if sex is None or _WOMEN_ONLY.search(asked) or _MEN_ONLY.search(asked):
+        return tuple(identities)
+    other = _WOMEN_ONLY if sex == "male" else _MEN_ONLY
+    kept = tuple(i for i in identities if not other.search(f"{i.canonical_name or ''} {i.specialty_or_service or ''}"))
+    return kept
 
 
 def _service_pick(db: Any, request: "CareNavRequest", identities: Sequence["VerifiedDirectoryIdentity"]) -> str:

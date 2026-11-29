@@ -48,6 +48,10 @@ _V = {
     "pool_only": {"fa": "فقط استخر", "ar": "المسبح فقط", "en": "just the pool"},
     "women": {"fa": "سالن زنانه", "ar": "صالون نسائي", "en": "women's salon"},
     "men": {"fa": "سالن مردانه", "ar": "صالون رجالي", "en": "men's salon"},
+    "muscle": {"fa": "عضله‌سازی", "ar": "بناء العضلات", "en": "building muscle"},
+    "weight_loss": {"fa": "کاهش وزن", "ar": "إنقاص الوزن", "en": "losing weight"},
+    "fitness": {"fa": "تناسب اندام", "ar": "اللياقة", "en": "fitness"},
+    "no_injury": {"fa": "آسیب یا بیماری خاصی ندارد", "ar": "لا إصابة ولا مرض", "en": "no injury or condition"},
     "in_person": {"fa": "حضوری", "ar": "حضورياً", "en": "in person"},
     "online": {"fa": "آنلاین", "ar": "عبر الإنترنت", "en": "online"},
 }
@@ -81,6 +85,14 @@ _CUES: dict = {
     ("nutrition_coach", "mode"): (
         ("online", re.compile(r"آنلاین|اینترنتی|مجازی|\bonline\b|عبر\s+الإنترنت|أونلاين", re.I), False),
         ("in_person", re.compile(r"حضوری|\bin\s+person\b|حضوري|حضورياً", re.I), False),
+    ),
+    "goal": (
+        ("muscle", re.compile(r"عضله|حجم|بدنسازی|\bmuscle|\bbulk|عضلات", re.I), False),
+        ("weight_loss", re.compile(r"کاهش\s*وزن|لاغر|چربی\s*سوزی|وزن\s*کم|\blose\s+weight|\bweight\s+loss|إنقاص\s+الوزن|تخسيس", re.I), False),
+        ("fitness", re.compile(r"تناسب|فیتنس|آمادگی\s*جسمانی|\bfitness\b|\bin\s+shape\b|لياقة", re.I), False),
+    ),
+    "injury": (
+        ("no_injury", re.compile(r"(?:بدنم|بدن)\s*سالم|سالمم|آسیب(?:ی)?\s*ندارم|مشکل(?:ی)?\s*ندارم|بیماری(?:\s*خاصی)?\s*ندارم|\bno\s+injur|\bhealthy\b|لا\s+إصابة|سليم", re.I), True),
     ),
     "salon": (
         ("women", re.compile(r"زنانه|\bwomen'?s?\b|\bladies\b|نسائي", re.I), False),
