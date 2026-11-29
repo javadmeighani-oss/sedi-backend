@@ -615,11 +615,11 @@ def _serialize_hits_message(
             if reasons:
                 line += "\n   " + sedi_copy.t("care_nav.hit.why", k, reasons=reasons)
         lines.append(line)
-    if pick:
-        lines.append("")
-        lines.append(pick)  # D-569: Sedi talks about the places and names her first pick
     if any(h.source_url and not h.web_trusted for h in hits):
         lines.append(UNVERIFIED_WEB_NOTE[k])
+    if pick:
+        lines.append("")
+        lines.append(pick)  # D-569: Sedi talks about the places and names her first pick (after the web note, so a replay keeps the note)
     lines.append("")
     lines.append(sedi_copy.t("care_nav.intro.close_service" if service else "care_nav.intro.close", k))  # R-120: call, coordinate, tell her
     return "\n".join(lines)
@@ -939,9 +939,14 @@ def _service_pick(db: Any, request: "CareNavRequest", identities: Sequence["Veri
             reason = sedi_copy.t("care_nav.service.reason.area", lang, area=request.area)
         elif top.rating_avg and top.rating_count:
             reason = sedi_copy.t("care_nav.service.reason.rating", lang, rating=f"{float(top.rating_avg):g}", count=int(top.rating_count))
-        else:
+        elif top.address and len(str(top.address).strip()) >= 12:
             reason = sedi_copy.t("care_nav.service.reason.address", lang)
-        line = sedi_copy.t("care_nav.service.pick", lang, name=top.canonical_name, reason=reason)
+        elif top.phone:
+            reason = sedi_copy.t("care_nav.service.reason.phone", lang)
+        else:
+            reason = ""
+        line = (sedi_copy.t("care_nav.service.pick", lang, name=top.canonical_name, reason=reason) if reason
+                else sedi_copy.t("care_nav.service.pick_plain", lang, name=top.canonical_name))
         if db is not None and request.authenticated_user_id:
             from backend.app.services.care_journey import preferences as _prefs
 

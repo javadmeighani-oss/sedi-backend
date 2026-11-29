@@ -42,9 +42,10 @@ def test_doctors_get_no_pick_line():
     assert cn._service_pick(None, _req(entity=cn.CareNavEntity.SPECIALIST, spec="قلب"), [_ident("دکتر الف", "تهرانپارس")]) == ""
 
 
-def test_the_pick_sits_in_the_service_list_before_the_close():
+def test_the_pick_sits_after_the_web_note_and_before_the_close():
     text = cn._serialize_hits_message([_ident("استخر نارسیس", "تهرانپارس")], "fa", entity=cn.CareNavEntity.SERVICE, pick="PICK")
-    assert text.index("PICK") < text.index(sedi_copy.t("care_nav.intro.close_service", "fa"))
+    assert text.index(cn.UNVERIFIED_WEB_NOTE["fa"]) < text.index("PICK") < text.index(sedi_copy.t("care_nav.intro.close_service", "fa"))
+    assert pn._bullet_block(text).endswith(cn.UNVERIFIED_WEB_NOTE["fa"])  # a replay keeps the note (Codex P2, PR 236)
 
 
 # --- every follow-up speaks of places ---------------------------------------------------------------------------------------------------------------
@@ -72,3 +73,12 @@ def test_replayed_links_get_todays_label():
     assert out[0]["link_text"] == "صفحه در تلگرام"
     doc = pn._relabel([{"url": "https://www.paziresh24.com/dr/a/", "link_text": "x"}], "SPECIALIST", "fa")
     assert doc[0]["link_text"] == sedi_copy.t("care_nav.links.open_on", "fa", site="پذیرش۲۴")
+
+
+# --- Codex round 1 (PR 236) ----------------------------------------------------------------------------------------------------------------------
+def test_p2_no_address_reason_without_an_address():
+    no_addr = _ident("استخر الف", None)
+    assert cn._service_pick(None, _req(area="پردیس"), [no_addr]) == sedi_copy.t("care_nav.service.pick_plain", "fa", name="استخر الف")
+    with_phone = cn.VerifiedDirectoryIdentity(**{**no_addr.__dict__, "phone": "02177000000"})
+    assert sedi_copy.t("care_nav.service.reason.phone", "fa") in cn._service_pick(None, _req(area="پردیس"), [with_phone])
+

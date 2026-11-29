@@ -2644,6 +2644,16 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'صفحته فيها العنوان الكامل',
         'en': 'its page has the full address',
     },
+    'care_nav.service.reason.phone': {
+        'fa': 'شماره‌ی تماسش در دسترس است',
+        'ar': 'رقم الاتصال به متاح',
+        'en': 'its phone number is available',
+    },
+    'care_nav.service.pick_plain': {
+        'fa': 'پیشنهاد من برای شروع، {name} است.',
+        'ar': 'اقتراحي للبداية هو {name}.',
+        'en': 'My pick to start with is {name}.',
+    },
     'care_nav.service.ask_time': {
         'fa': 'وقتی تماس گرفتی، بپرس {time} هم باز هستند یا نه.',
         'ar': 'عندما تتصل، اسأل إن كانوا يفتحون {time}.',
