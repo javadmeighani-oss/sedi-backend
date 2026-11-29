@@ -95,5 +95,7 @@ def personal_care_block(explanations: Sequence[str], language: Optional[str], ar
     if len(lines) < 2:
         return None
     body = "\n".join("– " + line for line in lines)
-    emergency = sedi_copy.t(f"journey.care.emergency.{'chest' if area == 'chest' else 'generic'}", lang)
+    # R-122: the urgent line of THE FIELD (dental: the nearest 24-hour dental clinic, no 115; chest as before; generic otherwise)
+    key = f"journey.care.emergency.{area}"
+    emergency = sedi_copy.t(key if sedi_copy.has(key) else "journey.care.emergency.generic", lang)
     return sedi_copy.t("journey.care.personal.lead", lang) + "\n" + body + "\n\n" + emergency

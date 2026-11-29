@@ -70,7 +70,7 @@ def test_again_replays_the_same_five_with_the_same_links(db, user, orch):
     again = _turn(orch, user, "تماس نگرفتم میخوام دوباره معرفی کنی")
     assert _names(again) == _names(first) and len(again.links) == 5                                            # the same five, same order
     assert [link["url"] for link in again.links] == [link["url"] for link in first.links]                     # the same openable pages
-    assert again.message.startswith(sedi_copy.t("care_nav.again.intro", "fa"))
+    assert again.message.startswith(sedi_copy.t("care_nav.again.not_yet", "fa"))  # R-122: «تماس نگرفتم» gets the calm lead (D-554)
     assert again.message.count("•") == 5 and again.message.endswith(sedi_copy.t("care_nav.again.close", "fa"))
     assert "GEN" not in again.message                                                                          # never the free model
 

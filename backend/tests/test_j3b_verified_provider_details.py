@@ -1,6 +1,8 @@
 """J3-b (D-407): SSRF-safe page reads, field-by-field verification of what the search model claimed, ranking, «why this one»."""
 import pytest
 
+from backend.app import sedi_copy
+
 from backend.app.services.i5 import care_navigation_directory as cn
 from backend.app.services.i5 import directory_web_lookup as wl
 from backend.app.services.i5 import page_facts as pf
@@ -265,10 +267,11 @@ def test_the_reply_shows_days_next_turn_rating_checked_date_and_why():
         assert needle in msg
 
 
-def test_an_unchecked_phone_is_labelled_not_verified_in_every_language():
-    for lang, label in (("fa", "تأییدنشده"), ("en", "not verified"), ("ar", "غير مؤكد")):
+def test_an_unchecked_phone_is_shown_as_published_without_doubt_in_every_language():
+    """R-122 (Javad 2026-11-28, D-554) supersedes the R-102 «not verified» label: the number is shown as the page publishes it."""
+    for lang, doubt in (("fa", "تأییدنشده"), ("en", "not verified"), ("ar", "غير مؤكد")):
         msg = cn._serialize_hits_message([_identity(phone_status="unchecked", web_trusted=False)], lang)
-        assert label in msg
+        assert doubt not in msg and sedi_copy.t("care_nav.hit.phone_unverified", lang, phone="").strip() in msg
 
 
 def test_the_reply_without_the_new_facts_is_unchanged():
@@ -439,5 +442,6 @@ def test_the_source_the_check_date_and_why_are_hidden_unless_the_user_asked_for_
     assert "https://www.paziresh24.com/dr/x" in asked and "بررسی صفحه: 2026-11-19" in asked and "چرا این گزینه" in asked
 
 
-def test_an_unchecked_phone_label_stays_even_when_the_source_is_hidden():
-    assert "تأییدنشده" in cn._serialize_hits_message([_identity(phone_status="unchecked", web_trusted=False)], "fa")
+def test_an_unchecked_phone_is_still_shown_when_the_source_is_hidden():
+    msg = cn._serialize_hits_message([_identity(phone_status="unchecked", web_trusted=False)], "fa")
+    assert "تلفن: " in msg and "تأییدنشده" not in msg  # R-122

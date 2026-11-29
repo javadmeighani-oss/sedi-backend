@@ -55,7 +55,26 @@ def tier_for(text: str, language: str = "fa") -> Optional[str]:
 
 
 def area_of(text: str) -> str:
+    """R-122 (D-554 / DEBT-113): the FIELD of the request (dental, eye, skin, msk, mind, women, child, ent, nutrition, a service…) decides the
+    interview, the care and the urgent line; chest / generic as before when no field is named."""
+    from backend.app.services.i5 import specialty_lexicon as _sl
+
+    field = _sl.field_of(text or "")
+    if field:
+        return field
     return "chest" if _HEART.search(text or "") else "generic"
+
+
+def _key(kind: str, area: str) -> str:
+    """journey.{kind}.{area} when the catalog has it, else the generic one (a new field never breaks a reply)."""
+    key = f"journey.{kind}.{area}"
+    return key if sedi_copy.has(key) else f"journey.{kind}.generic"
+
+
+def is_service_area(area: str) -> bool:
+    from backend.app.services.i5 import specialty_lexicon as _sl
+
+    return area in _sl.SERVICE_FIELDS
 
 
 def journey_text(language: str, area: str, *, new_journey: bool) -> str:
@@ -63,8 +82,8 @@ def journey_text(language: str, area: str, *, new_journey: bool) -> str:
     lang = language if language in ("fa", "ar", "en") else "en"
     if not new_journey:
         return sedi_copy.t("journey.status_only", lang)
-    care = sedi_copy.t(f"journey.care.{area}", lang)
-    interview = sedi_copy.t(f"journey.interview.{area}", lang)
+    care = sedi_copy.t(_key("care", area), lang)
+    interview = sedi_copy.t(_key("interview", area), lang)
     return care + "\n\n" + interview
 
 
@@ -82,6 +101,15 @@ def intake_message(db: Any, user_id: int, request_text: str, language: str, *, i
     try:
         if intake_done or not enabled() or db is None:
             return None
+        area = area_of(request_text)
+        if is_service_area(area):  # R-122 am.1: a service gets its own short questions (a shop none); no care chain is opened for it
+            from backend.app.services.i5 import specialty_lexicon as _sl
+
+            sv = _sl.find_service(request_text)
+            if sv is None or not sv.intake:
+                return None
+            lang = language if language in ("fa", "ar", "en") else "en"
+            return sedi_copy.t("journey.intake.lead_service", lang) + "\n\n" + sedi_copy.t(_key("interview", area), lang)
         tier = tier_for(request_text, language)
         if tier is None:
             return None
@@ -93,7 +121,7 @@ def intake_message(db: Any, user_id: int, request_text: str, language: str, *, i
                 return None  # no memory-write consent: nothing is tracked, so nothing is asked or promised
             db.commit()
         lang = language if language in ("fa", "ar", "en") else "en"
-        return sedi_copy.t("journey.intake.lead", lang) + "\n\n" + sedi_copy.t(f"journey.interview.{area_of(request_text)}", lang)
+        return sedi_copy.t("journey.intake.lead", lang) + "\n\n" + sedi_copy.t(_key("interview", area), lang)
     except Exception:  # noqa: BLE001
         logger.exception("[R-109] journey intake skipped")
         try:
@@ -134,17 +162,23 @@ def results_block(db: Any, user_id: int, request_text: str, language: str, expla
     """After the introduction: care until the visit of an OPEN journey (the interview was asked before). R-120 am.2: built from what the user
     explained (no fixed block, no generic «how are you now?»); the catalog block + status question only when nothing personal can be made."""
     try:
-        if not enabled() or db is None or tier_for(request_text, language) is None or not _journey_open(db, user_id):
+        if not enabled() or db is None:
             return None
         lang = language if language in ("fa", "ar", "en") else "en"
+        area = area_of(request_text)
+        if is_service_area(area):  # R-122 am.1: a service list ends with the field's practical tip (no care chain, no urgent line)
+            key = f"journey.care.{area}"
+            return sedi_copy.t(key, lang) if sedi_copy.has(key) else None
+        if tier_for(request_text, language) is None or not _journey_open(db, user_id):
+            return None
         if explanations:
             from backend.app.services.care_journey.personal_care import personal_care_block
             from backend.app.services.i5 import specialty_lexicon as _sl
 
-            personal = personal_care_block(explanations, lang, area_of(request_text), _sl.find_specialty(request_text))
+            personal = personal_care_block(explanations, lang, area, _sl.find_specialty(request_text))
             if personal:
                 return personal
-        return sedi_copy.t(f"journey.care.{area_of(request_text)}", lang)  # R-120 am.3: no generic «how are you now?» after the list
+        return sedi_copy.t(_key("care", area), lang)  # R-120 am.3: no generic «how are you now?» after the list
     except Exception:  # noqa: BLE001
         return None
 
@@ -195,6 +229,10 @@ _EPISODE_WORDS = re.compile(
 def _answers_the_interview(answer: str, language: str = "fa") -> bool:
     if _NOT_AN_ANSWER.search(answer or ""):
         return False
+    from backend.app.services.i5 import specialty_lexicon as _sl
+
+    if _sl.is_bare_field_word(answer or ""):
+        return False  # «دندانپزشک» names the field again; it does not tell what happened (D-554)
     if _EPISODE_WORDS.search(answer or ""):
         return True
     try:
@@ -210,6 +248,14 @@ def is_followup_reply(sedi_reply: Optional[str]) -> bool:
     text = re.sub(r"[\W_]+", "", (sedi_reply or "").lower())
     return bool(text) and any(
         re.sub(r"[\W_]+", "", marker.lower()) in text for lang in ("fa", "ar", "en") for marker in sedi_copy.variants(FOLLOWUP_MARKER_KEY, lang)
+    )
+
+
+def is_service_interview_reply(sedi_reply: Optional[str]) -> bool:
+    """Sedi's last reply was a SERVICE intake (R-122 am.1: it always opens with ``journey.intake.lead_service``)."""
+    text = re.sub(r"[\W_]+", "", (sedi_reply or "").lower())
+    return bool(text) and any(
+        re.sub(r"[\W_]+", "", v.lower()) in text for lang in ("fa", "ar", "en") for v in sedi_copy.variants("journey.intake.lead_service", lang)
     )
 
 
@@ -397,6 +443,8 @@ def record_answer(
             return False
         if not (is_interview_reply(last_sedi_reply) or _guide_asked(last_user_message, last_sedi_reply, language, context)):
             return False
+        if is_service_interview_reply(last_sedi_reply):
+            return False  # «سه روز در هفته، در خانه» answers a gym / pool / salon question: a preference, never a symptom episode (Codex P2, PR 233)
         text = " ".join(answer.split())[:90]
         if len(text) < 3:
             return False

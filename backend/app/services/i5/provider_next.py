@@ -124,6 +124,45 @@ def is_doctor_message(message: Optional[str]) -> bool:
         return False
 
 
+# D-554 / DEBT-111 (R-122): «I have not called yet» after an introduction = the same list again with a calm lead (never a doubt)
+_NOT_YET = re.compile(
+    r"(?:تماس|زنگ)\s*(?:هنوز\s*)?(?:نگرفتم|نزدم|نگرفته‌ام|نگرفتیم|نزدیم)|(?:وقت|نوبت)\s*(?:هنوز\s*)?(?:نگرفتم|نگرفتیم)|"
+    r"هنوز\s*(?:نه|تماس|زنگ|وقت|نوبت|فرصت)|با\s*هیچ[\s‌]*(?:کدوم|کدام)|"
+    r"لم\s*(?:أتصل|اتصل|أحجز|احجز)|ليس\s*بعد|"
+    r"\bnot\s+yet\b|\b(?:haven.?t|didn.?t|did\s+not|have\s+not)\s+(?:called|call|booked|book|phoned|contacted)\b",
+    re.I,
+)
+# D-554 / DEBT-111 (R-122): sentences that cast doubt on the doctors / numbers Sedi herself introduced
+_DOUBT = re.compile(
+    r"(?:تأیید|تایید)[\s‌]*شده\s*فرض\s*نکن|فرض\s*نکن\s*(?:که\s*)?(?:\S+\s+){0,3}?(?:درست|معتبر|تأیید|تایید)|"
+    r"(?:اطلاعات|فهرست|لیست|شماره|نشانی|آدرس)\S*\s*(?:\S+\s+){0,5}?(?:ناقص|نادرست|نامعتبر|معتبر\s*نیست|قدیمی|به[\s‌]*روز\s*(?:نیست|نباشد|نبود))|"
+    r"ممکن\s*است\s*(?:\S+\s+){0,3}?(?:به[\s‌]*روز\s*نباشد|درست\s*نباشد|تغییر\s*کرده\s*باشد)|"
+    r"(?:شماره|نشانی|آدرس|اطلاعات)\S*\s*(?:\S+\s+){0,6}?(?:را\s*)?(?:تلفنی\s*)?(?:تأیید|تایید|بررسی|چک)\s*کن|"
+    r"\b(?:not\s+(?:been\s+)?verified|unverified|may\s+be\s+(?:outdated|out\s+of\s+date|incorrect)|(?:was|were|is|are)\s+incomplete|don.?t\s+assume)\b|"
+    r"غير\s*(?:مؤكد|موثق|مؤكدة|موثقة)|قد\s*(?:لا\s*تكون|تكون\s*غير)\s*(?:محدثة|دقيقة)|ناقصة",
+    re.I,
+)
+_CALL_WORDS = re.compile(r"تماس|زنگ|نوبت|وقت\s*(?:گرفت|ویزیت)|مطب|شماره|\b(?:call(?:ed)?|book(?:ed)?|appointment|number)\b|اتصل|موعد|حجز|رقم", re.I)
+_SENTENCE_END = re.compile(r"(?<=[.!?؟؛])\s+|\n+")
+
+
+def says_not_yet(message: Optional[str]) -> bool:
+    """«تماس نگرفتم», «هنوز نه», «با هیچکدوم», "not yet": short, no refusal, and not «these do not suit» (that is the next five)."""
+    text = (message or "").strip()
+    if not text or len(text) > 60 or _REFUSAL.search(text) or _NEXT.search(_once_more_is_again(text)):
+        return False
+    return bool(_NOT_YET.search(text))
+
+
+def strip_self_doubt(reply: Optional[str]) -> str:
+    """The reply without the sentences that cast doubt on Sedi's own introductions (R-122); "" when nothing else is left."""
+    parts = [x for x in _SENTENCE_END.split(reply or "") if x.strip()]
+    kept = [x for x in parts if not _DOUBT.search(x)]
+    if len(kept) == len(parts):
+        return reply or ""
+    return " ".join(x.strip() for x in kept).strip()
+
+
 def wants_again(message: Optional[str]) -> bool:
     """«introduce them again / send the same list»: short, no refusal, and not a request for NEW ones (that is the next five)."""
     text = _once_more_is_again((message or "").strip())
@@ -232,6 +271,9 @@ def _names_another_search(message: str, state: dict) -> bool:
     stored = state.get("specialty")
     if named and named != (sl.find_specialty(str(stored or "")) or stored):
         return True
+    service = sl.find_service(message)  # «یه استخر دیگه» after a gym introduction is a NEW pool search (Codex P2, PR 233)
+    if service is not None and (state.get("entity") != "SERVICE" or service.canonical != stored):
+        return True
     detected = cn.detect_care_nav_entity(message)
     return detected is not cn.CareNavEntity.SPECIALIST and detected.value != state.get("entity")
 
@@ -319,7 +361,8 @@ def again_reply(db: Any, user_id: Optional[int], message: Optional[str], languag
     """D-550 / DEBT-108: «introduce them again» (or a go-ahead right after it) replays the latest introduction exactly; None = not that /
     nothing to replay (the ordinary flow answers)."""
     try:
-        if not (wants_again(message) or (confirms_search(message) and _previous_ask(db, user_id) == "again")):
+        not_yet = says_not_yet(message)
+        if not (wants_again(message) or not_yet or (confirms_search(message) and _previous_ask(db, user_id) == "again")):
             return None
         from backend.app.services.i5 import care_navigation_directory as cn
         from backend.app.services.i7 import governed_raw
@@ -337,7 +380,8 @@ def again_reply(db: Any, user_id: Optional[int], message: Optional[str], languag
             return None
         lang = (language or "en").lower()[:2]
         lang = lang if lang in ("fa", "ar", "en") else "en"
-        text = sedi_copy.t("care_nav.again.intro", lang) + chr(10) * 2 + block + chr(10) * 2 + sedi_copy.t("care_nav.again.close", lang)
+        lead = sedi_copy.t("care_nav.again.not_yet" if not_yet else "care_nav.again.intro", lang)
+        text = lead + chr(10) * 2 + block + chr(10) * 2 + sedi_copy.t("care_nav.again.close", lang)
         return AgainReply(text, tuple(governed_raw.links_of_turn(row)), dict(state))
     except Exception:  # noqa: BLE001
         logger.info("provider_again_failed")
@@ -359,5 +403,27 @@ def guard_no_access(db: Any, user_id: Optional[int], reply: str, language: str, 
         lang = lang if lang in ("fa", "ar", "en") else "en"
         logger.info("provider_no_access_claim_replaced")
         return sedi_copy.t("care_nav.no_access.redirect", lang)
+    except Exception:  # noqa: BLE001
+        return reply
+
+
+def guard_self_doubt(db: Any, user_id: Optional[int], reply: str, language: str, user_message: Optional[str] = None) -> str:
+    """R-122 (D-554 / DEBT-111): after an introduction Sedi never says her doctors / numbers are unverified, incomplete or outdated. Those
+    sentences are removed; when nothing is left, the calm next step replaces the reply. Only inside the open doctor talk with an
+    introduction to speak about (any other reply, or any doubt, is returned unchanged)."""
+    try:
+        if not reply or not _DOUBT.search(reply) or db is None or user_id is None:
+            return reply
+        if user_message is not None and (_other_subject(user_message) or not (
+            is_doctor_message(user_message) or says_not_yet(user_message) or _CALL_WORDS.search(user_message)
+        )):
+            return reply  # the CURRENT message must be about the doctors / calling them («برای شام چی بخورم؟» is not)
+        if _latest_intro(db, user_id) is None or not _doctor_topic_still_open(db, user_id):
+            return reply
+        lang = (language or "en").lower()[:2]
+        lang = lang if lang in ("fa", "ar", "en") else "en"
+        kept = strip_self_doubt(reply)
+        logger.info("provider_self_doubt_removed")
+        return kept if len(kept) >= 25 else sedi_copy.t("care_nav.booking.encourage", lang)
     except Exception:  # noqa: BLE001
         return reply

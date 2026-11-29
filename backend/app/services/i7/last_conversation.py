@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 MAX_AGE_DAYS = 7
 CHAIN_GAP = timedelta(hours=3)  # turns closer than this belong to the same conversation
-_SCAN = 12
+_SCAN = 20  # D-554: a morning introduction is still found after an afternoon of other turns
 _MAX_QUESTION_CHARS = 320
 _DIGITS = {"fa": "۰۱۲۳۴۵۶۷۸۹", "ar": "٠١٢٣٤٥٦٧٨٩"}
 
@@ -97,13 +97,16 @@ def _doctors(db: Any, user_id: int, rows: list, chain: list, now: datetime, lang
     from backend.app.services.i5 import care_navigation_directory as cn
     from backend.app.services.i5 import provider_next
 
-    for pos, row in enumerate(chain):
+    # D-554 / DEBT-112: the introduction is looked for in the recent turns, not only in the newest chain (a pause of a few hours broke the
+    # chain, so «with which one did you book?» turned into a quoted question)
+    recent = [r for r in rows if getattr(r, "created_at", None) is not None and now - _aware(r.created_at) <= timedelta(days=MAX_AGE_DAYS)]
+    for pos, row in enumerate(recent):
         state = governed_raw.provider_intro_of_turn(row)
         if state is None:
             continue
         if not care_nav_memory.doctor_topic_open(rows, now.replace(tzinfo=None)):
             return None  # a newer subject came after the introduction
-        for later in chain[:pos]:  # «I don't need a doctor any more» after the introduction closes it (Codex P2, PR 231)
+        for later in recent[:pos]:  # «I don't need a doctor any more» after the introduction closes it (Codex P2, PR 231)
             said = str(getattr(later, "user_message", "") or "")
             if cn._declined_provider(said) or provider_next._REFUSAL.search(said):
                 return None

@@ -55,6 +55,7 @@ class CareNavEntity(str, Enum):
     SPECIALTY_CENTER = "SPECIALTY_CENTER"
     LABORATORY = "LABORATORY"
     PHARMACY = "PHARMACY"  # J3-a: found ONLINE only (no governed pharmacy list exists, R-093)
+    SERVICE = "SERVICE"  # R-122 am.1: pool, gym, yoga, trainer, hydrotherapy, massage, nutrition coach, beauty salon, shops - ONLINE only
 
 
 @dataclass(frozen=True)
@@ -147,6 +148,14 @@ _CENTER_PAT = re.compile(
 _LAB_PAT = re.compile(r"\b(laboratory|lab\b|آزمایشگاه|مختبر)\b", re.I)
 # R-119 (Javad 2026-11-25): physiotherapy is found like any clinic - the word alone (فیزیوتراپی / فیزیوتراپ / physio / العلاج الطبيعي) names the kind of place
 _PHYSIO_PAT = re.compile(r"فیزیو\s*تراپ|طب\s*فیزیکی|physiotherap|\bphysio\b|physical\s*therap|العلاج\s*الطبيعي|علاج\s*طبيعي|معالج\s*طبيعي", re.I)
+_SERVICE_ASK = re.compile(
+    r"معرفی|پیدا\s*(?:کن|کنی|کنید)|پیشنهاد\s*(?:بده|بدی|کن|می)|سراغ\s*دار|می[\s‌]*شناسی|میشناسی|کجا\s*(?:برم|بروم|هست|خوبه|است|بخرم|بگیرم|پیدا)|"
+    r"\b(?:recommend|find|suggest|where\s+(?:can|is|should))\b|أين|اقترح|ابحث|رشح",
+    re.I,
+)
+_SERVICE_NEAR = re.compile(r"نزدیک|\bnear(?:by)?\b|قريب|قرب", re.I)
+# a question or a wish makes «near» an ask: «استخر نزدیک تهرانپارس؟», «یه باشگاه نزدیک خونه می‌خوام», "any gym near me?"
+_SERVICE_QUESTION = re.compile(r"[?؟]|می[\s‌]*خوا(?:م|هم)|میخوا(?:م|هم)|لازم\s*دارم|\b(?:i\s+need|i\s+want|looking\s+for|any)\b|أريد|اريد|أبحث", re.I)
 _PHARMACY_PAT = re.compile(r"\b(pharmacy|pharmacies|داروخانه|دارو\s*خانه|صيدلية|صيدليه|صيدلية)\b|داروخانه", re.I)
 _CARE_NAV_VERB = re.compile(
     r"\b("
@@ -272,6 +281,10 @@ def is_care_navigation_query(message: str) -> bool:
         return False
     if _NOT_A_FIND_REQUEST.search(text) or _declined_provider(text):
         return False
+    if _spec.find_service(text) is not None and not _SPECIALIST_PAT.search(text):
+        # R-122 am.1: a service is a find request only when the user ASKS for one («استخر خوب سراغ داری؟»), never a report («رفتم استخر»)
+        # «near» alone is no ask (Codex P2, PR 233): «باشگاه نزدیک خونه امروز بسته بود» / "I went to the gym near my house" are reports
+        return bool(_SERVICE_ASK.search(text) or (_SERVICE_NEAR.search(text) and _SERVICE_QUESTION.search(text)))
     entity_hit = bool(
         _SPECIALIST_PAT.search(text)
         or _PHARMACY_PAT.search(text)
@@ -334,6 +347,8 @@ def detect_care_nav_entity(message: str) -> CareNavEntity:
     text = message or ""
     if _pharmacy_is_requested(text):
         return CareNavEntity.PHARMACY
+    if _spec.find_service(text) is not None:
+        return CareNavEntity.SERVICE
     if _LAB_PAT.search(text):
         return CareNavEntity.LABORATORY
     if (_CENTER_PAT.search(text) or _PHYSIO_PAT.search(text)) and not _HOSPITAL_PAT.search(text):
@@ -369,6 +384,8 @@ def parse_care_nav_request(
     if m_prov:
         province = m_prov.group(2).strip()
     specialty = _spec.find_specialty(text) if entity in (CareNavEntity.SPECIALIST, CareNavEntity.SPECIALTY_CENTER) else None
+    if entity is CareNavEntity.SERVICE:
+        specialty = _spec.find_service(text).canonical  # R-122 am.1: the service is the «what» of the search
     if specialty is None and entity is CareNavEntity.SPECIALTY_CENTER and _PHYSIO_PAT.search(text):
         specialty = "فیزیوتراپی"  # «فیزیوتراپ» / «physio» alone still names the service (R-119)
     m_spec = _SPECIALTY_HINT.search(text) if specialty is None and entity is not CareNavEntity.PHARMACY else None
@@ -403,6 +420,7 @@ _ENTITY_WORD = {
     CareNavEntity.SPECIALTY_CENTER: {"fa": "کلینیک", "ar": "عيادة", "en": "clinic"},
     CareNavEntity.LABORATORY: {"fa": "آزمایشگاه", "ar": "مختبر", "en": "laboratory"},
     CareNavEntity.PHARMACY: {"fa": "داروخانه", "ar": "صيدلية", "en": "pharmacy"},
+    CareNavEntity.SERVICE: {"fa": "مکان", "ar": "مكان", "en": "place"},
 }
 _SITE_LABEL = {"p24": {"fa": "پذیرش۲۴", "ar": "Paziresh24", "en": "Paziresh24"},
                "doctoreto": {"fa": "دکترتو", "ar": "Doctoreto", "en": "Doctoreto"}}
@@ -413,6 +431,10 @@ def directory_search_links(request: "CareNavRequest") -> list[tuple[str, str]]:
     from urllib.parse import quote
 
     k = _lk((request.language or "en").lower())
+    if request.entity is CareNavEntity.SERVICE:  # R-122 am.1 (Codex P2, PR 233): pools, gyms, salons, shops - a map search, never a booking site
+        sv = _spec.service_named(request.specialty_or_service)
+        q = " ".join(x for x in ((sv.query if sv else request.specialty_or_service), request.area, request.city) if x)
+        return [({"fa": "نقشه", "ar": "الخريطة", "en": "Map"}[k], f"https://www.google.com/maps/search/?api=1&query={quote(q)}")]
     if request.entity is CareNavEntity.PHARMACY:  # booking sites do not list pharmacies: a plain map search
         q = " ".join(x for x in ("داروخانه", "شبانه‌روزی" if "24h" in request.qualifiers else "", request.area, request.city) if x)
         return [({"fa": "نقشه", "ar": "الخريطة", "en": "Map"}[k], f"https://www.google.com/maps/search/?api=1&query={quote(q)}")]
@@ -541,10 +563,10 @@ def _feedback_phrase(h: "VerifiedDirectoryIdentity", lang: str) -> str:
 
 
 # the warning under a list that holds untrusted web results (kept when the list is replayed, D-550 / Codex P2 PR 232)
-UNVERIFIED_WEB_NOTE = {
-    "fa": "بعضی از این موارد را از جست‌وجوی وب پیدا کردم و تأیید نشده‌اند؛ قبل از مراجعه حتماً تماس بگیر و مطمئن شو.",
-    "ar": "وجدتُ بعض هذه النتائج عبر البحث في الويب وهي غير مؤكدة؛ يرجى الاتصال والتأكد قبل الذهاب.",
-    "en": "I found some of these through a web search and they are not verified; please call to confirm before going.",
+UNVERIFIED_WEB_NOTE = {  # R-122: no doubt about her own introductions - where it came from + the practical step
+    "fa": "بعضی از این‌ها را از صفحه‌های خودشان در وب پیدا کردم؛ پیش از رفتن تماس بگیر و ساعت پذیرش را بپرس.",
+    "ar": "وجدتُ بعض هذه النتائج في صفحاتها على الويب؛ اتصل قبل الذهاب واسأل عن أوقات الاستقبال.",
+    "en": "I found some of these on their own web pages; call before you go and ask about their opening hours.",
 }
 
 
@@ -552,6 +574,7 @@ def _serialize_hits_message(
     hits: Sequence[VerifiedDirectoryIdentity],
     language: str,
     with_sources: bool = False,
+    entity: Optional["CareNavEntity"] = None,
 ) -> str:
     """Sedi-voice reply: no ids, no links, no source tags unless the user asked."""
     from backend.app import sedi_copy
@@ -560,7 +583,8 @@ def _serialize_hits_message(
     k = _lk(lang)
     # R-120 (Javad 2026-11-26): doctors read from the credible booking sites are introduced as found BY THEIR USERS' REVIEWS on those sites
     verified = bool(hits) and all(h.source_url and h.web_trusted for h in hits)
-    lines = [sedi_copy.t("care_nav.intro.head_verified" if verified else "care_nav.intro.head", k)]
+    service = entity is CareNavEntity.SERVICE
+    lines = [sedi_copy.t("care_nav.intro.head_service" if service else ("care_nav.intro.head_verified" if verified else "care_nav.intro.head"), k)]
     for h in hits:
         head = h.canonical_name + (f" — {h.specialty_or_service}" if h.specialty_or_service else "")
         loc = ("، " if k != "en" else ", ").join(x for x in (h.city, h.province) if x)
@@ -593,7 +617,7 @@ def _serialize_hits_message(
     if any(h.source_url and not h.web_trusted for h in hits):
         lines.append(UNVERIFIED_WEB_NOTE[k])
     lines.append("")
-    lines.append(sedi_copy.t("care_nav.intro.close", k))  # R-120: call, coordinate the visit with Sedi, tell her the visit / medicines / tests
+    lines.append(sedi_copy.t("care_nav.intro.close_service" if service else "care_nav.intro.close", k))  # R-120: call, coordinate, tell her
     return "\n".join(lines)
 
 
@@ -703,6 +727,7 @@ def _web_identities(request: "CareNavRequest") -> tuple[VerifiedDirectoryIdentit
         province=request.province,
         area=request.area,
         qualifiers=request.qualifiers,
+        exclude_names=tuple(request.exclude_names or ()),  # «next five»: a new page, not the cached first five (Codex P2, PR 233)
     )
     return _identities_from_rows(results, request)
 
@@ -821,7 +846,7 @@ def query_governed_directory(db: Session, request: CareNavRequest) -> CareNavRes
             identity_notes=tuple(notes + ["LAB_FAIL_SAFE"]),
         )
 
-    if entity in (CareNavEntity.SPECIALIST, CareNavEntity.SPECIALTY_CENTER) and not (request.city or request.area) and not request.name_hint:
+    if entity in (CareNavEntity.SPECIALIST, CareNavEntity.SPECIALTY_CENTER, CareNavEntity.SERVICE) and not (request.city or request.area) and not request.name_hint:
         return CareNavResult(
             status=STATUS_NO_VERIFIED,
             entity=entity,
@@ -885,16 +910,31 @@ def query_governed_directory(db: Session, request: CareNavRequest) -> CareNavRes
         entity=entity,
         identities=identities,
         reason_code=STATUS_VERIFIED,
-        user_message=_urgent(request, _serialize_hits_message(identities, request.language, request.wants_sources)),
+        user_message=_urgent(request, _serialize_hits_message(identities, request.language, request.wants_sources, entity=entity) + _related_line(request)),
         identity_notes=tuple(notes),
         intro_state=_intro_state(request, identities, reader_keys),
     )
 
 
+def _related_line(request: "CareNavRequest") -> str:
+    """R-122 (D-554 / DEBT-116): ONE line after the list naming the related field that helps with the same goal (orthopaedics -> physiotherapy
+    and water exercise; nutrition -> sport; gym -> nutrition…), with the exact words that find it. "" when the field has none."""
+    try:
+        field = _spec.field_of(request.specialty_or_service or "")
+        if field == "msk" and request.entity is not CareNavEntity.SPECIALIST:
+            return ""  # a physiotherapy request is already the related field
+        key = f"care_nav.related.{field}"
+        if not field or not sedi_copy.has(key):
+            return ""
+        return "\n\n" + sedi_copy.t(key, _lk((request.language or "en").lower()))
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _intro_state(request: "CareNavRequest", identities: Sequence[VerifiedDirectoryIdentity], reader_keys: Sequence[str]) -> Optional[dict]:
     """R-116 «next five»: what this introduction covered, stored with the turn - the request (what / where) plus the keys and names of everyone
     introduced so far (this and earlier introductions), so «the next five» never repeats a doctor. None for kinds that are not paged."""
-    if request.entity not in (CareNavEntity.SPECIALIST, CareNavEntity.SPECIALTY_CENTER) or not identities:
+    if request.entity not in (CareNavEntity.SPECIALIST, CareNavEntity.SPECIALTY_CENTER, CareNavEntity.SERVICE) or not identities:
         return None
     names = list(dict.fromkeys([*map(str, request.exclude_names or ()), *[i.canonical_name for i in identities if i.canonical_name]]))[-80:]
     keys = list(dict.fromkeys([*map(str, request.exclude_keys or ()), *map(str, reader_keys)]))[-80:]
