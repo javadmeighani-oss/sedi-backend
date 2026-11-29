@@ -306,6 +306,35 @@ def next_request(db: Any, user_id: Optional[int], message: Optional[str], langua
         return None
 
 
+def _for(key: str, entity: Any) -> str:
+    """``key`` for doctors; ``key_service`` when the introduction was of places (pool, gym, salon…) and the catalog has it (D-569)."""
+    value = getattr(entity, "value", entity)
+    alt = f"{key}_service"
+    return alt if str(value or "") == "SERVICE" and sedi_copy.has(alt) else key
+
+
+def _intro_entity(db: Any, user_id: Optional[int]) -> Optional[str]:
+    found = _latest_intro(db, user_id)
+    return (found[1] or {}).get("entity") if found else None
+
+
+def _relabel(links: Any, entity: Any, language: str) -> tuple:
+    """D-569 / DEBT-129: replayed links get today's label («صفحه در تلگرام», never a stored «صفحه‌ی پزشک»)."""
+    from backend.app.services.i5 import provider_links as _pl
+
+    lang = (language or "en").lower()[:2]
+    lang = lang if lang in ("fa", "ar", "en") else "en"
+    service = str(getattr(entity, "value", entity) or "") == "SERVICE"
+    out = []
+    for item in links or ():
+        item = dict(item)
+        if item.get("link_text") and item.get("url"):
+            key = "care_nav.links.open_on_service" if service else "care_nav.links.open_on"
+            item["link_text"] = sedi_copy.t(key, lang, site=_pl.site_name(str(item["url"]), lang))
+        out.append(item)
+    return tuple(out)
+
+
 def compose(result: Any, language: str) -> str:
     """The reply for a next-five result: a short lead + the list; when nothing is left, one plain sentence with the concrete next step."""
     lang = (language or "en").lower()[:2]
@@ -313,8 +342,8 @@ def compose(result: Any, language: str) -> str:
     from backend.app.services.i5 import care_navigation_directory as cn
 
     if getattr(result, "status", None) == cn.STATUS_VERIFIED and getattr(result, "identities", ()):
-        return sedi_copy.t("care_nav.next.intro", lang) + "\n\n" + str(result.user_message or "")
-    return sedi_copy.t("care_nav.next.none", lang)
+        return sedi_copy.t(_for("care_nav.next.intro", result.entity), lang) + "\n\n" + str(result.user_message or "")
+    return sedi_copy.t(_for("care_nav.next.none", getattr(result, "entity", None)), lang)
 
 
 def _previous_ask(db: Any, user_id: Optional[int]) -> Optional[str]:
@@ -380,9 +409,10 @@ def again_reply(db: Any, user_id: Optional[int], message: Optional[str], languag
             return None
         lang = (language or "en").lower()[:2]
         lang = lang if lang in ("fa", "ar", "en") else "en"
-        lead = sedi_copy.t("care_nav.again.not_yet" if not_yet else "care_nav.again.intro", lang)
-        text = lead + chr(10) * 2 + block + chr(10) * 2 + sedi_copy.t("care_nav.again.close", lang)
-        return AgainReply(text, tuple(governed_raw.links_of_turn(row)), dict(state))
+        entity = state.get("entity")
+        lead = sedi_copy.t(_for("care_nav.again.not_yet" if not_yet else "care_nav.again.intro", entity), lang)
+        text = lead + chr(10) * 2 + block + chr(10) * 2 + sedi_copy.t(_for("care_nav.again.close", entity), lang)
+        return AgainReply(text, _relabel(governed_raw.links_of_turn(row), entity, lang), dict(state))
     except Exception:  # noqa: BLE001
         logger.info("provider_again_failed")
         return None
@@ -402,7 +432,7 @@ def guard_no_access(db: Any, user_id: Optional[int], reply: str, language: str, 
         lang = (language or "en").lower()[:2]
         lang = lang if lang in ("fa", "ar", "en") else "en"
         logger.info("provider_no_access_claim_replaced")
-        return sedi_copy.t("care_nav.no_access.redirect", lang)
+        return sedi_copy.t(_for("care_nav.no_access.redirect", _intro_entity(db, user_id)), lang)
     except Exception:  # noqa: BLE001
         return reply
 
@@ -424,6 +454,6 @@ def guard_self_doubt(db: Any, user_id: Optional[int], reply: str, language: str,
         lang = lang if lang in ("fa", "ar", "en") else "en"
         kept = strip_self_doubt(reply)
         logger.info("provider_self_doubt_removed")
-        return kept if len(kept) >= 25 else sedi_copy.t("care_nav.booking.encourage", lang)
+        return kept if len(kept) >= 25 else sedi_copy.t(_for("care_nav.booking.encourage", _intro_entity(db, user_id)), lang)
     except Exception:  # noqa: BLE001
         return reply

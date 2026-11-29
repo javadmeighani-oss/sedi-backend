@@ -575,6 +575,7 @@ def _serialize_hits_message(
     language: str,
     with_sources: bool = False,
     entity: Optional["CareNavEntity"] = None,
+    pick: str = "",
 ) -> str:
     """Sedi-voice reply: no ids, no links, no source tags unless the user asked."""
     from backend.app import sedi_copy
@@ -616,6 +617,9 @@ def _serialize_hits_message(
         lines.append(line)
     if any(h.source_url and not h.web_trusted for h in hits):
         lines.append(UNVERIFIED_WEB_NOTE[k])
+    if pick:
+        lines.append("")
+        lines.append(pick)  # D-569: Sedi talks about the places and names her first pick (after the web note, so a replay keeps the note)
     lines.append("")
     lines.append(sedi_copy.t("care_nav.intro.close_service" if service else "care_nav.intro.close", k))  # R-120: call, coordinate, tell her
     return "\n".join(lines)
@@ -914,10 +918,45 @@ def query_governed_directory(db: Session, request: CareNavRequest) -> CareNavRes
         entity=entity,
         identities=identities,
         reason_code=STATUS_VERIFIED,
-        user_message=_urgent(request, _serialize_hits_message(identities, request.language, request.wants_sources, entity=entity) + _related_line(request)),
+        user_message=_urgent(request, _serialize_hits_message(identities, request.language, request.wants_sources, entity=entity,
+                                                              pick=_service_pick(db, request, identities)) + _related_line(request)),
         identity_notes=tuple(notes),
         intro_state=_intro_state(request, identities, reader_keys),
     )
+
+
+def _service_pick(db: Any, request: "CareNavRequest", identities: Sequence["VerifiedDirectoryIdentity"]) -> str:
+    """D-569 / DEBT-131 (Javad: «صدی باید در مورد استخرها صحبت کند و حتی پیشنهاد بده کاربر اول کدام را انتخاب کند»): for a SERVICE list,
+    ONE line naming the first pick (the list is already ranked: area, trust, page, rating) with its REAL reason from the result itself, and
+    the user's remembered time (R-124) as the thing to ask when calling. Doctors: unchanged (Javad 2026-11-29: services only for now)."""
+    try:
+        if request.entity is not CareNavEntity.SERVICE or not identities:
+            return ""
+        lang = _lk((request.language or "en").lower())
+        top = identities[0]
+        squash = lambda t: re.sub(r"[\s‌\-]+", "", str(t or ""))  # noqa: E731
+        if request.area and squash(request.area) and squash(request.area) in squash(f"{top.address or ''} {top.city or ''}"):
+            reason = sedi_copy.t("care_nav.service.reason.area", lang, area=request.area)
+        elif top.rating_avg and top.rating_count:
+            reason = sedi_copy.t("care_nav.service.reason.rating", lang, rating=f"{float(top.rating_avg):g}", count=int(top.rating_count))
+        elif top.address and len(str(top.address).strip()) >= 12:
+            reason = sedi_copy.t("care_nav.service.reason.address", lang)
+        elif top.phone:
+            reason = sedi_copy.t("care_nav.service.reason.phone", lang)
+        else:
+            reason = ""
+        line = (sedi_copy.t("care_nav.service.pick", lang, name=top.canonical_name, reason=reason) if reason
+                else sedi_copy.t("care_nav.service.pick_plain", lang, name=top.canonical_name))
+        if db is not None and request.authenticated_user_id:
+            from backend.app.services.care_journey import preferences as _prefs
+
+            field = _spec.field_of(request.specialty_or_service or "")
+            time_pref = _prefs.known(db, request.authenticated_user_id, field, lang).get("time") if field else None
+            if time_pref:
+                line += " " + sedi_copy.t("care_nav.service.ask_time", lang, time=time_pref)
+        return line
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _related_line(request: "CareNavRequest") -> str:
