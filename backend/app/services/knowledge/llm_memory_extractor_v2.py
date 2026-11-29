@@ -277,8 +277,11 @@ def parse_preferences(raw_text: str, message: str) -> dict[str, dict[str, str]]:
 def _previous_sedi_reply(db: Any, user_id: int, message: str) -> Optional[str]:
     """Sedi's reply BEFORE this message (the question it answers), through the governed raw reader; None when none / error."""
     try:
+        from backend.app.services.i6.consent_service import PERM_READ, has_permission_readonly
         from backend.app.services.i7.retention import query_eligible_raw
 
+        if not has_permission_readonly(db, user_id, PERM_READ):
+            return None  # memory.read is its own boundary: without it no stored turn is read, not even as context (Codex P1, PR 235)
         rows = list(query_eligible_raw(db, user_id, limit=3) or [])
         if rows and " ".join(str(getattr(rows[0], "user_message", "") or "").split()) == " ".join(str(message or "").split()):
             rows = rows[1:]

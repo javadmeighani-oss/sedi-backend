@@ -196,3 +196,19 @@ def test_p2_negations_and_field_scoped_cues(field, answer, lang, expected, absen
     for slot in absent:
         assert slot not in got, got
 
+
+
+# --- Codex round 2 (PR 235, P1) ------------------------------------------------------------------------------------------------------------------
+def test_p1_no_stored_turn_is_read_as_context_without_memory_read_consent(db, user, monkeypatch):
+    from backend.app.core.conversation.memory import ConversationMemory
+    from backend.app.services.i6 import consent_service
+
+    ConversationMemory(db).save_conversation(user.id, "یه استخر معرفی کن", "برای خودت می‌خواهی یا برای فرزندت؟", "fa")
+    assert ex._previous_sedi_reply(db, user.id, "برای خودم") == "برای خودت می‌خواهی یا برای فرزندت؟"
+    real = consent_service.has_permission_readonly
+    monkeypatch.setattr(consent_service, "has_permission_readonly",
+                        lambda db_, uid, perm: False if perm == consent_service.PERM_READ else real(db_, uid, perm))
+    assert ex._previous_sedi_reply(db, user.id, "برای خودم") is None
+    seen = []
+    ex.run_llm_extraction(db, user.id, "برای خودم", "fa", llm_call=lambda m: seen.append(m) or '{"facts":[],"events":[]}')
+    assert seen == ["برای خودم"]  # the model got the message only - no stored turn
