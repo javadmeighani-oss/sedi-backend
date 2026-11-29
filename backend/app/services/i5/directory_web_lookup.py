@@ -164,6 +164,9 @@ def _usable_url(url: str) -> bool:
     return parsed.scheme in {"http", "https"} and "." in host and not any(b in host for b in _BLOCKED_HOSTS)
 
 
+SERVICE_VARIANTS = 1  # D-559 / DEBT-120: query wordings tried for a non-medical service search
+
+
 _ENTITY_WORDS = {
     "SPECIALIST": ("doctor", "پزشک"),
     "HOSPITAL": ("hospital", "بیمارستان"),
@@ -434,7 +437,10 @@ def search_web_providers(*, entity: str, specialty: Optional[str], city: Optiona
     incomplete = False  # the budget / quota stopped the search before every wording was tried: a miss then must not be remembered
     try:
         raw: list[dict[str, Any]] = []
-        for i, variant in enumerate(_query_variants(query, entity, country)):
+        variants = _query_variants(query, entity, country)
+        if entity == "SERVICE":
+            variants = variants[:SERVICE_VARIANTS]  # D-559 / DEBT-120: one wording for pools / gyms / salons (the wait was ~36 s)
+        for i, variant in enumerate(variants):
             if i and not _take_quota():  # web search is non-deterministic: retry with other wording
                 incomplete = True
                 break
