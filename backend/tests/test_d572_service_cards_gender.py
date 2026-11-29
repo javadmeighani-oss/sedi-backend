@@ -85,3 +85,11 @@ def test_p2_a_place_for_both_genders_is_kept(db, user):
 @pytest.mark.parametrize("answer", ["بدنم سالم نیست، زانوم آسیب دیده", "I am not healthy; I have a knee injury"])
 def test_p2_a_negated_health_statement_is_not_no_injury(answer):
     assert "injury" not in prefs.cues("gym", answer, "en" if answer.isascii() else "fa")
+
+
+# --- Codex round 2 (PR 237) ----------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("answer, goal", [("برای کاهش وزن باشگاه بدنسازی میخوام", "کاهش وزن"), ("باشگاه بدنسازی برای تناسب اندام", "تناسب اندام"),
+                                          ("میخوام عضله سازی کنم", "عضله‌سازی")])
+def test_p2_the_gym_kind_is_not_the_goal(answer, goal):
+    assert prefs.cues("gym", answer, "fa").get("goal") == goal
+

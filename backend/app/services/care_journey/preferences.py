@@ -87,7 +87,7 @@ _CUES: dict = {
         ("in_person", re.compile(r"حضوری|\bin\s+person\b|حضوري|حضورياً", re.I), False),
     ),
     "goal": (
-        ("muscle", re.compile(r"عضله|حجم|بدنسازی|\bmuscle|\bbulk|عضلات", re.I), False),
+        ("muscle", re.compile(r"عضله|حجم\s*بگیرم|حجم\s*گرفتن|\bmuscle|\bbulk|عضلات", re.I), False),
         ("weight_loss", re.compile(r"کاهش\s*وزن|لاغر|چربی\s*سوزی|وزن\s*کم|\blose\s+weight|\bweight\s+loss|إنقاص\s+الوزن|تخسيس", re.I), False),
         ("fitness", re.compile(r"تناسب|فیتنس|آمادگی\s*جسمانی|\bfitness\b|\bin\s+shape\b|لياقة", re.I), False),
     ),
