@@ -149,10 +149,13 @@ _LAB_PAT = re.compile(r"\b(laboratory|lab\b|آزمایشگاه|مختبر)\b", r
 # R-119 (Javad 2026-11-25): physiotherapy is found like any clinic - the word alone (فیزیوتراپی / فیزیوتراپ / physio / العلاج الطبيعي) names the kind of place
 _PHYSIO_PAT = re.compile(r"فیزیو\s*تراپ|طب\s*فیزیکی|physiotherap|\bphysio\b|physical\s*therap|العلاج\s*الطبيعي|علاج\s*طبيعي|معالج\s*طبيعي", re.I)
 _SERVICE_ASK = re.compile(
-    r"معرفی|پیدا\s*(?:کن|کنی|کنید)|پیشنهاد\s*(?:بده|بدی|کن|می)|سراغ\s*دار|می[\s‌]*شناسی|میشناسی|کجا\s*(?:برم|بروم|هست|خوبه|است)|نزدیک|"
-    r"\b(?:recommend|find|suggest|near(?:by)?|where\s+(?:can|is|should))\b|أين|اقترح|ابحث|رشح|قريب",
+    r"معرفی|پیدا\s*(?:کن|کنی|کنید)|پیشنهاد\s*(?:بده|بدی|کن|می)|سراغ\s*دار|می[\s‌]*شناسی|میشناسی|کجا\s*(?:برم|بروم|هست|خوبه|است|بخرم|بگیرم|پیدا)|"
+    r"\b(?:recommend|find|suggest|where\s+(?:can|is|should))\b|أين|اقترح|ابحث|رشح",
     re.I,
 )
+_SERVICE_NEAR = re.compile(r"نزدیک|\bnear(?:by)?\b|قريب|قرب", re.I)
+# a question or a wish makes «near» an ask: «استخر نزدیک تهرانپارس؟», «یه باشگاه نزدیک خونه می‌خوام», "any gym near me?"
+_SERVICE_QUESTION = re.compile(r"[?؟]|می[\s‌]*خوا(?:م|هم)|میخوا(?:م|هم)|لازم\s*دارم|\b(?:i\s+need|i\s+want|looking\s+for|any)\b|أريد|اريد|أبحث", re.I)
 _PHARMACY_PAT = re.compile(r"\b(pharmacy|pharmacies|داروخانه|دارو\s*خانه|صيدلية|صيدليه|صيدلية)\b|داروخانه", re.I)
 _CARE_NAV_VERB = re.compile(
     r"\b("
@@ -280,7 +283,8 @@ def is_care_navigation_query(message: str) -> bool:
         return False
     if _spec.find_service(text) is not None and not _SPECIALIST_PAT.search(text):
         # R-122 am.1: a service is a find request only when the user ASKS for one («استخر خوب سراغ داری؟»), never a report («رفتم استخر»)
-        return bool(_SERVICE_ASK.search(text) or _STRONG_FIND_VERB.search(text))
+        # «near» alone is no ask (Codex P2, PR 233): «باشگاه نزدیک خونه امروز بسته بود» / "I went to the gym near my house" are reports
+        return bool(_SERVICE_ASK.search(text) or (_SERVICE_NEAR.search(text) and _SERVICE_QUESTION.search(text)))
     entity_hit = bool(
         _SPECIALIST_PAT.search(text)
         or _PHARMACY_PAT.search(text)
@@ -723,6 +727,7 @@ def _web_identities(request: "CareNavRequest") -> tuple[VerifiedDirectoryIdentit
         province=request.province,
         area=request.area,
         qualifiers=request.qualifiers,
+        exclude_names=tuple(request.exclude_names or ()),  # «next five»: a new page, not the cached first five (Codex P2, PR 233)
     )
     return _identities_from_rows(results, request)
 

@@ -413,16 +413,19 @@ def _query_variants(query: str, entity: str, country: str) -> list[str]:
 
 def search_web_providers(*, entity: str, specialty: Optional[str], city: Optional[str], province: Optional[str],
                          country: str = "IR", client: Any = None, area: Optional[str] = None,
-                         qualifiers: Sequence[str] = ()) -> list[dict[str, Any]]:
-    """One guarded web search (cached 24h per structured query). Never raises, never writes to the DB."""
+                         qualifiers: Sequence[str] = (), exclude_names: Sequence[str] = ()) -> list[dict[str, Any]]:
+    """One guarded web search (cached 24h per structured query). Never raises, never writes to the DB. ``exclude_names`` (the «next five»):
+    the places already introduced are left out BEFORE the five-result limit, and that page has its own cache entry (Codex P2, PR 233)."""
     if not web_lookup_enabled():
         return []
     query = build_query(entity, specialty, city, province, country, area=area, qualifiers=tuple(qualifiers or ()))
     if not query:
         return []
+    excluded = {" ".join(str(n).split()) for n in (exclude_names or ()) if str(n).strip()}
+    cache_key = query + ("|without:" + "|".join(sorted(excluded)) if excluded else "")
     now = time.time()
     with _lock:
-        hit = _cache.get(query)
+        hit = _cache.get(cache_key)
         if hit and now - hit[0] < CACHE_TTL_SECONDS:
             return [dict(r) for r in hit[1]]
     if not _take_quota():
@@ -442,6 +445,8 @@ def search_web_providers(*, entity: str, specialty: Optional[str], city: Optiona
             # the specialty filter runs on the RAW answer, BEFORE the candidate limit and INSIDE the retry loop: wrong specialties neither use up
             # the slots nor end the search - the other wordings (booking sites, address) are still tried (Codex P2, PR 213)
             raw = _only_the_specialty(found, entity, specialty)
+            if excluded:
+                raw = [r for r in raw if " ".join(str(r.get("name") or "").split()) not in excluded]
             if raw:
                 break
         results = validate_results(raw, city=city, country=country, area=area)
@@ -453,7 +458,7 @@ def search_web_providers(*, entity: str, specialty: Optional[str], city: Optiona
     with _lock:
         if len(_cache) >= _CACHE_MAX:
             _cache.pop(next(iter(_cache)))
-        _cache[query] = (now, [dict(r) for r in results])
+        _cache[cache_key] = (now, [dict(r) for r in results])
     return results
 
 

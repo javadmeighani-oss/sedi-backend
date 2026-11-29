@@ -33,7 +33,7 @@ _FIRST = "یک متخصص پوست در شیراز معرفی کن"
     ("آب درمانی کجا برم", "hydro"), ("یه اسپا خوب در کرج پیدا کن", "hydro"),
     ("ماساژ درمانی خوب معرفی کن", "massage"), ("اقترح لي مكان تدليك في طهران", "massage"),
     ("مربی تغذیه معرفی کن", "nutrition_coach"),
-    ("آرایشگاه زنانه خوب در شیراز معرفی کن", "beauty"), ("صالون تجميل قريب من الكرج", "beauty"), ("find a hair salon near me in Tehran", "beauty"),
+    ("آرایشگاه زنانه خوب در شیراز معرفی کن", "beauty"), ("أين صالون تجميل قريب من الكرج؟", "beauty"), ("find a hair salon near me in Tehran", "beauty"),
     ("فروشگاه لوازم آرایشی نزدیک تهرانپارس معرفی کن", "cosmetics_shop"), ("تجهیزات پزشکی کجا بخرم نزدیک پردیس", "health_shop"),
 ])
 def test_services_are_recognised_as_requests(message, field):
@@ -257,3 +257,33 @@ def test_p2_another_service_or_field_after_a_gym_list_is_a_new_search(message):
     state = {"v": 1, "entity": "SERVICE", "specialty": "باشگاه ورزشی", "city": "تهران", "keys": [], "names": []}
     assert pn._names_another_search(message, state)
     assert not pn._names_another_search("یه باشگاه دیگه معرفی کن", state)  # the same service: the next five
+
+
+# --- Codex round 3 (PR 233; cap reached) -------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("message", ["I went to the gym near my house today", "باشگاه نزدیک خونه امروز بسته بود", "استخر نزدیک ما خیلی شلوغه",
+                                     "the spa near work was nice"])
+def test_p2_a_report_with_near_is_not_a_service_request(message):
+    assert not cn.is_care_navigation_query(message), message
+
+
+@pytest.mark.parametrize("message", ["استخر نزدیک تهرانپارس؟", "یه باشگاه نزدیک خونه می‌خوام", "any gym near me in Tehran?", "أريد نادي رياضي قريب"])
+def test_p2_near_with_a_question_or_wish_is_still_a_request(message):
+    assert cn.is_care_navigation_query(message), message
+
+
+def test_p2_the_next_five_of_a_service_skips_the_ones_shown_before_the_limit(monkeypatch):
+    names = [f"باشگاه {i}" for i in range(8)]
+    rows = [{"name": n, "specialty": "باشگاه", "city": "تهران", "address": f"تهرانپارس، خیابان {i}", "phone": "02177000000",
+             "source_url": f"https://club{i}.ir/", "visit_days": [], "rating": "", "rating_count": ""} for i, n in enumerate(names)]
+    monkeypatch.setattr(wl, "web_lookup_enabled", lambda: True)
+    monkeypatch.setattr(wl, "_take_quota", lambda: True)
+    monkeypatch.setattr(wl, "_take_request_budget", lambda: True)
+    monkeypatch.setattr(wl, "_call_web_search", lambda *a, **k: [dict(r) for r in rows])
+    monkeypatch.setattr(wl, "verify_and_rank", lambda results, **k: results)
+    wl._cache.clear()
+    first = wl.search_web_providers(entity="SERVICE", specialty="باشگاه ورزشی", city="تهران", province=None, area="تهرانپارس")
+    shown = [r["name"] for r in first]
+    second = wl.search_web_providers(entity="SERVICE", specialty="باشگاه ورزشی", city="تهران", province=None, area="تهرانپارس", exclude_names=shown)
+    assert len(first) == 5 and second and not set(r["name"] for r in second) & set(shown)
+    wl._cache.clear()
+
