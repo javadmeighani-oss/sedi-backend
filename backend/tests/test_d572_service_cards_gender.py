@@ -65,3 +65,23 @@ def test_the_gym_goal_and_no_injury_are_understood(answer, expected):
     got = prefs.cues("gym", answer, "fa")
     for slot, value in expected.items():
         assert got.get(slot) == value, got
+
+
+# --- Codex round 1 (PR 237) ----------------------------------------------------------------------------------------------------------------------
+def test_p2_an_explicit_gender_request_survives_parsing(db, user):
+    _set_sex(db, user, "male")
+    req = cn.parse_care_nav_request("یه باشگاه بانوان خوب در تهرانپارس معرفی کن", language="fa")
+    req = cn.CareNavRequest(**{**req.__dict__, "authenticated_user_id": user.id})
+    assert "women" in req.qualifiers
+    assert len(cn._service_fit(db, req, [_gym("باشگاه برنا بانوان"), _gym("باشگاه مختلط")])) == 2
+
+
+def test_p2_a_place_for_both_genders_is_kept(db, user):
+    _set_sex(db, user, "male")
+    kept = cn._service_fit(db, _req(user.id), [_gym("باشگاه بانوان و آقایان پارس"), _gym("Gym for men and women")])
+    assert len(kept) == 2
+
+
+@pytest.mark.parametrize("answer", ["بدنم سالم نیست، زانوم آسیب دیده", "I am not healthy; I have a knee injury"])
+def test_p2_a_negated_health_statement_is_not_no_injury(answer):
+    assert "injury" not in prefs.cues("gym", answer, "en" if answer.isascii() else "fa")

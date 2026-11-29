@@ -951,12 +951,17 @@ def _service_fit(db: Any, request: "CareNavRequest", identities: Sequence["Verif
     """D-572 / DEBT-134 (pilot: a women's gym was the first pick for a man): a place that names the OTHER gender only («بانوان» for a man,
     «آقایان» for a woman) is left out when the profile says the user's sex; unknown sex or the request itself naming the gender = unchanged."""
     sex = _user_sex(db, request.authenticated_user_id)
-    asked = f"{request.specialty_or_service or ''} {' '.join(request.qualifiers or ())}"
-    if sex is None or _WOMEN_ONLY.search(asked) or _MEN_ONLY.search(asked):
-        return tuple(identities)
-    other = _WOMEN_ONLY if sex == "male" else _MEN_ONLY
-    kept = tuple(i for i in identities if not other.search(f"{i.canonical_name or ''} {i.specialty_or_service or ''}"))
-    return kept
+    quals = set(request.qualifiers or ())
+    asked = request.specialty_or_service or ""
+    if sex is None or quals & {"women", "men"} or _WOMEN_ONLY.search(asked) or _MEN_ONLY.search(asked):
+        return tuple(identities)  # unknown sex, or the user asked for a gender himself
+    other, own = (_WOMEN_ONLY, _MEN_ONLY) if sex == "male" else (_MEN_ONLY, _WOMEN_ONLY)
+
+    def other_only(i: "VerifiedDirectoryIdentity") -> bool:  # «بانوان و آقایان» serves both: kept (Codex P2, PR 237)
+        text = f"{i.canonical_name or ''} {i.specialty_or_service or ''}"
+        return bool(other.search(text)) and not own.search(text)
+
+    return tuple(i for i in identities if not other_only(i))
 
 
 def _service_pick(db: Any, request: "CareNavRequest", identities: Sequence["VerifiedDirectoryIdentity"]) -> str:

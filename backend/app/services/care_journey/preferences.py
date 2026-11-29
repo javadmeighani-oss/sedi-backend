@@ -92,7 +92,9 @@ _CUES: dict = {
         ("fitness", re.compile(r"تناسب|فیتنس|آمادگی\s*جسمانی|\bfitness\b|\bin\s+shape\b|لياقة", re.I), False),
     ),
     "injury": (
-        ("no_injury", re.compile(r"(?:بدنم|بدن)\s*سالم|سالمم|آسیب(?:ی)?\s*ندارم|مشکل(?:ی)?\s*ندارم|بیماری(?:\s*خاصی)?\s*ندارم|\bno\s+injur|\bhealthy\b|لا\s+إصابة|سليم", re.I), True),
+        # «آسیب ندارم» IS the answer (a negation by itself); «بدنم سالم است» only when its clause is not negated (Codex P2, PR 237)
+        ("no_injury", re.compile(r"آسیب(?:ی)?\s*ندارم|مشکل(?:ی)?\s*ندارم|بیماری(?:\s*خاصی)?\s*ندارم|\bno\s+injur|لا\s+إصابة", re.I), True),
+        ("no_injury", re.compile(r"(?:بدنم|بدن)\s*سالم|سالمم|\bhealthy\b|سليم", re.I), False),
     ),
     "salon": (
         ("women", re.compile(r"زنانه|\bwomen'?s?\b|\bladies\b|نسائي", re.I), False),

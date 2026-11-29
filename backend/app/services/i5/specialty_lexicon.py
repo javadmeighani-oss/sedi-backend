@@ -332,6 +332,11 @@ def qualifiers(text: str) -> tuple[str, ...]:
         out.append("urgent")
     if _ONLY_AREA.search(t) or _ONLY_AREA.search(text or ""):
         out.append("only_area")
+    # D-572 (Codex P2, PR 237): the gender the user ASKED for survives parsing («باشگاه بانوان» stays a women's-gym request)
+    if re.search(r"بانوان|زنانه|خانم|\bwomen'?s?\b|\bladies\b|نسائي|للسيدات", text or "", re.I):
+        out.append("women")
+    if re.search(r"آقایان|مردانه|\bmen'?s?\b|رجالي|للرجال", text or "", re.I):
+        out.append("men")
     return tuple(out)
 
 
