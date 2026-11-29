@@ -175,3 +175,24 @@ def test_a_result_without_a_safe_link_is_not_introduced(monkeypatch):
     req = cn.CareNavRequest(entity=cn.CareNavEntity.SERVICE, specialty_or_service="استخر و آموزش شنا", city="تهران", language="fa")
     names = [i.canonical_name for i in cn._web_identities(req)]
     assert names == ["استخر امن"]
+
+
+# --- Codex round 1 (PR 235) ----------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("field, answer, lang, expected, absent", [
+    ("swim", "بچه ندارم، برای خودم می‌خوام", "fa", {"for_whom": "برای خودت"}, {}),
+    ("swim", "I cannot go at night; mornings only", "en", {"time": "in the morning"}, {}),
+    ("swim", "شب نمی‌تونم، صبح‌ها خوبه", "fa", {"time": "صبح‌ها"}, {}),
+    ("swim", "شنا بلد نیستم", "fa", {"skill": "می‌خواهد شنا یاد بگیرد"}, {}),
+    ("swim", "تنها نمیرم، با دوستام میرم", "fa", {"company": "با دوستانت"}, {}),
+    ("nutrition_coach", "کلاس آنلاین می‌خوام", "fa", {"mode": "آنلاین"}, {}),
+    ("nutrition_coach", "حضوری بهتره", "fa", {"mode": "حضوری"}, {}),
+    ("swim", "آموزش می‌خوام", "fa", {"mode": "آموزش شنا"}, {}),
+    ("swim", "تنها نمی‌رم", "fa", {}, {"company"}),
+])
+def test_p2_negations_and_field_scoped_cues(field, answer, lang, expected, absent):
+    got = prefs.cues(field, answer, lang)
+    for slot, value in expected.items():
+        assert got.get(slot) == value, (slot, got)
+    for slot in absent:
+        assert slot not in got, got
+

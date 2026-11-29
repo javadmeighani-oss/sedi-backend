@@ -48,36 +48,47 @@ _V = {
     "pool_only": {"fa": "فقط استخر", "ar": "المسبح فقط", "en": "just the pool"},
     "women": {"fa": "سالن زنانه", "ar": "صالون نسائي", "en": "women's salon"},
     "men": {"fa": "سالن مردانه", "ar": "صالون رجالي", "en": "men's salon"},
+    "in_person": {"fa": "حضوری", "ar": "حضورياً", "en": "in person"},
+    "online": {"fa": "آنلاین", "ar": "عبر الإنترنت", "en": "online"},
 }
 _HALF = "‌"
-_CUES: dict[str, tuple[tuple[str, re.Pattern], ...]] = {
+# (value, pattern, may stand in a negated clause): «بلد نیستم» IS the answer «wants to learn», «بچه ندارم» IS «for yourself»; any other
+# cue inside a negated clause («شب نمی‌تونم») is not that preference (Codex P2, PR 235). A (field, slot) entry wins over the slot-wide one.
+_CUES: dict = {
     "for_whom": (
-        ("child", re.compile(r"پسرم|دخترم|بچه|فرزند|\bmy\s+(?:son|daughter|child|kid)s?\b|ابني|ابنتي|طفلي|أطفالي", re.I)),
-        ("self", re.compile(r"برای\s*خودم|خودم|مجرد|\bfor\s+(?:myself|me)\b|\bi'?m\s+single\b|لنفسي|لي\s+أنا|أعزب|عزباء", re.I)),
+        ("self", re.compile(r"(?:بچه|فرزند)\s*ندار|\bno\s+(?:kids|children)\b|ليس\s+لدي\s+أطفال", re.I), True),
+        ("child", re.compile(r"پسرم|دخترم|بچه|فرزند|\bmy\s+(?:son|daughter|child|kid)s?\b|ابني|ابنتي|طفلي|أطفالي", re.I), False),
+        ("self", re.compile(r"برای\s*خودم|خودم|مجرد|\bfor\s+(?:myself|me)\b|\bi'?m\s+single\b|لنفسي|لي\s+أنا|أعزب|عزباء", re.I), False),
     ),
     "time": (
-        ("night", re.compile(r"شب|\bnights?\b|ليلا|ليلاً|في\s+الليل", re.I)),
-        ("morning", re.compile(r"صبح|\bmornings?\b|صباح", re.I)),
-        ("evening", re.compile(r"عصر|بعد\s*از\s*ظهر|بعدازظهر|\bafternoons?\b|\bevenings?\b|بعد\s+الظهر|مساء", re.I)),
+        ("night", re.compile(r"شب|\bnights?\b|ليلا|ليلاً|في\s+الليل", re.I), False),
+        ("morning", re.compile(r"صبح|\bmornings?\b|صباح", re.I), False),
+        ("evening", re.compile(r"عصر|بعد\s*از\s*ظهر|بعدازظهر|\bafternoons?\b|\bevenings?\b|بعد\s+الظهر|مساء", re.I), False),
     ),
     "company": (
-        ("friends", re.compile(r"با\s*دوست|دوستام|دوستانم|\bwith\s+(?:my\s+)?friends\b|مع\s+أصدقائي", re.I)),
-        ("family", re.compile(r"با\s*(?:خانواده|همسرم|خانمم|شوهرم)|\bwith\s+my\s+(?:family|wife|husband)\b|مع\s+(?:عائلتي|زوجتي|زوجي)", re.I)),
-        ("alone", re.compile(r"تنها|تنهایی|\balone\b|\bby\s+myself\b|وحدي|بمفردي", re.I)),
+        ("friends", re.compile(r"با\s*دوست|دوستام|دوستانم|\bwith\s+(?:my\s+)?friends\b|مع\s+أصدقائي", re.I), False),
+        ("family", re.compile(r"با\s*(?:خانواده|همسرم|خانمم|شوهرم)|\bwith\s+my\s+(?:family|wife|husband)\b|مع\s+(?:عائلتي|زوجتي|زوجي)", re.I), False),
+        ("alone", re.compile(r"تنها|تنهایی|\balone\b|\bby\s+myself\b|وحدي|بمفردي", re.I), False),
     ),
     "skill": (
-        ("learn_swim", re.compile(r"بلد\s*نیستم|یاد\s*بگیرم|یاد\s*بدن|\blearn\s+to\s+swim\b|\bcan'?t\s+swim\b|\bcannot\s+swim\b|أتعلم|لا\s+أجيد", re.I)),
-        ("can_swim", re.compile(r"شنا\s*بلدم|بلدم|یاد\s*گرفته‌?ام|\bi\s+can\s+swim\b|أجيد\s+السباحة|أعرف\s+السباحة", re.I)),
+        ("learn_swim", re.compile(r"بلد\s*نیستم|یاد\s*بگیرم|یاد\s*بدن|\blearn\s+to\s+swim\b|\bcan'?t\s+swim\b|\bcannot\s+swim\b|أتعلم|لا\s+أجيد", re.I), True),
+        ("can_swim", re.compile(r"شنا\s*بلدم|بلدم|یاد\s*گرفته‌?ام|\bi\s+can\s+swim\b|أجيد\s+السباحة|أعرف\s+السباحة", re.I), False),
     ),
-    "mode": (
-        ("pool_only", re.compile(r"فقط\s*(?:استخر|شنا)|\bjust\s+(?:the\s+)?pool\b|المسبح\s+فقط", re.I)),
-        ("lessons", re.compile(r"آموزش|کلاس|مربی|\blessons?\b|\bclass(?:es)?\b|دروس|مدرب", re.I)),
+    ("swim", "mode"): (
+        ("pool_only", re.compile(r"فقط\s*(?:استخر|شنا)|\bjust\s+(?:the\s+)?pool\b|المسبح\s+فقط", re.I), False),
+        ("lessons", re.compile(r"آموزش|کلاس|مربی|\blessons?\b|\bclass(?:es)?\b|دروس|مدرب", re.I), False),
+    ),
+    ("nutrition_coach", "mode"): (
+        ("online", re.compile(r"آنلاین|اینترنتی|مجازی|\bonline\b|عبر\s+الإنترنت|أونلاين", re.I), False),
+        ("in_person", re.compile(r"حضوری|\bin\s+person\b|حضوري|حضورياً", re.I), False),
     ),
     "salon": (
-        ("women", re.compile(r"زنانه|\bwomen'?s?\b|\bladies\b|نسائي", re.I)),
-        ("men", re.compile(r"مردانه|\bmen'?s?\b|\bbarber\b|رجالي", re.I)),
+        ("women", re.compile(r"زنانه|\bwomen'?s?\b|\bladies\b|نسائي", re.I), False),
+        ("men", re.compile(r"مردانه|\bmen'?s?\b|\bbarber\b|رجالي", re.I), False),
     ),
 }
+_CLAUSES = re.compile(r"[،,؛;.!?؟\n]+|\s+(?:ولی|اما|but|however|لكن|بل)\s+", re.I)
+_NEGATED = re.compile(r"(?:^|\s)(?:نه|نمی|نمي|ن(?:دار|یست|ميخوا|می‌خوا|می‌تون|میتون)\S*)|\b(?:not|no|never|can'?t|cannot|don'?t|won'?t)\b|n't\b|(?:^|\s)(?:لا|لست|ليس|لن)(?:\s|$)", re.I)
 _SINGLE = re.compile(r"مجرد|فرزند\s*ندار|بچه\s*ندار|\bsingle\b|\bno\s+(?:kids|children)\b|أعزب|عزباء|ليس\s+لدي\s+أطفال", re.I)
 
 
@@ -90,10 +101,11 @@ def cues(field: str, text: str, language: Optional[str] = "fa") -> dict[str, str
     """The slot values a plain answer states for this field (deterministic; the first matching value of each slot wins)."""
     lang = _lang(language)
     t = " ".join(str(text or "").replace(_HALF, " ").split())
+    clauses = [(c, bool(_NEGATED.search(c))) for c in (x.strip() for x in _CLAUSES.split(t)) if c]
     out: dict[str, str] = {}
     for slot in SLOTS.get(field, ()):
-        for value_key, rx in _CUES.get(slot, ()):
-            if rx.search(t):
+        for value_key, rx, negation_ok in _CUES.get((field, slot), _CUES.get(slot, ())):
+            if any(rx.search(c) and (negation_ok or not negated) for c, negated in clauses):
                 out[slot] = _V[value_key][lang]
                 break
     return out
