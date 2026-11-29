@@ -133,8 +133,11 @@ def remember(db: Any, user_id: Optional[int], field: str, values: dict[str, Any]
                  if s in SLOTS.get(field, ()) and str(v or "").strip()}
         if db is None or not user_id or not clean:
             return False
+        from backend.app.services.i6.consent_service import PERM_READ, has_permission_readonly
         from backend.app.services.i6.memory_writes import write_fact
 
+        if not has_permission_readonly(db, int(user_id), PERM_READ):
+            return False  # the merge needs what is stored: without memory.read a write would replace the other fields (Codex P2, PR 235)
         current = read(db, user_id)
         merged = dict(current.get(field, {}))
         merged.update(clean)

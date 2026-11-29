@@ -212,3 +212,16 @@ def test_p1_no_stored_turn_is_read_as_context_without_memory_read_consent(db, us
     seen = []
     ex.run_llm_extraction(db, user.id, "برای خودم", "fa", llm_call=lambda m: seen.append(m) or '{"facts":[],"events":[]}')
     assert seen == ["برای خودم"]  # the model got the message only - no stored turn
+
+
+# --- Codex round 3 (PR 235) ----------------------------------------------------------------------------------------------------------------------
+def test_p2_without_memory_read_nothing_is_merged_so_nothing_is_lost(db, user, monkeypatch):
+    from backend.app.services.i6 import consent_service
+
+    assert prefs.remember(db, user.id, "swim", {"time": "شب‌ها"})
+    real = consent_service.has_permission_readonly
+    monkeypatch.setattr(consent_service, "has_permission_readonly",
+                        lambda db_, uid, perm: False if perm == consent_service.PERM_READ else real(db_, uid, perm))
+    assert prefs.remember(db, user.id, "beauty", {"salon": "سالن زنانه"}) is False
+    monkeypatch.setattr(consent_service, "has_permission_readonly", real)
+    assert prefs.read(db, user.id) == {"swim": {"time": "شب‌ها"}}  # the pool preference survives
