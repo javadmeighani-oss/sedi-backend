@@ -2950,6 +2950,62 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'ابدأ ببطء، وإذا كان عندك مرض في القلب أو المفاصل فنسّق مع طبيبك.',
         'en': 'Start slowly, and if you have a heart or joint condition, check with your doctor.',
     },
+    # ---- R-126 P2: «امروز» engine - path stages + the coach's daily line ----
+    'today.stage.1': {
+        'fa': 'عادت پایه',
+        'ar': 'العادة الأساسية',
+        'en': 'Base habit',
+    },
+    'today.stage.2': {
+        'fa': 'ثبات',
+        'ar': 'الثبات',
+        'en': 'Steady',
+    },
+    'today.stage.3': {
+        'fa': 'قدرت',
+        'ar': 'القوة',
+        'en': 'Strength',
+    },
+    'today.stage.4': {
+        'fa': 'سبک زندگی پایدار',
+        'ar': 'نمط حياة مستدام',
+        'en': 'Lasting lifestyle',
+    },
+    'today.coach.target': {
+        'fa': 'امروز حدود {minutes} دقیقه حرکت با شدت متوسط تو را به هدف این هفته نزدیک می\u200cکند.',
+        'ar': 'اليوم نحو {minutes} دقيقة من الحركة المعتدلة تقرّبك من هدف هذا الأسبوع.',
+        'en': "About {minutes} minutes of moderate movement today brings you closer to this week's goal.",
+    },
+    'today.coach.target_energy': {
+        'fa': 'امروز حدود {minutes} دقیقه حرکت با شدت متوسط، یعنی نزدیک {kcal} کالری فعالیت، تو را به هدف این هفته نزدیک می\u200cکند.',
+        'ar': 'اليوم نحو {minutes} دقيقة من الحركة المعتدلة، أي قرابة {kcal} سعرة من النشاط، تقرّبك من هدف هذا الأسبوع.',
+        'en': "About {minutes} minutes of moderate movement today, roughly {kcal} calories of activity, brings you closer to this week's goal.",
+    },
+    'today.coach.ahead': {
+        'fa': 'این هفته به هدف حرکتی\u200cات رسیده\u200cای؛ امروز یک حرکت سبک و کششی کافی است.',
+        'ar': 'وصلتَ هذا الأسبوع إلى هدف الحركة؛ اليوم تكفي حركة خفيفة وتمارين إطالة.',
+        'en': "You have reached this week's movement goal; light movement and stretching are enough today.",
+    },
+    'today.coach.done_today': {
+        'fa': 'سهم امروزت را انجام داده\u200cای؛ بدنت را با کمی کشش و استراحت همراهی کن.',
+        'ar': 'أنجزتَ نصيب اليوم؛ رافق جسمك بقليل من الإطالة والراحة.',
+        'en': "You have done today's share; give your body a little stretching and rest.",
+    },
+    'today.coach.focus': {
+        'fa': 'تمرکز امروز: {muscles}؛ مثلاً با {activities}.',
+        'ar': 'تركيز اليوم: {muscles}؛ مثلاً عبر {activities}.',
+        'en': "Today's focus: {muscles}; for example with {activities}.",
+    },
+    'today.coach.strength_due': {
+        'fa': 'این هفته هنوز {left} جلسه تمرین قدرتی مانده است.',
+        'ar': 'ما زالت هذا الأسبوع {left} جلسة تمرين قوة.',
+        'en': '{left} strength session(s) are still due this week.',
+    },
+    'today.coach.balance_due': {
+        'fa': 'برای تعادل، این هفته {left} جلسه تمرین تعادل یا یوگا بگذار.',
+        'ar': 'للتوازن، خصّص هذا الأسبوع {left} جلسة توازن أو يوغا.',
+        'en': 'For balance, plan {left} balance or yoga session(s) this week.',
+    },
     'journey.care.chest': {
         'fa': 'تا رسیدن به پزشک: فعالیت سنگین نکن، زمان و شدت دردها را یادداشت کن و فهرست داروها و نوار یا آزمایش‌های قبلی را آماده کن. اگر درد شدید شد یا تنگی نفس، عرق سرد یا درد به دست و فک آمد، فوراً به اورژانس برو یا ۱۱۵ را بگیر.',
         'ar': 'حتى موعد الطبيب: تجنّب المجهود الشاق، دوّن وقت الألم وشدته، وجهّز قائمة أدويتك وتخطيط القلب أو التحاليل السابقة. وإن اشتد الألم أو ظهر ضيق في التنفس أو عرق بارد أو ألم في الذراع والفك فاذهب فوراً إلى الطوارئ.',

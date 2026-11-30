@@ -102,6 +102,7 @@ ALLOWED_KEYS: Dict[str, List[str]] = {
         "exercise_schedule",
     ],
     "goals": [
+        "health_path",  # R-126 P2: the user's own destination sentence of «مسیر سلامت» (i8/today.py)
         "health_goals",
         "fitness_goals",
         "lifestyle_goals",
