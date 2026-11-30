@@ -157,6 +157,62 @@ class PlanBuildRequest(BaseModel):
     exercise_days: Optional[List[int]] = Field(None, description="pro mode: the workout weekdays (ISO 1..7)")
 
 
+class LifestyleReportRequest(BaseModel):
+    """R-126 P2: one report - a free sentence («یک ساعت فوتبال») or a known activity + minutes, and/or the energy before / after (1-5)."""
+
+    model_config = ConfigDict(extra="forbid")
+    text: Optional[str] = Field(None, max_length=400)
+    activity: Optional[str] = Field(None, max_length=32)
+    minutes: Optional[int] = Field(None, ge=1, le=600)
+    energy_before: Optional[int] = Field(None, ge=1, le=5)
+    energy_after: Optional[int] = Field(None, ge=1, le=5)
+    channel: str = Field("schedule", description="chat | notification | schedule (the Lifestyle page)")
+
+
+@router.get("/today", response_model=APIResponse)
+def lifestyle_today(
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """R-126 P2: the ONE «امروز» read model (chat, the Lifestyle icon and notifications read the same): today's target, the week, the path stage,
+    today's focus muscles and the coach line."""
+    from backend.app.services.i8.today import today_state
+
+    lang = (getattr(auth_user, "preferred_language", None) or "fa")
+    return APIResponse(ok=True, data=today_state(db, auth_user.id, lang))
+
+
+@router.post("/report", response_model=APIResponse)
+def lifestyle_report(
+    payload: LifestyleReportRequest,
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """R-126 P2: record what the user did (report-first) into the one ledger, then return the updated «امروز»."""
+    from backend.app.services.i8 import today as td
+
+    lang = (getattr(auth_user, "preferred_language", None) or "fa")
+    activity, minutes = payload.activity, payload.minutes
+    if payload.text and not activity:
+        parsed = td.parse_report(payload.text)
+        if parsed:
+            activity, minutes = parsed["activity"], minutes or parsed["minutes"]
+    try:
+        report = None
+        if activity:
+            report = td.log_activity(db, auth_user.id, activity, minutes, channel=payload.channel,
+                                     energy_before=payload.energy_before, energy_after=payload.energy_after)
+        else:
+            for moment, level in (("before", payload.energy_before), ("after", payload.energy_after)):
+                if level is not None:
+                    td.log_energy(db, auth_user.id, level, moment=moment, channel=payload.channel)
+            if payload.energy_before is None and payload.energy_after is None:
+                raise ValueError("NOTHING_TO_REPORT")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return APIResponse(ok=True, data={"report": report, "today": td.today_state(db, auth_user.id, lang)})
+
+
 @router.post("/plan/build", response_model=APIResponse)
 def lifestyle_plan_build(
     payload: PlanBuildRequest,
