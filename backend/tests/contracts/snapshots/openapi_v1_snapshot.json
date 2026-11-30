@@ -5142,6 +5142,83 @@
         "title": "LifestyleEventCreateIn",
         "type": "object"
       },
+      "LifestyleReportRequest": {
+        "additionalProperties": false,
+        "description": "R-126 P2: one report - a free sentence («یک ساعت فوتبال») or a known activity + minutes, and/or the energy before / after (1-5).",
+        "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity"
+          },
+          "channel": {
+            "default": "schedule",
+            "description": "chat | notification | schedule (the Lifestyle page)",
+            "title": "Channel",
+            "type": "string"
+          },
+          "energy_after": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy After"
+          },
+          "energy_before": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy Before"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "maximum": 600.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 400,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "title": "LifestyleReportRequest",
+        "type": "object"
+      },
       "LifestyleUpdateRequest": {
         "additionalProperties": false,
         "description": "Request model for lifestyle update (authenticated user only; no user_id).",
@@ -15437,6 +15514,53 @@
         ]
       }
     },
+    "/lifestyle/report": {
+      "post": {
+        "description": "R-126 P2: record what the user did (report-first) into the one ledger, then return the updated «امروز».",
+        "operationId": "lifestyle_report_lifestyle_report_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LifestyleReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Report",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      }
+    },
     "/lifestyle/schedule-actions": {
       "get": {
         "description": "Compact I8 active actions for My Schedule (distinct from UserEvent).",
@@ -15526,6 +15650,33 @@
           }
         ],
         "summary": "Get Lifestyle Summary",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      }
+    },
+    "/lifestyle/today": {
+      "get": {
+        "description": "R-126 P2: the ONE «امروز» read model (chat, the Lifestyle icon and notifications read the same): today's target, the week, the path stage,\ntoday's focus muscles and the coach line.",
+        "operationId": "lifestyle_today_lifestyle_today_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Today",
         "tags": [
           "Lifestyle Data"
         ]

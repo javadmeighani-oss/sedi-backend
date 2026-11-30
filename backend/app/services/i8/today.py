@@ -59,8 +59,8 @@ def parse_minutes(text: Optional[str]) -> Optional[int]:
     half_hour = re.search(r"نیم\s*ساعت|half\s+an?\s+hour|نصف\s*ساعة", t)
     quarter = re.search(r"ربع\s*ساعت|quarter\s+of\s+an\s+hour|ربع\s*ساعة", t)
     t = re.sub(r"half\s+an?\s+hour|quarter\s+of\s+an\s+hour", " ", t)  # «half an hour» must not read as «an hour»
-    mins = re.search(r"(\d{1,3})\s*(?:دقیقه|دقیقه‌|min(?:ute)?s?\b|دقيقة|دقائق)", t)
-    hours = re.search(r"(\d{1,2}(?:[.,]\d)?|یک|یه|دو|سه|چهار|one|an|a|two|three)\s*(?:ساعت|hours?\b|hrs?\b|ساعة)", t)
+    mins = re.search(r"(?<![\d.,])(\d{1,3})(?![\d.,]\d)\s*(?:دقیقه|دقیقه‌|min(?:ute)?s?\b|دقيقة|دقائق)", t)
+    hours = re.search(r"(?<![\d.,])(\d{1,2}(?:[.,]\d)?|یک|یه|دو|سه|چهار|one|an|a|two|three)\s*(?:ساعت|hours?\b|hrs?\b|ساعة)", t)
     total = 0.0
     if hours:
         raw = hours.group(1).replace(",", ".")
@@ -287,7 +287,8 @@ def today_state(db: Session, user_id: int, language: Optional[str] = "fa", *, no
             "balance_left": max(0, targets.get("balance_days", 0) - week["balance_days"]),
             "focus_muscles": [{"key": m, "name": bm.name("muscle", m, lang)} for m in focus_muscles],
             "focus_activities": [{"key": a, "name": bm.name("activity", a, lang)} for a in focus_activities],
-            "energy_today": [{"moment": e.get("moment"), "level": e.get("level")} for e in energies],
+            "energy_today": [{"moment": e.get("moment"), "level": e.get("level")} for e in energies]
+            + [{"moment": m, "level": r.get(f"energy_{m}")} for r in today_reports for m in ("before", "after") if r.get(f"energy_{m}")],
             "care_notes": [sedi_copy.t(f"body.note.{n}", lang) for n in bm.care_notes(stage, prof["sex"])],
             "stage_focus": sedi_copy.t(f"body.focus.{bm.STAGE_FOCUS[stage]}", lang) if stage else None,
         }

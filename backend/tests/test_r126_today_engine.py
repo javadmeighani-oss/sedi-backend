@@ -156,3 +156,15 @@ def test_the_destination_is_the_users_own_sentence(db, user):
     assert td.today_state(db, user.id, now=NOW)["destination"].startswith("تا سه ماه")
     with pytest.raises(ValueError):
         td.set_destination(db, user.id, " ")
+
+
+# --- Codex round 1 (PR 239) -----------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("text", ["walking 1200 minutes", "walked 2.5 min", "پیاده روی ۱۲۰۰ دقیقه"])
+def test_p2_numeric_durations_match_whole_tokens(text):
+    assert td.parse_minutes(text) is None
+
+
+def test_p2_energy_ratings_given_with_an_activity_reach_today(db, user):
+    _profile(db, user)
+    td.log_activity(db, user.id, "football", 60, energy_before=2, energy_after=4, now=NOW)
+    assert td.today_state(db, user.id, now=NOW)["energy_today"] == [{"moment": "before", "level": 2}, {"moment": "after", "level": 4}]
