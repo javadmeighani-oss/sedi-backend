@@ -114,7 +114,7 @@ ACTIVITIES: dict[str, tuple[float, tuple[str, ...]]] = {
 _ALIASES: dict[str, tuple[str, ...]] = {
     "walking": ("پیاده روی", "قدم زدن", "قدم", "راه رفتن", "walk", "walking", "walked", "المشي", "مشي", "مشيت"),
     "brisk_walking": ("پیاده روی تند", "پیاده روی سریع", "brisk walk", "brisk walking", "power walk", "المشي السريع"),
-    "jogging": ("دو آهسته", "جاگینگ", "jog", "jogged", "jogging", "الركض الخفيف", "هرولة"),
+    "jogging": ("دو آهسته", "دویدن آهسته", "جاگینگ", "jog", "jogged", "jogging", "الركض الخفيف", "هرولة"),
     "running": ("دویدن", "دو صبحگاهی", "run", "ran", "running", "الجري", "ركض", "ركضت", "جريت"),
     "cycling": ("دوچرخه", "دوچرخه سواری", "cycling", "bike", "bicycle", "الدراجة", "ركوب الدراجة"),
     "swimming": ("شنا", "استخر", "swim", "swimming", "السباحة", "سباحة"),
@@ -220,18 +220,24 @@ def uncovered(activities: list[str]) -> tuple[str, ...]:
 
 
 # ---- safety (the energy boundary) --------------------------------------------------------------------------------------------------------------
+# The cues are written in FOLDED letters (specialty_lexicon.fold: Arabic yeh/kaf/teh-marbuta/hamza variants and diacritics unified, half-space = space), and
+# the input is folded the same way, so «لا اريد ان اكل» and «لا أريد أن آكل», «ميترسم» and «می‌ترسم» are one phrase (Codex P2, PR 238).
 _ED_CUES = re.compile(
     r"نمی\s*خوام\s*غذا\s*بخورم|از\s*خوردن\s*(?:می\s*ترسم|میترسم|متنفرم)|بعد\s*(?:از\s*)?غذا\s*(?:استفراغ|قی)|خودم\s*رو\s*گرسنه|روزها\s*چیزی\s*نمی\s*خورم|"
     r"چاق\s*شدن\s*می\s*ترسم|بی\s*اشتهایی\s*عصبی|پرخوری\s*عصبی|"
     r"\banorexi|\bbulimi|\bbinge[\s-]?eat|\bpurg(?:e|ing)\b|\bstarv(?:e|ing)\s+myself\b|\bafraid\s+of\s+(?:eating|gaining\s+weight)\b|\bmake\s+myself\s+(?:throw\s+up|vomit)\b|"
-    r"لا\s*أريد\s*أن\s*آكل|أخاف\s*من\s*الأكل|أتقيأ\s*بعد\s*الأكل|فقدان\s*الشهية\s*العصبي",
+    r"لا\s*ارید\s*ان\s*اکل|اخاف\s*من\s*الاکل|اتقیا\s*بعد\s*الاکل|فقدان\s*الشهیه\s*العصبی",
     re.I,
 )
 
 
 def eating_disorder_signs(text: Optional[str]) -> bool:
     """The user's own words carry signs of an eating disorder (cautious; a hit stops every restriction and opens a supportive talk, never a diet)."""
-    return bool(text) and bool(_ED_CUES.search(" ".join(str(text).replace("‌", " ").split())))
+    if not text:
+        return False
+    from backend.app.services.i5.specialty_lexicon import fold
+
+    return bool(_ED_CUES.search(fold(str(text))))
 
 
 def restriction_allowed(stage: Optional[str], *, pregnant: bool = False, eating_disorder: bool = False) -> bool:

@@ -126,3 +126,17 @@ def test_eating_disorder_signs_are_detected_in_three_languages(text):
 @pytest.mark.parametrize("text", ["امروز غذای سبک خوردم", "I want to eat healthier", "أريد غذاء صحياً", "", None])
 def test_an_ordinary_food_remark_is_not_an_eating_disorder_sign(text):
     assert not bm.eating_disorder_signs(text)
+
+
+# --- Codex round 1 (PR 238) ----------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("text", ["لا اريد ان اكل", "اخاف من الاكل", "اتقيأ بعد الاكل", "از خوردن ميترسم", "بعد غذا استفراغ ميكنم", "نميخوام غذا بخورم",
+                                  "فقدان الشهية العصبي", "I FEEL like I have ANOREXIA"])
+def test_p2_script_variants_of_the_eating_disorder_cues_are_caught(text):
+    assert bm.eating_disorder_signs(text), text
+
+
+def test_p2_the_persian_jogging_label_is_jogging_not_running():
+    assert bm.find_activity("یک ساعت دویدن آهسته کردم") == "jogging"
+    assert bm.energy_kcal("jogging", 60, 70) == 490
+    assert bm.find_activity("دویدن") == "running"
+
