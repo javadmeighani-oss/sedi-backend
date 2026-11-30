@@ -2664,6 +2664,292 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'عندما تتصل، اسأل إن كانوا يفتحون {time}.',
         'en': 'When you call, ask whether they are open {time}.',
     },
+    # ---- R-126 P1a: body model names + coach notes (stage / muscle / activity / focus / care note) ----
+    'body.stage.child': {
+        'fa': 'کودک',
+        'ar': 'طفل',
+        'en': 'Child',
+    },
+    'body.stage.teen': {
+        'fa': 'نوجوان',
+        'ar': 'مراهق',
+        'en': 'Teenager',
+    },
+    'body.stage.adult': {
+        'fa': 'جوان',
+        'ar': 'شاب',
+        'en': 'Young adult',
+    },
+    'body.stage.middle': {
+        'fa': 'میانسال',
+        'ar': 'منتصف العمر',
+        'en': 'Middle age',
+    },
+    'body.stage.senior': {
+        'fa': 'سالمند',
+        'ar': 'كبير السن',
+        'en': 'Older adult',
+    },
+    'body.muscle.shoulders': {
+        'fa': 'شانه\u200cها',
+        'ar': 'الكتفان',
+        'en': 'Shoulders',
+    },
+    'body.muscle.chest': {
+        'fa': 'سینه',
+        'ar': 'الصدر',
+        'en': 'Chest',
+    },
+    'body.muscle.upper_back': {
+        'fa': 'پشت و کتف\u200cها',
+        'ar': 'الظهر العلوي',
+        'en': 'Upper back',
+    },
+    'body.muscle.lower_back': {
+        'fa': 'کمر',
+        'ar': 'أسفل الظهر',
+        'en': 'Lower back',
+    },
+    'body.muscle.core': {
+        'fa': 'شکم و مرکز بدن',
+        'ar': 'عضلات الجذع',
+        'en': 'Core',
+    },
+    'body.muscle.glutes': {
+        'fa': 'باسن',
+        'ar': 'الأرداف',
+        'en': 'Glutes',
+    },
+    'body.muscle.quads': {
+        'fa': 'جلوی ران',
+        'ar': 'الفخذ الأمامي',
+        'en': 'Front thighs',
+    },
+    'body.muscle.hamstrings': {
+        'fa': 'پشت ران',
+        'ar': 'الفخذ الخلفي',
+        'en': 'Back thighs',
+    },
+    'body.muscle.calves': {
+        'fa': 'ساق پا',
+        'ar': 'الساقان',
+        'en': 'Calves',
+    },
+    'body.muscle.arms': {
+        'fa': 'بازوها',
+        'ar': 'الذراعان',
+        'en': 'Arms',
+    },
+    'body.muscle.heart_lungs': {
+        'fa': 'قلب و ریه',
+        'ar': 'القلب والرئتان',
+        'en': 'Heart and lungs',
+    },
+    'body.activity.walking': {
+        'fa': 'پیاده\u200cروی',
+        'ar': 'المشي',
+        'en': 'Walking',
+    },
+    'body.activity.brisk_walking': {
+        'fa': 'پیاده\u200cروی تند',
+        'ar': 'المشي السريع',
+        'en': 'Brisk walking',
+    },
+    'body.activity.jogging': {
+        'fa': 'دویدن آهسته',
+        'ar': 'الركض الخفيف',
+        'en': 'Jogging',
+    },
+    'body.activity.running': {
+        'fa': 'دویدن',
+        'ar': 'الجري',
+        'en': 'Running',
+    },
+    'body.activity.cycling': {
+        'fa': 'دوچرخه\u200cسواری',
+        'ar': 'ركوب الدراجة',
+        'en': 'Cycling',
+    },
+    'body.activity.swimming': {
+        'fa': 'شنا',
+        'ar': 'السباحة',
+        'en': 'Swimming',
+    },
+    'body.activity.yoga': {
+        'fa': 'یوگا',
+        'ar': 'اليوغا',
+        'en': 'Yoga',
+    },
+    'body.activity.pilates': {
+        'fa': 'پیلاتس',
+        'ar': 'البيلاتس',
+        'en': 'Pilates',
+    },
+    'body.activity.stretching': {
+        'fa': 'حرکات کششی',
+        'ar': 'تمارين الإطالة',
+        'en': 'Stretching',
+    },
+    'body.activity.weights': {
+        'fa': 'تمرین با وزنه',
+        'ar': 'تمارين الأثقال',
+        'en': 'Weight training',
+    },
+    'body.activity.home_workout': {
+        'fa': 'تمرین در خانه',
+        'ar': 'تمرين منزلي',
+        'en': 'Home workout',
+    },
+    'body.activity.football': {
+        'fa': 'فوتبال',
+        'ar': 'كرة القدم',
+        'en': 'Football',
+    },
+    'body.activity.basketball': {
+        'fa': 'بسکتبال',
+        'ar': 'كرة السلة',
+        'en': 'Basketball',
+    },
+    'body.activity.volleyball': {
+        'fa': 'والیبال',
+        'ar': 'الكرة الطائرة',
+        'en': 'Volleyball',
+    },
+    'body.activity.martial_arts': {
+        'fa': 'ورزش رزمی',
+        'ar': 'الفنون القتالية',
+        'en': 'Martial arts',
+    },
+    'body.activity.boxing': {
+        'fa': 'بوکس',
+        'ar': 'الملاكمة',
+        'en': 'Boxing',
+    },
+    'body.activity.dance': {
+        'fa': 'رقص',
+        'ar': 'الرقص',
+        'en': 'Dancing',
+    },
+    'body.activity.stairs': {
+        'fa': 'پله\u200cنوردی',
+        'ar': 'صعود الدرج',
+        'en': 'Stair climbing',
+    },
+    'body.activity.housework': {
+        'fa': 'کار خانه',
+        'ar': 'الأعمال المنزلية',
+        'en': 'Housework',
+    },
+    'body.activity.gardening': {
+        'fa': 'باغبانی',
+        'ar': 'البستنة',
+        'en': 'Gardening',
+    },
+    'body.activity.hiking': {
+        'fa': 'کوه\u200cنوردی',
+        'ar': 'تسلق الجبال',
+        'en': 'Hiking',
+    },
+    'body.activity.table_tennis': {
+        'fa': 'پینگ\u200cپنگ',
+        'ar': 'كرة الطاولة',
+        'en': 'Table tennis',
+    },
+    'body.activity.badminton': {
+        'fa': 'بدمینتون',
+        'ar': 'الريشة الطائرة',
+        'en': 'Badminton',
+    },
+    'body.activity.tennis': {
+        'fa': 'تنیس',
+        'ar': 'التنس',
+        'en': 'Tennis',
+    },
+    'body.activity.jump_rope': {
+        'fa': 'طناب\u200cزنی',
+        'ar': 'نط الحبل',
+        'en': 'Jump rope',
+    },
+    'body.focus.play_growth': {
+        'fa': 'برای رشد کودک، بازی و جنب\u200cوجوش روزانه از هر برنامه\u200cای مهم\u200cتر است.',
+        'ar': 'لنمو الطفل، اللعب والحركة اليومية أهم من أي برنامج.',
+        'en': "For a child's growth, daily play and movement matter more than any programme.",
+    },
+    'body.focus.form_growth': {
+        'fa': 'در نوجوانی فرم درست حرکت و رشد متعادل بدن مهم\u200cتر از وزنهٔ سنگین است.',
+        'ar': 'في المراهقة، الأداء الصحيح والنمو المتوازن أهم من الأحمال الثقيلة.',
+        'en': 'In the teen years, correct form and balanced growth matter more than heavy loads.',
+    },
+    'body.focus.fitness_strength': {
+        'fa': 'در این سن ترکیب تمرین هوازی و قدرتی، پایهٔ آمادگی و انرژی توست.',
+        'ar': 'في هذه المرحلة يجمع التمرين الهوائي والقوة أساس لياقتك وطاقتك.',
+        'en': 'At this age, aerobic plus strength training is the base of your fitness and energy.',
+    },
+    'body.focus.prevention_strength': {
+        'fa': 'در میانسالی تمرین قدرتی و تحرک منظم از فشار خون، قند و کمردرد پیشگیری می\u200cکند.',
+        'ar': 'في منتصف العمر، تمارين القوة والحركة المنتظمة تقي من ارتفاع الضغط والسكر وآلام الظهر.',
+        'en': 'In middle age, strength training and regular movement help prevent high blood pressure, high blood sugar and back pain.',
+    },
+    'body.focus.balance_muscle_bones': {
+        'fa': 'در سالمندی حفظ عضله، تعادل و استخوان\u200cها بزرگ\u200cترین سرمایه است.',
+        'ar': 'في الشيخوخة، الحفاظ على العضلات والتوازن والعظام هو أكبر رصيد.',
+        'en': 'In older age, keeping muscle, balance and bones is the greatest asset.',
+    },
+    'body.note.energy_availability': {
+        'fa': 'در نوجوانی هرگز کم\u200cخوردن همراه تمرین سنگین توصیه نمی\u200cشود؛ بدن برای رشد انرژی کافی می\u200cخواهد.',
+        'ar': 'في المراهقة لا يُنصح أبداً بتقليل الطعام مع التمرين الشاق؛ فالجسم يحتاج طاقة كافية للنمو.',
+        'en': 'In the teen years eating less together with heavy training is never advised; the body needs enough energy to grow.',
+    },
+    'body.note.form_not_max_loads': {
+        'fa': 'تا پایان رشد، تمرین با وزنهٔ حداکثری مناسب نیست؛ فرم و تکرار بیشتر بهتر است.',
+        'ar': 'حتى اكتمال النمو لا يناسب رفع الحد الأقصى للأحمال؛ الأفضل الأداء الصحيح وتكرارات أكثر.',
+        'en': 'Until growth is complete, maximal loads are not suitable; good form and more repetitions are better.',
+    },
+    'body.note.pregnancy_ask_doctor': {
+        'fa': 'اگر باردار هستی یا قصد بارداری داری، پیش از هر تغییر در تمرین با پزشکت هماهنگ کن.',
+        'ar': 'إذا كنتِ حاملاً أو تنوين الحمل فنسّقي مع طبيبك قبل أي تغيير في التمرين.',
+        'en': 'If you are pregnant or planning to be, check with your doctor before changing your training.',
+    },
+    'body.note.iron_bone': {
+        'fa': 'برای بانوان تمرین قدرتی و غذاهای دارای آهن و کلسیم نقش مهمی در انرژی و استخوان دارد.',
+        'ar': 'بالنسبة للسيدات، تمارين القوة والأطعمة الغنية بالحديد والكالسيوم مهمة للطاقة والعظام.',
+        'en': 'For women, strength training and foods with iron and calcium matter for energy and bones.',
+    },
+    'body.note.menopause_bones': {
+        'fa': 'در آستانهٔ یائسگی و بعد از آن، تمرین قدرتی و ضربه\u200cای ملایم از استخوان\u200cها محافظت می\u200cکند.',
+        'ar': 'قبل سن اليأس وبعده، تحمي تمارين القوة والتمارين الخفيفة ذات التحميل العظام.',
+        'en': 'Around and after menopause, strength training and gentle impact exercise protect the bones.',
+    },
+    'body.note.heart_check_start': {
+        'fa': 'اگر مدت\u200cهاست تمرین نکرده\u200cای یا درد قفسهٔ سینه داری، پیش از تمرین شدید قلبت را معاینه کن.',
+        'ar': 'إذا انقطعتَ عن التمرين طويلاً أو عندك ألم في الصدر فافحص قلبك قبل التمرين الشاق.',
+        'en': 'If you have not trained for a long time or have chest pain, have your heart checked before hard training.',
+    },
+    'body.note.bone_density': {
+        'fa': 'برای تراکم استخوان، تمرین با تحمل وزن مثل راه\u200cرفتن و تمرین قدرتی سبک را منظم نگه دار.',
+        'ar': 'لكثافة العظام، حافظ على تمارين تحمّل الوزن مثل المشي وتمارين القوة الخفيفة بانتظام.',
+        'en': 'For bone density, keep up weight-bearing exercise such as walking and light strength work.',
+    },
+    'body.note.fall_prevention': {
+        'fa': 'تمرین تعادل مثل ایستادن روی یک پا کنار دیوار، خطر زمین\u200cخوردن را کم می\u200cکند.',
+        'ar': 'تمارين التوازن مثل الوقوف على رجل واحدة بجانب الجدار تقلل خطر السقوط.',
+        'en': 'Balance work such as standing on one leg beside a wall lowers the risk of falling.',
+    },
+    'body.note.muscle_loss': {
+        'fa': 'با افزایش سن عضله کم می\u200cشود؛ تمرین قدرتی دو روز در هفته جلوی آن را می\u200cگیرد.',
+        'ar': 'تقل العضلات مع التقدم في العمر؛ وتمارين القوة يومين في الأسبوع تمنع ذلك.',
+        'en': 'Muscle declines with age; strength training two days a week prevents it.',
+    },
+    'body.note.no_heavy_max_loads': {
+        'fa': 'برای کودک بازی و حرکت آزاد بهترین تمرین است؛ وزنهٔ سنگین لازم نیست.',
+        'ar': 'أفضل تمرين للطفل هو اللعب والحركة الحرة؛ ولا حاجة للأثقال.',
+        'en': 'For a child, play and free movement are the best exercise; heavy weights are not needed.',
+    },
+    'body.note.start_slow_clear_with_doctor': {
+        'fa': 'آهسته شروع کن و اگر بیماری قلبی یا مفصلی داری، با پزشکت هماهنگ کن.',
+        'ar': 'ابدأ ببطء، وإذا كان عندك مرض في القلب أو المفاصل فنسّق مع طبيبك.',
+        'en': 'Start slowly, and if you have a heart or joint condition, check with your doctor.',
+    },
     'journey.care.chest': {
         'fa': 'تا رسیدن به پزشک: فعالیت سنگین نکن، زمان و شدت دردها را یادداشت کن و فهرست داروها و نوار یا آزمایش‌های قبلی را آماده کن. اگر درد شدید شد یا تنگی نفس، عرق سرد یا درد به دست و فک آمد، فوراً به اورژانس برو یا ۱۱۵ را بگیر.',
         'ar': 'حتى موعد الطبيب: تجنّب المجهود الشاق، دوّن وقت الألم وشدته، وجهّز قائمة أدويتك وتخطيط القلب أو التحاليل السابقة. وإن اشتد الألم أو ظهر ضيق في التنفس أو عرق بارد أو ألم في الذراع والفك فاذهب فوراً إلى الطوارئ.',
