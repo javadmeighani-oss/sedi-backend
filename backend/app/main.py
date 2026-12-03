@@ -18,6 +18,7 @@ from backend.app.routers import (
     memory,
     user_knowledge,
     user_medications,
+    user_places,
     user_profile_facts,
     user_caregivers,
     user_dependents,
@@ -104,6 +105,7 @@ app.include_router(user_knowledge.router, prefix="/user", tags=["User"])
 app.include_router(user_medications.router, prefix="/user", tags=["User"])
 app.include_router(schedule_done.router, prefix="/user", tags=["User"])  # R-031: user-done actions -> I7
 app.include_router(user_profile_facts.router, prefix="/user", tags=["User"])
+app.include_router(user_places.router, prefix="/user", tags=["User"])
 app.include_router(user_caregivers.router, prefix="/user", tags=["User"])
 app.include_router(user_dependents.router, prefix="/user", tags=["User"])
 app.include_router(user_gate2.router, prefix="/user", tags=["User"])

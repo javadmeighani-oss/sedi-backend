@@ -753,7 +753,7 @@ def _center_names_service(identity: "VerifiedDirectoryIdentity", service: str) -
     return canonical in _spec.named_specialties(text)
 
 
-def _reader_rows(request: "CareNavRequest") -> list:
+def _reader_rows(request: "CareNavRequest", db: Optional[Session] = None) -> list:
     """The reader rows (see ``_reader_identities``), minus the doctors already introduced (``request.exclude_keys`` - the «next five» flow)."""
     physio = request.entity is CareNavEntity.SPECIALTY_CENTER and (request.specialty_or_service or "") == "فیزیوتراپی"  # R-119: Doctoreto lists physiotherapists
     if (request.entity is not CareNavEntity.SPECIALIST and not physio) or not _site_readers.readers_enabled() or request.name_hint:
@@ -761,8 +761,13 @@ def _reader_rows(request: "CareNavRequest") -> list:
     try:
         text = request.specialty_or_service or ""
         canonical = _spec.find_specialty(text) or text
+        origin = None
+        if db is not None and request.authenticated_user_id:  # R-130: the precise home point (when the user set it) beats the neighbourhood centre
+            from backend.app.services.i6.user_places import user_origin
+
+            origin = user_origin(db, request.authenticated_user_id)
         rows = _site_readers.provider_rows(canonical, request.city, area=request.area, exclude=tuple(request.exclude_keys or ()),
-                                           only_area="only_area" in (request.qualifiers or ()))
+                                           only_area="only_area" in (request.qualifiers or ()), origin=origin)
         shown = {str(n) for n in (request.exclude_names or ())}
         return [r for r in rows if r.get("name") not in shown]
     except Exception:  # noqa: BLE001
@@ -790,7 +795,7 @@ def _note_of(r: Mapping[str, Any], request: "CareNavRequest") -> Optional[str]:
     parts = []
     km = r.get("distance_km")
     if isinstance(km, (int, float)):
-        area = " ".join(str(request.area or "").split())
+        area = "" if r.get("from_home") else " ".join(str(request.area or "").split())  # measured from the user's own home point: say «از محل سکونتت»
         if km < 1:
             parts.append(sedi_copy.t("care_nav.distance_lt1", lang, area=area) if area else sedi_copy.t("care_nav.distance_lt1_home", lang))
         elif area:
@@ -902,7 +907,7 @@ def query_governed_directory(db: Session, request: CareNavRequest) -> CareNavRes
         identities = tuple(i for i in identities if _center_names_service(i, request.specialty_or_service))[: max(request.limit, 5)]
 
     # The booking sites' own listings come FIRST (real ratings, five per introduction); the governed hits follow.
-    reader_rows = _reader_rows(request)
+    reader_rows = _reader_rows(request, db)
     reader_keys = [str(r["_key"]) for r in reader_rows if r.get("_key")]
     readers = _identities_from_rows(reader_rows, request) if reader_rows else ()
     shown_names = {str(n) for n in (request.exclude_names or ())}

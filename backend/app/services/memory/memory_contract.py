@@ -127,6 +127,7 @@ ALLOWED_KEYS: Dict[str, List[str]] = {
         "household_context",
         "home_city",  # J1 (R-094/R-093): where the user lives, stated in conversation - memory only, no profile field
         "home_area",  # neighbourhood / district («تهران‌پارس», «منطقه 8»)
+        "places",  # R-130: the user's precise home / work point (consent-gated; renders as a label only; i6/user_places.py)
         "support_network",
         "important_relationships",
         "social_activity_preference",
