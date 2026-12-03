@@ -315,3 +315,15 @@ def test_a_comparative_activity_report_is_logged_not_taken_as_a_share_wish(monke
     assert ei._share_wish(object(), 1, "I did more exercise today: walked for 30 minutes", "en") is None
     assert ei._share_wish(object(), 1, "امروز ورزش بیشتر کردم: ۳۰ دقیقه پیاده‌روی", "fa") is None
     assert called == []
+
+
+def test_the_full_day_burn_target_includes_the_usual_activity():
+    """Codex P2 (PR 250 round 3): usual 300 kcal + extra burn = the day's activity target; the displayed target and what is left stay consistent."""
+    energy = _lose(avg_activity_kcal=300.0)
+    extra = ea.split(energy, 0.4)["burn_extra_kcal"]
+    start = ea.account({"energy": energy, "today": {"target_activity_kcal": 0, "done_activity_kcal": 0}}, {"burn_share": 0.4})["burn"]
+    assert start["target_kcal"] == 300 + extra and start["left_kcal"] == 300 + extra and start["done_kcal"] is None
+    half = ea.account({"energy": energy, "today": {"target_activity_kcal": 0, "done_activity_kcal": extra}}, {"burn_share": 0.4})["burn"]
+    assert half["target_kcal"] == 300 + extra and half["left_kcal"] == 300  # the usual part is still due
+    full = ea.account({"energy": energy, "today": {"target_activity_kcal": 0, "done_activity_kcal": 300 + extra}}, {"burn_share": 0.4})["burn"]
+    assert full["left_kcal"] is None

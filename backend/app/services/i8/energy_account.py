@@ -49,11 +49,13 @@ def account(state: dict, stored: dict) -> dict:
     # (Codex P2, PR 250); the extra burn of a shared reduction is a whole-day figure.
     extra = int(energy.get("burn_extra_kcal") or 0)
     who_left = int(t.get("target_activity_kcal") or 0)
-    target = max(extra, who_left + done)
+    baseline = int(energy.get("activity_kcal") or 0)
+    # the extra burn of a shared reduction is ON TOP of the usual activity the maintenance figure already holds, so the full-day activity target is usual + extra
+    # (Codex P2, PR 250 round 3); the movement target's own remainder is independent of it
+    target = max(baseline + extra if extra else 0, who_left + done)
     # The maintenance figure already contains the user's USUAL daily activity (7-day average): only what goes beyond it counts toward the EXTRA burn of a
     # shared reduction (Codex P2, PR 250 round 2); the movement target's own remainder is independent of it.
-    baseline = int(energy.get("activity_kcal") or 0)
-    extra_left = max(0, extra - max(0, done - baseline)) if extra else 0
+    extra_left = max(0, baseline + extra - done) if extra else 0
     left = max(who_left, extra_left)
     return {"energy": energy, "share": share,
             "burn": {"target_kcal": target or None, "done_kcal": done or None, "left_kcal": left or None}}
