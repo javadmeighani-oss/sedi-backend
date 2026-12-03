@@ -1615,6 +1615,22 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'أقل من كيلومتر واحد من مكان سكنك.',
         'en': 'Less than a kilometre from where you live.',
     },
+    # R-131 am.1 (Javad 2026-12-04): no confirmed home point -> ask the user to save it in the profile; after it is saved Sedi runs the precise search
+    'places.ask_home': {
+        'fa': 'برای اینکه فاصله‌ها را دقیق از خانهٔ تو حساب کنم، در پروفایل، بخش «مکان‌های من»، موقعیت خانه‌ات را ثبت و تأیید کن. بعد از ثبت، همین جست‌وجو را دقیق انجام می‌دهم.',
+        'ar': 'لأحسب لك المسافات بدقة من بيتك، سجّل موقع بيتك وأكّده في الملف الشخصي، قسم «أماكني». بعد الحفظ أُجري البحث نفسه بدقة.',
+        'en': 'To measure the distances precisely from your home, save and confirm your home location in Profile, under "My places". Once it is saved, I will run this same search precisely.',
+    },
+    'places.resumed': {
+        'fa': 'موقعیت خانه‌ات ثبت شد و این جست‌وجوی دقیق از خانهٔ توست.',
+        'ar': 'تم حفظ موقع بيتك، وهذا بحث دقيق انطلاقاً من بيتك.',
+        'en': 'Your home location is saved, and this is the precise search from your home.',
+    },
+    'places.resume_request': {
+        'fa': 'یک فیزیوتراپی خوب معرفی کن',
+        'ar': 'عرّفني على أخصائي علاج طبيعي جيد',
+        'en': 'Introduce a good physiotherapist',
+    },
     'care_nav.worth_far': {
         'fa': 'از محله‌ات دورتر است، ولی با امتیاز {rating} از {count} نظر بیماران، ارزش ویزیت دارد.',
         'ar': 'أبعد عن حيّك، لكنه يستحق الزيارة بتقييم {rating} من {count} رأياً للمرضى.',
