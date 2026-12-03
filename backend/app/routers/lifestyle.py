@@ -267,6 +267,36 @@ def lifestyle_burn_options(
                                       "line": bo.line(opts, target, lang) if energy.get("state") != "withheld" else ""})
 
 
+@router.get("/eat-options", response_model=APIResponse)
+def lifestyle_eat_options(
+    kcal: Optional[int] = Query(None, ge=20, le=2500, description="kcal to eat; omitted = what is still open of today's intake range"),
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """R-133 P2b: REAL foods + portions that fill the kcal (never an allergen the user named; the allergy answer comes first). ``needs_allergies`` = ask it in chat."""
+    from datetime import date
+
+    from backend.app.services.i8 import food_chat as fc
+    from backend.app.services.i8 import food_energy as fe
+    from backend.app.services.i8.today import today_state
+
+    lang = (getattr(auth_user, "preferred_language", None) or "fa")
+    state = today_state(db, auth_user.id, lang)
+    energy = state.get("energy") or {}
+    if energy.get("state") == "withheld":
+        return APIResponse(ok=True, data={"kcal": None, "options": [], "needs_allergies": False, "withheld": True})
+    known, allergens = fc._allergens(db, auth_user.id)
+    if not known:
+        return APIResponse(ok=True, data={"kcal": kcal, "options": [], "needs_allergies": True, "withheld": False})
+    intake = (state.get("account") or {}).get("intake") or {}
+    target = kcal or intake.get("left_to_low") or intake.get("left_to_high")
+    day = date.fromisoformat(state["day"]) if state.get("day") else date.today()
+    opts = fe.options(target, allergens=allergens, prefer=fc._eaten_foods(db, auth_user.id, day), goal=energy.get("goal_effective") or "maintain")
+    return APIResponse(ok=True, data={"kcal": target, "needs_allergies": False, "withheld": False,
+                                      "options": [{"food": o["food"], "name": fe.name(o["food"], lang), "qty": o["qty"], "unit": fe.FOODS[o["food"]]["unit"], "kcal": o["kcal"]} for o in opts],
+                                      "line": fc._options_text(opts, lang) if opts else ""})
+
+
 @router.post("/report", response_model=APIResponse)
 def lifestyle_report(
     payload: LifestyleReportRequest,

@@ -158,6 +158,8 @@ def log_energy(db: Session, user_id: int, level: int, *, moment: str = "now", ch
 
 
 LEDGER_WEIGHT = "lifestyle_weight"
+LEDGER_MEAL = "lifestyle_meal"
+SLOTS = frozenset({"breakfast", "lunch", "dinner", "snack"})
 WEIGHT_LIMITS = (25.0, 300.0)
 
 
@@ -181,6 +183,23 @@ def log_weight(db: Session, user_id: int, kg: float, *, channel: str = "chat", n
 
     create_interaction_event(db, user_id=int(user_id), event_type=LEDGER_WEIGHT, source=channel, source_type="lifestyle",
                              source_id=f"weight:{day.isoformat()}", metadata=meta)
+    db.commit()
+    return meta
+
+
+def log_meal(db: Session, user_id: int, items: list, kcal: int, *, slot: Optional[str] = None, channel: str = "chat", now: Optional[datetime] = None) -> Optional[dict]:
+    """R-133 P2b: one reported meal [{food, qty}] with its approximate kcal, kept for life in the ledger (the intake side of the energy account and the chart)."""
+    if channel not in CHANNELS:
+        raise ValueError("CHANNEL_INVALID")
+    if not items or not isinstance(kcal, int) or not (1 <= kcal <= 6000):
+        return None
+    day = _local_today(db, user_id, now)
+    meta = {"items": [{"food": str(i["food"]), "qty": float(i.get("qty") or 1.0)} for i in items][:12], "kcal": int(kcal), "day": day.isoformat(),
+            "slot": slot if slot in SLOTS else None}
+    from backend.app.services.gate4.interaction_event_service import create_interaction_event
+
+    create_interaction_event(db, user_id=int(user_id), event_type=LEDGER_MEAL, source=channel, source_type="lifestyle",
+                             source_id=f"meal:{day.isoformat()}", metadata=meta)
     db.commit()
     return meta
 
@@ -339,9 +358,11 @@ def today_state(db: Session, user_id: int, language: Optional[str] = "fa", *, no
         from backend.app.services.i8 import burn_options as bo  # R-133 P2a: the energy ACCOUNT (intake range + burn target + the real «how» options)
         from backend.app.services.i8 import energy_account as ea
 
-        acc = ea.account(state, eb.get_profile(db, user_id))
+        meals = _rows(db, user_id, LEDGER_MEAL, today, today)  # R-133 P2b: what the user reported eating today (the intake side of the account)
+        state["today"]["eaten_kcal"] = sum(int(m.get("kcal") or 0) for m in meals) or None
+        acc = ea.account(state, eb.get_profile(db, user_id))  # ONCE: ``account`` splits the P1 budget, a second pass would split it again
         state["energy"] = acc["energy"]
-        state["account"] = {"share": acc["share"], "burn": acc["burn"]}
+        state["account"] = {"share": acc["share"], "burn": acc["burn"], "intake": acc["intake"]}
         state["energy_line"] = ea.line(acc, lang)
         left = acc["burn"]["left_kcal"]
         state["account"]["burn_options"] = [

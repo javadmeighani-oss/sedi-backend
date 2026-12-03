@@ -240,7 +240,7 @@ def test_the_current_messages_own_signal_withholds_the_burn_number(chat):
 # --- the weight history and the chart ----------------------------------------------------------------------------------------------------------------
 class _Ledger:
     def __init__(self):
-        self.rows = {td.LEDGER_ACTIVITY: [], td.LEDGER_WEIGHT: [], td.LEDGER_ENERGY: []}
+        self.rows = {td.LEDGER_ACTIVITY: [], td.LEDGER_WEIGHT: [], td.LEDGER_ENERGY: [], td.LEDGER_MEAL: []}
 
     def rows_fn(self, db, uid, event_type, first, last):
         return [dict(r, _day=date.fromisoformat(r["day"])) for r in self.rows[event_type] if first <= date.fromisoformat(r["day"]) <= last]
