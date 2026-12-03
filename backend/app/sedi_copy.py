@@ -3049,9 +3049,9 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'en': 'For a healthy weight gain you need about {low} to {high} kcal today; the number is approximate and gets more exact as you record your activity.',
     },
     'today.energy.needs': {
-        'fa': 'برای حساب کردن کالری روزانه\u200cات این اطلاعات را لازم دارم: {what}. آن\u200cها را در پروفایلت ثبت کن یا همین\u200cجا به من بگو.',
-        'ar': 'لأحسب سعراتك اليومية أحتاج إلى هذه المعلومات: {what}. سجّلها في ملفك الشخصي أو أخبرني بها هنا.',
-        'en': 'To work out your daily calories I need this: {what}. Add it to your profile or tell me right here.',
+        'fa': 'برای حساب کردن کالری روزانه\u200cات این اطلاعات را لازم دارم: {what}. همین‌جا به من بگو تا ثبتش کنم.',
+        'ar': 'لأحسب سعراتك اليومية أحتاج إلى هذه المعلومات: {what}. أخبرني بها هنا وسأسجّلها.',
+        'en': 'To work out your daily calories I need this: {what}. Tell me right here and I will note it.',
     },
     'today.energy.check': {
         'fa': 'اطلاعات سن، قد و وزن در پروفایلت درست به نظر نمی\u200cرسد؛ یک بار آن\u200cها را چک کن تا کالری روزانه\u200cات را حساب کنم.',
@@ -3122,6 +3122,131 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'fa': 'این عدد را از حد پایین ایمن کمتر نمی\u200cکنم.',
         'ar': 'لن أنزل بهذا الرقم عن الحد الأدنى الآمن.',
         'en': 'I will not take this number below the safe minimum.',
+    },
+    'today.energy.ask.sex': {
+        'fa': 'مرد هستی یا زن؟ برای حساب کردن کالری روزانه‌ات به این نیاز دارم.',
+        'ar': 'لأحسب سعراتك اليومية قل لي أولاً: هل أنت رجل أم امرأة؟',
+        'en': 'To work out your daily calories, first tell me: are you a man or a woman?',
+    },
+    'today.energy.ask.age': {
+        'fa': 'چند سال داری؟ سن تو را برای حساب کردن کالری لازم دارم.',
+        'ar': 'كم عمرك؟ أحتاج عمرك لحساب السعرات.',
+        'en': 'How old are you? I need your age to work out the calories.',
+    },
+    'today.energy.ask.height': {
+        'fa': 'قدت چند سانتی\u200cمتر است؟ برای حساب کردن کالری لازم است.',
+        'ar': 'كم طولك بالسنتيمتر؟ أحتاجه لحساب السعرات.',
+        'en': 'How tall are you in centimetres? I need it for the calorie count.',
+    },
+    'today.energy.ask.weight': {
+        'fa': 'وزنت چند کیلوگرم است؟ برای حساب کردن کالری لازم است.',
+        'ar': 'كم وزنك بالكيلوغرام؟ أحتاجه لحساب السعرات.',
+        'en': 'How much do you weigh in kilograms? I need it for the calorie count.',
+    },
+    'today.energy.ask.day': {
+        'fa': 'روزهای تو بیشتر چطور می\u200cگذرد: نشسته و پشت میز، سرپا و در حرکت، یا با کار بدنی سنگین؟',
+        'ar': 'كيف تمضي أيامك غالباً: جالساً خلف مكتب، أم واقفاً ومتحركاً، أم بعمل بدني شاق؟',
+        'en': 'How do your days mostly go: sitting at a desk, on your feet and moving, or heavy physical work?',
+    },
+    'today.energy.ask.goal': {
+        'fa': 'هدفت از تغذیه چیست: کاهش وزن، حفظ وزن یا افزایش وزن؟',
+        'ar': 'ما هدفك من التغذية: إنقاص الوزن أم الحفاظ عليه أم زيادته؟',
+        'en': 'What is your aim with food: lose weight, keep your weight or gain weight?',
+    },
+    'today.energy.ask.pregnant': {
+        'fa': 'برای اینکه عدد کاهش وزن برایت ایمن باشد بگو: باردار هستی؟',
+        'ar': 'ليكون رقم إنقاص الوزن آمناً لك قولي: هل أنتِ حامل؟',
+        'en': 'To keep the weight-loss number safe for you, tell me: are you pregnant?',
+    },
+    'today.energy.recheck': {
+        'fa': 'این عدد درست به نظر نمی\u200cرسد.',
+        'ar': 'هذا الرقم لا يبدو صحيحاً.',
+        'en': 'That number does not look right.',
+    },
+    'today.energy.recorded.sex': {
+        'fa': 'ثبت کردم: {value} هستی.',
+        'ar': 'سجّلت: أنت {value}.',
+        'en': 'Noted: you are a {value}.',
+    },
+    'today.energy.recorded.age': {
+        'fa': 'ثبت کردم: {value} ساله هستی؛ اگر اشتباه است بگو تا اصلاح کنم.',
+        'ar': 'سجّلت: عمرك {value} سنة؛ إن كان خطأً قل لي لأصحّحه.',
+        'en': 'Noted: you are {value} years old; if that is wrong, tell me and I will fix it.',
+    },
+    'today.energy.recorded.height': {
+        'fa': 'ثبت کردم: قدت {value} سانتی\u200cمتر است؛ اگر اشتباه است بگو تا اصلاح کنم.',
+        'ar': 'سجّلت: طولك {value} سنتيمتراً؛ إن كان خطأً قل لي لأصحّحه.',
+        'en': 'Noted: you are {value} cm tall; if that is wrong, tell me and I will fix it.',
+    },
+    'today.energy.recorded.weight': {
+        'fa': 'ثبت کردم: وزنت {value} کیلوگرم است؛ اگر اشتباه است بگو تا اصلاح کنم.',
+        'ar': 'سجّلت: وزنك {value} كيلوغراماً؛ إن كان خطأً قل لي لأصحّحه.',
+        'en': 'Noted: you weigh {value} kg; if that is wrong, tell me and I will fix it.',
+    },
+    'today.energy.recorded.day': {
+        'fa': 'ثبت کردم: روزهایت بیشتر {value} می\u200cگذرد.',
+        'ar': 'سجّلت: أيامك تمضي غالباً {value}.',
+        'en': 'Noted: your days mostly go like this: {value}.',
+    },
+    'today.energy.recorded.goal': {
+        'fa': 'ثبت کردم: هدفت {value} است.',
+        'ar': 'سجّلت: هدفك هو {value}.',
+        'en': 'Noted: your aim is {value}.',
+    },
+    'today.energy.recorded.pregnant': {
+        'fa': 'ثبت کردم: {value}.',
+        'ar': 'سجّلت: {value}.',
+        'en': 'Noted: {value}.',
+    },
+    'today.energy.value.sex.male': {
+        'fa': 'مرد',
+        'ar': 'رجل',
+        'en': 'man',
+    },
+    'today.energy.value.sex.female': {
+        'fa': 'زن',
+        'ar': 'امرأة',
+        'en': 'woman',
+    },
+    'today.energy.value.day.sit': {
+        'fa': 'نشسته و پشت میز',
+        'ar': 'جالساً خلف مكتب',
+        'en': 'sitting at a desk',
+    },
+    'today.energy.value.day.stand': {
+        'fa': 'سرپا و در حرکت',
+        'ar': 'واقفاً ومتحركاً',
+        'en': 'on your feet and moving',
+    },
+    'today.energy.value.day.hard': {
+        'fa': 'با کار بدنی سنگین',
+        'ar': 'بعمل بدني شاق',
+        'en': 'with heavy physical work',
+    },
+    'today.energy.value.goal.lose': {
+        'fa': 'کاهش وزن',
+        'ar': 'إنقاص الوزن',
+        'en': 'losing weight',
+    },
+    'today.energy.value.goal.maintain': {
+        'fa': 'حفظ وزن',
+        'ar': 'الحفاظ على الوزن',
+        'en': 'keeping your weight',
+    },
+    'today.energy.value.goal.gain': {
+        'fa': 'افزایش وزن',
+        'ar': 'زيادة الوزن',
+        'en': 'gaining weight',
+    },
+    'today.energy.value.pregnant.yes': {
+        'fa': 'باردار هستی',
+        'ar': 'أنتِ حامل',
+        'en': 'you are pregnant',
+    },
+    'today.energy.value.pregnant.no': {
+        'fa': 'باردار نیستی',
+        'ar': 'أنتِ لستِ حاملاً',
+        'en': 'you are not pregnant',
     },
     'today.coach.done_today': {
         'fa': 'سهم امروزت را انجام داده\u200cای؛ بدنت را با کمی کشش و استراحت همراهی کن.',

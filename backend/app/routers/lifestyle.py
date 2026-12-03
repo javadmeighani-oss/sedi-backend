@@ -189,6 +189,7 @@ class EnergyProfileRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     goal: Optional[str] = Field(None, max_length=16)
     pregnant: Optional[bool] = None
+    day: Optional[str] = Field(None, max_length=8, description="sit | stand | hard - how the day mostly goes")
 
 
 @router.get("/energy", response_model=APIResponse)
@@ -204,7 +205,7 @@ def lifestyle_energy(
     state = today_state(db, auth_user.id, lang)
     stored = eb.get_profile(db, auth_user.id)
     return APIResponse(ok=True, data={"energy": state.get("energy"), "line": state.get("energy_line"),
-                                      "profile": {"goal": stored["goal"], "pregnant": stored["pregnant"]}})
+                                      "profile": {"goal": stored["goal"], "pregnant": stored["pregnant"], "day": stored["day"]}})
 
 
 @router.put("/energy", response_model=APIResponse)
@@ -217,7 +218,7 @@ def lifestyle_energy_save(
     from backend.app.services.i8 import energy_budget as eb
     from backend.app.services.i8.today import today_state
 
-    patch = {k: getattr(payload, k) for k in payload.model_fields_set if k in ("goal", "pregnant")}
+    patch = {k: getattr(payload, k) for k in payload.model_fields_set if k in ("goal", "pregnant", "day")}
     try:
         stored = eb.save_profile(db, auth_user.id, patch)
     except ValueError as exc:
@@ -227,7 +228,7 @@ def lifestyle_energy_save(
     lang = (getattr(auth_user, "preferred_language", None) or "fa")
     state = today_state(db, auth_user.id, lang)
     return APIResponse(ok=True, data={"energy": state.get("energy"), "line": state.get("energy_line"),
-                                      "profile": {"goal": stored["goal"], "pregnant": stored["pregnant"]}})
+                                      "profile": {"goal": stored["goal"], "pregnant": stored["pregnant"], "day": stored["day"]}})
 
 
 @router.post("/report", response_model=APIResponse)

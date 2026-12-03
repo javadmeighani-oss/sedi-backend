@@ -32,7 +32,8 @@ logger = logging.getLogger(__name__)
 
 FACT_DOMAIN, FACT_KEY = "preferences", "energy_profile"
 GOALS = ("lose", "maintain", "gain")
-BASE_FACTOR = 1.2  # resting energy x 1.2 = an ordinary day without planned exercise
+BASE_FACTOR = 1.2  # resting energy x 1.2 = an ordinary day without planned exercise (sitting)
+DAY_FACTORS = {"sit": 1.2, "stand": 1.375, "hard": 1.55}  # how the day goes: mostly sitting / on the feet / heavy physical work (planned exercise is added from the ledger)
 LOSE_PCT, GAIN_PCT, RANGE_PCT = 0.15, 0.10, 0.05
 FLOOR_KCAL = {"female": 1200, "male": 1500}
 ACTIVITY_DAYS = 7
@@ -43,7 +44,7 @@ AGE_LIMITS, WEIGHT_LIMITS, HEIGHT_LIMITS = (5, 110), (25.0, 300.0), (100.0, 230.
 # ---- the stored profile (one consent-gated I6 fact) ----------------------------------------------------------------------------------------------
 def get_profile(db: Session, user_id: int) -> dict:
     """{goal, pregnant (True / False / None = not answered), ed_signal} - defaults filled in; never raises."""
-    out = {"goal": "maintain", "pregnant": None, "ed_signal": False}
+    out = {"goal": "maintain", "goal_set": False, "pregnant": None, "ed_signal": False, "day": None}
     try:
         from backend.app.services.i6.memory_writes import list_facts_readonly_or_empty
 
@@ -53,6 +54,9 @@ def get_profile(db: Session, user_id: int) -> dict:
                 if isinstance(data, dict):
                     if data.get("goal") in GOALS:
                         out["goal"] = data["goal"]
+                        out["goal_set"] = bool(data.get("goal_set", True))
+                    if data.get("day") in DAY_FACTORS:
+                        out["day"] = data["day"]
                     if isinstance(data.get("pregnant"), bool):
                         out["pregnant"] = data["pregnant"]
                     out["ed_signal"] = bool(data.get("ed_signal"))
@@ -70,7 +74,11 @@ def save_profile(db: Session, user_id: int, patch: dict) -> dict:
     if "goal" in patch and patch["goal"] is not None:
         if patch["goal"] not in GOALS:
             raise ValueError("GOAL_INVALID")
-        current["goal"] = patch["goal"]
+        current["goal"], current["goal_set"] = patch["goal"], True
+    if "day" in patch and patch["day"] is not None:
+        if patch["day"] not in DAY_FACTORS:
+            raise ValueError("DAY_INVALID")
+        current["day"] = patch["day"]
     if "pregnant" in patch:
         if patch["pregnant"] is not None and not isinstance(patch["pregnant"], bool):
             raise ValueError("PREGNANT_INVALID")
@@ -146,7 +154,7 @@ def effective_goal(goal: str, stage: Optional[str], sex: Optional[str], pregnant
 
 def compute(*, sex: Optional[str], weight_kg: Optional[float], height_cm: Optional[float], age: Optional[int], stage: Optional[str],
             goal: str = "maintain", pregnant: Optional[bool] = None, ed_signal: bool = False, avg_activity_kcal: float = 0.0,
-            today_activity_kcal: int = 0) -> dict:
+            today_activity_kcal: int = 0, day: Optional[str] = None) -> dict:
     """The budget from plain inputs (pure; the unit-test surface). ``state`` is one of ``ok`` | ``needs`` | ``withheld``."""
     base = {"state": "needs", "needs": [], "guard": [], "goal": goal if goal in GOALS else "maintain", "goal_effective": "maintain",
             "bmr": None, "maintenance_kcal": None, "target_kcal": None, "low": None, "high": None, "activity_kcal": None,
@@ -160,7 +168,7 @@ def compute(*, sex: Optional[str], weight_kg: Optional[float], height_cm: Option
     if needs or resting is None:
         return {**base, "state": "needs", "needs": needs or ["check"]}
     activity = max(0.0, float(avg_activity_kcal or 0.0))
-    maintenance = resting * BASE_FACTOR + activity
+    maintenance = resting * DAY_FACTORS.get(day or "sit", BASE_FACTOR) + activity
     goal_eff, reasons = effective_goal(base["goal"], stage, sex, pregnant)
     target = maintenance * (1 - LOSE_PCT if goal_eff == "lose" else 1 + GAIN_PCT if goal_eff == "gain" else 1.0)
     floor_kcal = None
@@ -188,7 +196,7 @@ def budget(db: Session, user_id: int, prof: dict, today, *, today_reports: Optio
         stored = get_profile(db, user_id)
         return compute(sex=prof.get("sex"), weight_kg=prof.get("weight_kg"), height_cm=prof.get("height_cm"), age=prof.get("age"), stage=prof.get("stage"),
                        goal=stored["goal"], pregnant=stored["pregnant"], ed_signal=stored["ed_signal"], avg_activity_kcal=total / float(ACTIVITY_DAYS),
-                       today_activity_kcal=done_today)
+                       today_activity_kcal=done_today, day=stored["day"])
     except Exception:  # noqa: BLE001
         logger.info("energy_budget_failed")
         return {"state": "needs", "needs": ["check"], "guard": [], "goal": "maintain", "goal_effective": "maintain", "target_kcal": None}

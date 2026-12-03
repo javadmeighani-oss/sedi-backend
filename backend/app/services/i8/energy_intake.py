@@ -1,0 +1,291 @@
+"""R-133 am.2 + am.3 (Javad 2026-12-04): the facts the daily-energy budget needs come OUT OF THE CHAT - Sedi asks ONE question at a time, understands the short
+answer, records it DIRECTLY (no «is this right?»), says what she recorded, and the user corrects it in chat if it is wrong. The profile page is not made heavier.
+
+Deterministic (no model call), fail-open (anything unclear = None and the normal conversation runs), stateless: the open question is read from Sedi's own
+previous turn in the I7 memory (the same sentinel technique as ``i5/place_prompt.py``).
+  * a CALORIE question («امروز چقدر کالری باید بخورم؟») -> the budget, or the next missing question (sex, age, height, weight, then how the day goes, then the goal,
+    and - only for a woman who wants to lose weight - the pregnancy question);
+  * a SHORT reply to one of those questions IS the answer (answer-binding, R-063): recorded through the existing owners (``knowledge.service.apply_answer`` for
+    the profile columns, ``energy_budget.save_profile`` for goal / day / pregnancy) and acknowledged in one sentence;
+  * a short, self-contained statement («وزنم ۷۰ کیلو است») is recorded the same way. Longer messages are left to the normal flow (never swallowed).
+The words are catalog texts (``today.energy.ask.*`` / ``recorded.*``)."""
+from __future__ import annotations
+
+import logging
+import re
+from datetime import datetime, timedelta
+from typing import Any, Optional
+
+from backend.app import sedi_copy
+from backend.app.services.i8 import energy_budget as eb
+
+logger = logging.getLogger(__name__)
+
+ASK_ORDER = ("sex", "age", "height", "weight", "day", "goal", "pregnant")
+ASK_WINDOW = timedelta(days=1)  # an open question is forgotten a day later
+MAX_WORDS = 9  # a short reply / statement; anything longer is a real conversation
+_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩٫٬،", "01234567890123456789.,,")
+_NUM = r"(\d{1,4}(?:[.,]\d{1,2})?)"
+
+_ASK_CAL = re.compile(r"(?:کالری|کیلوکالری|انرژی\s*غذا|\bcalories?\b|\bkcal\b|\bcaloric\b|سعرات|سعرة)", re.I)
+# a question about ONE FOOD's energy («این غذا چند کالری دارد؟») is not the user's own budget
+_FOOD_CAL = re.compile(r"(?:دارد|داره|دارن|دارند|\bhas\b|\bhave\b|\bdoes\b|\bin\s+(?:a|an|the|this|one)\b|یحتوي|تحتوي)", re.I)
+# the user's OWN need: «باید / لازم / نیاز / روزانه / امروز / هدف / من», "should / need / daily / target / my", «يجب / أحتاج / اليومي / هدف / لي»
+_OWN_NEED = re.compile(
+    r"(?:باید|لازم|نیاز|روزانه|امروز|هدف|\bمن\b|\bshould\b|\bneed\b|\bdaily\b|\btarget\b|\bmy\b|يجب|ينبغي|أحتاج|احتاج|اليومي|اليوم|هدف|لي\b)", re.I)
+_REMINDER = re.compile(r"(?:یادم|یادآور|\bremind\b|ذكرني|تذكير)", re.I)
+
+
+def _num(text: str) -> Optional[float]:
+    m = re.search(_NUM, (text or "").translate(_DIGITS))
+    if not m:
+        return None
+    try:
+        return float(m.group(1).replace(",", "."))
+    except ValueError:
+        return None
+
+
+# ---- understanding ---------------------------------------------------------------------------------------------------------------------------------
+def parse_sex(text: str) -> Optional[str]:
+    t = " ".join((text or "").lower().split())
+    female = re.search(r"(?:\bزن\b|زنم|خانم|دختر|\bwoman\b|\bfemale\b|\bgirl\b|\blady\b|امرأة|امراة|أنثى|انثى|بنت)", t)
+    male = re.search(r"(?:\bمرد\b|مردم|آقا|اقا|پسر|\bman\b|\bmale\b|\bboy\b|\bguy\b|رجل|ذكر|ولد)", t)
+    if female and not male:
+        return "female"
+    if male and not female:
+        return "male"
+    return None
+
+
+def parse_age(text: str) -> Optional[int]:
+    """An age in years, or a birth year (Gregorian 19xx / 20xx, Persian 13xx / 14xx) turned into an age."""
+    value = _num(text)
+    if value is None or value != int(value):
+        return None
+    n = int(value)
+    year = datetime.utcnow().year
+    if 1300 <= n <= 1450:
+        n = year - (n + 621)
+    elif 1900 <= n <= year:
+        n = year - n
+    return n if eb.AGE_LIMITS[0] <= n <= eb.AGE_LIMITS[1] else None
+
+
+def parse_height(text: str) -> Optional[float]:
+    t = (text or "").translate(_DIGITS)
+    value = _num(t)
+    if value is None:
+        return None
+    if 0.9 <= value <= 2.4 and re.search(r"(?:متر|\bm\b|\bmeters?\b|متر\b)", t, re.I) and not re.search(r"(?:سانت|\bcm\b)", t, re.I):
+        value *= 100.0
+    elif 0.9 <= value <= 2.4:  # «1.75» alone is a height in metres
+        value *= 100.0
+    return float(round(value)) if eb.HEIGHT_LIMITS[0] <= value <= eb.HEIGHT_LIMITS[1] else None
+
+
+def parse_weight(text: str) -> Optional[float]:
+    value = _num(text)
+    return round(value, 1) if value is not None and eb.WEIGHT_LIMITS[0] <= value <= eb.WEIGHT_LIMITS[1] else None
+
+
+def parse_day(text: str) -> Optional[str]:
+    t = " ".join((text or "").lower().split())
+    if re.search(r"(?:کار\s*بدنی|سنگین|کارگر|ساختمان|\bmanual\b|\bphysical(?:ly)?\b|\blabou?r\b|\bheavy\b|\bconstruction\b|جسدي|شاق|عامل)", t):
+        return "hard"
+    if re.search(r"(?:سرپا|ایستاده|در\s*حرکت|راه\s*می|فروشنده|\bstanding\b|\bon\s+my\s+feet\b|\bwalking\b|\bactive\b|واقف|متحرك|أتحرك|اتحرك)", t):
+        return "stand"
+    if re.search(r"(?:نشسته|پشت\s*میز|کارمند|اداری|\bdesk\b|\bsitting\b|\boffice\b|\bsedentary\b|\bseated\b|مكتب|جالس|أجلس|اجلس)", t):
+        return "sit"
+    return None
+
+
+def parse_goal(text: str) -> Optional[str]:
+    t = " ".join((text or "").lower().split())
+    if re.search(r"(?:لاغر|کاهش\s*وزن|وزن\s*(?:کم|کمتر)|چربی|\blose\b|\bslim\b|\bcut(?:ting)?\b|\bdiet\b|إنقاص|انقاص|أخسر|اخسر|نحافة)", t):
+        return "lose"
+    if re.search(r"(?:افزایش\s*وزن|چاق\s*شم|وزن\s*بگیرم|عضله|حجم|\bgain\b|\bbulk\b|\bmuscle\b|زيادة\s*الوزن|زيادة|أزيد|ازيد)", t):
+        return "gain"
+    if re.search(r"(?:حفظ|ثابت|همین|فرقی\s*نمی|\bmaintain\b|\bkeep\b|\bstay\b|\bsame\b|الحفاظ|ثابت|كما\s*هو)", t):
+        return "maintain"
+    return None
+
+
+def parse_yes_no(text: str) -> Optional[bool]:
+    t = " ".join((text or "").lower().split())
+    if re.search(r"(?:نیستم|نه\b|خیر|\bno\b|\bnot\b|\bnope\b|لست|\bلا\b)", t):
+        return False
+    if re.search(r"(?:بله|آره|اره|هستم|باردارم|حامله|\byes\b|\byeah\b|\bpregnant\b|\bi\s+am\b|نعم|أجل|حامل)", t):
+        return True
+    return None
+
+
+_PARSERS = {"sex": parse_sex, "age": parse_age, "height": parse_height, "weight": parse_weight, "day": parse_day, "goal": parse_goal, "pregnant": parse_yes_no}
+
+# a short self-contained statement (any wording of «my weight is 70 kg» ...), recorded without having been asked
+_STATEMENTS = (
+    ("weight", re.compile(r"(?:وزنم|وزن\s*من|\bi\s+weigh\b|\bmy\s+weight\s+is\b|وزني)\s*(?:حدود\s*|about\s*|around\s*)?" + _NUM + r"|" + _NUM + r"\s*(?:کیلو(?:گرم)?|kg|kilos?)\s*(?:هستم|ام|م)\b", re.I)),
+    ("height", re.compile(r"(?:قدم|قد\s*من|\bmy\s+height\s+is\b|\bi\s+am\s+" + _NUM + r"\s*cm\b|طولي)\s*(?:حدود\s*|about\s*)?" + _NUM + r"?", re.I)),
+    ("age", re.compile(_NUM + r"\s*(?:ساله|years?\s*old|سنة|عاما)\s*(?:هستم|ام|م)?|(?:سنم|\bi\s+am\s+" + _NUM + r"\s*(?:years?\s*old)?|عمري)\s*" + _NUM + r"?", re.I)),
+)
+
+
+def _statement(text: str) -> Optional[tuple]:
+    """(item, value) of a short self-contained statement, else None."""
+    t = " ".join((text or "").split())
+    if len(t.split()) > MAX_WORDS or "?" in t or "؟" in t:
+        return None
+    for item, rx in _STATEMENTS:
+        if rx.search(t.translate(_DIGITS)):
+            value = _PARSERS[item](t)
+            if value is not None:
+                return item, value
+    return None
+
+
+# ---- the open question (Sedi's own previous turn) ------------------------------------------------------------------------------------------------
+def _squash(text: Optional[str]) -> str:
+    return re.sub(r"[\W_]+", "", (text or "").lower())
+
+
+def asked_item(reply: Optional[str]) -> Optional[str]:
+    """Which question (if any) Sedi's reply ``reply`` was: matched on the opening words of the catalog ask text (robust to later typography)."""
+    body = _squash(reply)
+    if not body:
+        return None
+    for item in ASK_ORDER:
+        for lang in ("fa", "ar", "en"):
+            for variant in sedi_copy.variants(f"today.energy.ask.{item}", lang):
+                head = _squash(variant)[:16]
+                if head and head in body:
+                    return item
+    return None
+
+
+def _open_question(db: Any, user_id: int) -> Optional[str]:
+    """The item Sedi asked in her MOST RECENT turn (within a day), else None; nothing when memory.read is not granted."""
+    try:
+        from backend.app.services.i5.place_prompt import _recent_rows
+
+        rows = _recent_rows(db, user_id, datetime.utcnow() - ASK_WINDOW)
+        if not rows:
+            return None
+        row = rows[0]  # newest first = the previous turn (the current message is not stored yet)
+        return asked_item(getattr(row, "sedi_response", None))
+    except Exception:  # noqa: BLE001 - no memory read = no open question; the calorie question and short statements still work
+        return None
+
+
+# ---- recording (through the existing owners) ------------------------------------------------------------------------------------------------------
+def _record(db: Any, user_id: int, item: str, value: Any) -> None:
+    from backend.app.services.knowledge.service import apply_answer
+
+    if item == "sex":
+        apply_answer(db, user_id, "sex", value)
+    elif item == "age":
+        apply_answer(db, user_id, "birth_year", datetime.utcnow().year - int(value))
+    elif item == "height":
+        apply_answer(db, user_id, "height_cm", int(value))
+    elif item == "weight":
+        apply_answer(db, user_id, "weight_kg", float(value))
+    elif item == "day":
+        eb.save_profile(db, user_id, {"day": value})
+    elif item == "goal":
+        eb.save_profile(db, user_id, {"goal": value})
+    elif item == "pregnant":
+        eb.save_profile(db, user_id, {"pregnant": bool(value)})
+
+
+def _shown(item: str, value: Any, lang: str) -> str:
+    if item == "weight":
+        return f"{value:g}"
+    if item in ("sex", "day", "goal"):
+        return sedi_copy.t(f"today.energy.value.{item}.{value}", lang)
+    if item == "pregnant":
+        return sedi_copy.t(f"today.energy.value.pregnant.{'yes' if value else 'no'}", lang)
+    return str(int(value))
+
+
+def _ack(item: str, value: Any, lang: str) -> str:
+    return sedi_copy.t(f"today.energy.recorded.{item}", lang, value=_shown(item, value, lang))
+
+
+def _ask(item: str, lang: str) -> str:
+    return sedi_copy.t(f"today.energy.ask.{item}", lang)
+
+
+# ---- what is still missing -----------------------------------------------------------------------------------------------------------------------
+def next_item(energy: dict, stored: dict, *, skip: Optional[str] = None) -> Optional[str]:
+    """The next question in ASK_ORDER: a missing profile fact first, then (only once the number exists) the day pattern, the goal, and the pregnancy answer
+    for a woman who wants to lose weight. ``skip`` = the question that was just asked and not answered (never repeated back to back)."""
+    needs = list(energy.get("needs") or [])
+    for item in ("sex", "age", "height", "weight"):
+        if item in needs and item != skip:
+            return item
+    if needs:
+        return None  # an implausible stored value ("check"): the generic line explains
+    if stored.get("day") is None and skip != "day":
+        return "day"
+    if not stored.get("goal_set") and skip != "goal":
+        return "goal"
+    if stored.get("goal") == "lose" and stored.get("pregnant") is None and "pregnancy_unknown" in (energy.get("guard") or []) and skip != "pregnant":
+        return "pregnant"
+    return None
+
+
+def is_calorie_question(text: str) -> bool:
+    return bool(_ASK_CAL.search(text) and _OWN_NEED.search(text) and not _FOOD_CAL.search(text) and not _REMINDER.search(text))
+
+
+def _answer(db: Any, user_id: int, lang: str, *, prefix: str = "", skip: Optional[str] = None) -> Optional[str]:
+    from backend.app.services.i8 import today as td
+
+    state = td.today_state(db, int(user_id), lang)
+    energy = state.get("energy")
+    line = state.get("energy_line") or ""
+    if not isinstance(energy, dict):
+        return (prefix + line).strip() or None
+    stored = eb.get_profile(db, user_id)
+    item = next_item(energy, stored, skip=skip) if energy.get("state") != "withheld" else None
+    if energy.get("state") == "needs" and item:
+        return (prefix + _ask(item, lang)).strip()
+    text = (prefix + line).strip()
+    if item:
+        text += "\n\n" + _ask(item, lang)
+    return text or None
+
+
+# ---- the entry point (called from today_chat) ---------------------------------------------------------------------------------------------------
+def handle(db: Any, user_id: int, text: str, lang: str) -> Optional[str]:
+    """Sedi's deterministic answer for the energy conversation, or None (not for this module / unclear)."""
+    try:
+        words = len(text.split())
+        open_item = _open_question(db, user_id) if words <= MAX_WORDS else None
+        bound = None
+        if open_item and "?" not in text and "؟" not in text:
+            value = _PARSERS[open_item](text)
+            if value is not None:
+                bound = (open_item, value)
+            elif open_item in ("age", "height", "weight") and _num(text) is not None:  # a number that cannot be right: ask again, never record
+                return sedi_copy.t("today.energy.recheck", lang) + " " + _ask(open_item, lang)
+        statement = bound or _statement(text)
+        if statement:
+            item, value = statement
+            _record(db, user_id, item, value)
+            if not bound and not is_calorie_question(text):  # a statement outside the energy conversation: recorded and acknowledged, nothing more
+                return _ack(item, value, lang)
+            return _answer(db, user_id, lang, prefix=_ack(item, value, lang) + "\n\n")
+        if is_calorie_question(text):
+            from backend.app.services.i8 import body_model as bm
+
+            if bm.eating_disorder_signs(text):  # the current message's own signal withholds the number even if it cannot be stored (Codex P1, PR 249)
+                return sedi_copy.t("today.energy.withheld.ed", lang)
+            return _answer(db, user_id, lang, skip=open_item)
+        return None
+    except Exception:  # noqa: BLE001
+        logger.info("energy_intake_failed")
+        try:
+            db.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        return None

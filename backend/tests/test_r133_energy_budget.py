@@ -156,11 +156,11 @@ def store(monkeypatch):
 
 
 def test_defaults_when_nothing_is_stored(store):
-    assert eb.get_profile(object(), 1) == {"goal": "maintain", "pregnant": None, "ed_signal": False}
+    assert eb.get_profile(object(), 1) == {"goal": "maintain", "goal_set": False, "pregnant": None, "ed_signal": False, "day": None}
 
 
 def test_goal_and_pregnancy_are_saved_and_validated(store):
-    assert eb.save_profile(object(), 1, {"goal": "gain", "pregnant": False}) == {"goal": "gain", "pregnant": False, "ed_signal": False}
+    assert eb.save_profile(object(), 1, {"goal": "gain", "pregnant": False}) == {"goal": "gain", "goal_set": True, "pregnant": False, "ed_signal": False, "day": None}
     assert eb.get_profile(object(), 1)["goal"] == "gain"
     with pytest.raises(ValueError):
         eb.save_profile(object(), 1, {"goal": "starve"})
