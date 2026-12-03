@@ -22,7 +22,7 @@ TODAY = date(2026, 12, 4)
 
 # --- the table ---------------------------------------------------------------------------------------------------------------------------------------
 def test_the_table_is_sound():
-    assert len(fe.FOODS) >= 85 and fe.TABLE_VERSION == "food_energy_v1"
+    assert len(fe.FOODS) >= 140 and fe.TABLE_VERSION == "food_energy_v2"
     for f in fe.FOODS.values():
         assert f["unit"] in fe.UNITS and f["kind"] in fe.KINDS and f["allergens"] <= fe.ALLERGENS
         assert 10 <= f["kcal"] <= 1000 and 5 <= f["grams"] <= 700
@@ -71,7 +71,7 @@ def test_options_fill_about_the_figure_with_real_portions():
         out = fe.options(kcal)
         assert out, kcal
         for o in out:
-            assert abs(fe.FOODS[o["food"]]["kcal"] * o["qty"] - kcal) / kcal <= fe.TOLERANCE + 1e-9 and o["qty"] in fe.QTYS
+            assert abs(fe.FOODS[o["food"]]["kcal"] * o["qty"] - kcal) / kcal <= fe.TOLERANCE + 1e-9 and o["qty"] in fe.QTYS + fe.EXTRA_QTYS
 
 
 def test_an_allergen_is_never_offered():
@@ -91,7 +91,7 @@ def test_a_reduction_is_never_served_sweets_and_never_three_of_a_thing():
     for kcal in (200, 300, 600):
         for o in fe.options(kcal, goal="lose"):
             f = fe.FOODS[o["food"]]
-            assert not (f["kind"] == "snack" and not f["dense"])
+            assert not (f["kind"] == "snack" and not f["dense"]) and f["kind"] not in fe.TREATS  # am.8: no cake / jam / butter either
     assert all(o["qty"] <= 2.0 for o in fe.options(600, goal="lose")[:2])
 
 
@@ -312,3 +312,58 @@ def test_the_current_messages_eating_disorder_signal_withholds_food_even_when_no
     out = say(world, text, "en" if text[0] == "I" else "fa")
     assert out == sedi_copy.t("today.energy.withheld.ed", "en" if text[0] == "I" else "fa") and "200" not in out
     assert say(world, "I starve myself, I ate rice today", "en") is None and world.meals == []
+
+
+# --- am.8 (Javad): suggestions are not only meals - cakes, jam, butter, honey, tahini, grape molasses, dates, lettuce salad, fruit, ice cream -------------
+@pytest.mark.parametrize("text, expected", [
+    ("نان و کره و مربا خوردم", ["bread_butter_jam"]),
+    ("یه قاشق ارده شیره خوردم", ["tahini_molasses"]),
+    ("سالاد کاهو و شیره انگور و ۵ تا خرما خوردم", ["salad_lettuce", "grape_molasses", "dates"]),
+    ("I had ice cream and a slice of cake", ["ice_cream", "cake_slice"]),
+    ("ate 2 spoons of butter and jam", ["butter", "jam"]),
+    ("أكلت كعكة وشربت عصير", ["cake_slice", "juice"]),
+    ("خوردم یک تکه کیک خامه‌ای و یک گیلاس", ["cream_cake", "cherry"]),
+])
+def test_the_new_foods_are_found_in_every_wording(text, expected):
+    assert [i["food"] for i in fe.find(text)] == expected
+
+
+def test_the_new_kinds_exist_and_the_sweets_and_spreads_are_tagged():
+    kinds = {f["kind"] for f in fe.FOODS.values()}
+    assert {"sweet", "spread"} <= kinds
+    for fid in ("cake_slice", "ice_cream", "biscuit", "baklava", "halva"):
+        assert fe.FOODS[fid]["kind"] == "sweet"
+    for fid in ("honey", "tahini", "butter", "jam", "grape_molasses", "date_syrup"):
+        assert fe.FOODS[fid]["kind"] == "spread"
+
+
+@pytest.mark.parametrize("goal", ["maintain", "gain"])
+@pytest.mark.parametrize("kcal", [200, 250, 300, 400, 500])
+def test_a_treat_has_a_slot_when_not_reducing(goal, kcal):
+    out = fe.options(kcal, goal=goal)
+    assert any(fe.FOODS[o["food"]]["kind"] in fe.TREATS for o in out), (goal, kcal, out)
+    assert len(out) >= 3
+
+
+def test_a_treat_never_pushes_out_the_users_own_foods():
+    out = fe.options(250, prefer=["salmon", "smoothie_banana_milk", "yogurt", "almond"], count=4)
+    assert {"salmon", "smoothie_banana_milk"} <= {o["food"] for o in out} or len([o for o in out if o["food"] in ("salmon", "smoothie_banana_milk", "yogurt", "almond")]) >= 3
+
+
+@pytest.mark.parametrize("blocked", [{"dairy"}, {"gluten"}, {"sesame"}, {"nuts"}, {"egg"}, {"dairy", "gluten", "egg", "nuts", "sesame"}])
+def test_an_allergen_is_never_offered_even_as_a_treat(blocked):
+    for kcal in (100, 200, 300, 500):
+        for goal in ("maintain", "gain"):
+            assert not any(fe.FOODS[o["food"]]["allergens"] & blocked for o in fe.options(kcal, allergens=blocked, goal=goal))
+
+
+def test_small_portions_may_be_several_but_never_ten_cucumbers():
+    big = [o for o in fe.options(200, goal="gain", count=20) if o["qty"] > 3]
+    assert all(not fe.FOODS[o["food"]]["light"] for o in big)
+    assert fe.kcal_of("dates", 8) == 200 and fe._fits(fe.FOODS["dates"], 200.0) == 8.0 and fe._fits(fe.FOODS["cucumber"], 100.0) is None
+
+
+def test_every_new_food_has_names_in_three_languages_and_a_sound_portion():
+    for f in fe.FOODS.values():
+        assert f["names"]["fa"] and f["names"]["ar"] and f["names"]["en"]
+        assert f["kcal"] / f["grams"] <= 9.0
