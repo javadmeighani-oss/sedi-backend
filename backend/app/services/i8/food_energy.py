@@ -170,12 +170,51 @@ def _compile() -> list[tuple[str, "re.Pattern"]]:
     return out
 
 
-_QTY_BEFORE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:بشقاب|پرس|عدد|تا|لیوان|کاسه|قاشق|تکه|برش|مشت|سیخ|قوطی|پیمانه|plates?|servings?|pieces?|cups?|glass(?:es)?|bowls?|spoons?|slices?|handfuls?|skewers?|cans?|x)?\s*(?:از\s*)?$", re.I)
+# the units a user may name before a food -> the catalog unit it means (Codex P2, PR 251: «۲ قاشق برنج» is two SPOONS, never two plates; «2 slices of bread» needs «of»)
+_UNIT_WORDS = {
+    "plate": ("بشقاب", "plate", "plates", "طبق"), "serving": ("پرس", "serving", "servings", "حصة", "حصه"), "piece": ("عدد", "تا", "piece", "pieces", "حبة", "حبه"),
+    "glass": ("لیوان", "glass", "glasses", "كأس", "كاس"), "bowl": ("کاسه", "bowl", "bowls", "وعاء"), "spoon": ("قاشق", "spoon", "spoons", "spoonful", "spoonfuls", "tablespoon",
+                                                                                                  "tablespoons", "tbsp", "ملعقة", "ملعقه"),
+    "slice": ("تکه", "برش", "slice", "slices", "شريحة", "شريحه"), "handful": ("مشت", "handful", "handfuls", "حفنة", "حفنه"), "skewer": ("سیخ", "skewer", "skewers", "سيخ"),
+    "can": ("قوطی", "can", "cans", "علبة", "علبه"), "cup": ("پیمانه", "فنجان", "cup", "cups", "كوب"),
+}
+# grams of the units that are SIZES (a spoon is 15 g whatever it holds); count-like units (piece / slice / skewer / can / serving) mean «that many of the food's own portion»
+UNIT_GRAMS = {"spoon": 15.0, "handful": 30.0, "glass": 250.0, "cup": 200.0, "bowl": 300.0, "plate": 250.0}
+_NUM_WORDS = {w: v for words in _QTY_WORDS.values() for w, v in words.items()}
+_QTY_RX: Optional["re.Pattern"] = None
+_UNIT_OF: dict = {}
+
+
+def _qty_pattern() -> "re.Pattern":
+    global _QTY_RX
+    if _QTY_RX is None:
+        for unit, words in _UNIT_WORDS.items():
+            for w in words:
+                _UNIT_OF[_fold(w)] = unit
+        nums = "|".join(re.escape(_fold(w)).replace(r"\ ", r"\s+") for w in sorted(_NUM_WORDS, key=len, reverse=True))
+        units = "|".join(re.escape(w) for w in sorted(_UNIT_OF, key=len, reverse=True))
+        _QTY_RX = re.compile(r"(?P<num>\d+(?:[.,]\d+)?|" + nums + r")\s*(?P<unit>" + units + r")?\s*(?:of|از)?\s*$")
+    return _QTY_RX
+
+
+def _quantity(before: str, food: dict) -> float:
+    """How many of the food's own PORTIONS the words right before its name mean: «۲ بشقاب برنج» 2, «۲ قاشق برنج» 2 spoons = 30 g of a 200 g plate, «دو تا سیب» 2, default 1."""
+    m = _qty_pattern().search(before)
+    if not m:
+        return 1.0
+    raw = m.group("num")
+    try:
+        n = float(raw.replace(",", ".")) if raw[0].isdigit() else float(_NUM_WORDS[next(w for w in _NUM_WORDS if _fold(w) == raw)])
+    except (ValueError, StopIteration, KeyError):
+        return 1.0
+    unit = _UNIT_OF.get(m.group("unit") or "")
+    if unit and unit != food["unit"] and unit in UNIT_GRAMS and food["grams"]:
+        n = n * UNIT_GRAMS[unit] / float(food["grams"])  # a different SIZE unit: convert through grams (a spoon of rice is not a plate of rice)
+    return round(max(0.1, min(10.0, n)), 2)
 
 
 def find(text: Optional[str]) -> list[dict]:
-    """The foods a sentence names, longest names first, never overlapping: [{food, qty}] in order of appearance. qty = a number / a count word right before the name
-    («۲ بشقاب برنج», «دو تا سیب», «half a pizza»), default 1."""
+    """The foods a sentence names, longest names first, never overlapping: [{food, qty}] in order of appearance (qty in the food's own portions, see ``_quantity``)."""
     global _RX
     try:
         if _RX is None:
@@ -189,27 +228,7 @@ def find(text: Optional[str]) -> list[dict]:
         for s, e, fid in sorted(hits, key=lambda h: (-(h[1] - h[0]), h[0])):
             if all(e <= ts or s >= te for ts, te, _ in taken):
                 taken.append((s, e, fid))
-        out = []
-        for s, e, fid in sorted(taken):
-            before = t[max(0, s - 24):s].strip()
-            qty = 1.0
-            m = _QTY_BEFORE.search(before)
-            if m:
-                try:
-                    qty = float(m.group(1).replace(",", "."))
-                except ValueError:
-                    qty = 1.0
-            else:
-                for words in _QTY_WORDS.values():
-                    for w, v in sorted(words.items(), key=lambda kv: -len(kv[0])):
-                        if re.search(r"(?:^|\s)" + re.escape(_fold(w)) + r"(?:\s+(?:تا|عدد|بشقاب|لیوان|کاسه|قاشق|تکه|برش|مشت|پرس|of|piece|pieces|cup|cups|bowl|slice|glass))?\s*(?:از\s*)?$", before):
-                            qty = v
-                            break
-                    else:
-                        continue
-                    break
-            out.append({"food": fid, "qty": max(0.5, min(10.0, qty))})
-        return out
+        return [{"food": fid, "qty": _quantity(t[max(0, s - 28):s].strip(), FOODS[fid])} for s, e, fid in sorted(taken)]
     except Exception:  # noqa: BLE001
         return []
 
