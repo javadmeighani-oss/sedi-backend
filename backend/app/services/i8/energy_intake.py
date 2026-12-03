@@ -349,7 +349,7 @@ def _burn_answer(db: Any, user_id: int, text: str, lang: str) -> Optional[str]:
 
 def _share_wish(db: Any, user_id: int, text: str, lang: str) -> Optional[str]:
     direction = ea.share_change(text)
-    if not direction:
+    if not direction or _is_report_like(text):  # «I did more exercise today: walked 30 min» is a report for the ledger, not a wish (Codex P2, PR 250 round 2)
         return None
     new = ea.apply_share_change(db, int(user_id), direction)
     if new is None:

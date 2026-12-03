@@ -126,8 +126,20 @@ def test_a_withheld_state_has_no_burn_number_at_all():
 def test_the_account_counts_what_is_done_and_what_is_left():
     state = {"energy": _lose(), "today": {"target_activity_kcal": 100, "done_activity_kcal": 120, "ahead": False}}
     acc = ea.account(state, {"burn_share": 0.4})
-    target = acc["burn"]["target_kcal"]
-    assert target == max(acc["energy"]["burn_extra_kcal"], 100 + 120) and acc["burn"]["done_kcal"] == 120 and acc["burn"]["left_kcal"] == target - 120
+    extra = acc["energy"]["burn_extra_kcal"]
+    assert acc["burn"]["target_kcal"] == max(extra, 100 + 120) and acc["burn"]["done_kcal"] == 120
+    assert acc["burn"]["left_kcal"] == max(100, extra - 120)
+
+
+def test_the_usual_activity_does_not_count_toward_the_extra_burn():
+    """Codex P2 (PR 250 round 2): maintenance already contains the 7-day average activity; reporting the usual 300 kcal must not complete the extra burn."""
+    energy = _lose(avg_activity_kcal=300.0)
+    extra = ea.split(energy, 0.4)["burn_extra_kcal"]
+    assert extra > 0 and energy["activity_kcal"] == 300
+    usual = ea.account({"energy": energy, "today": {"target_activity_kcal": 0, "done_activity_kcal": 300}}, {"burn_share": 0.4})
+    assert usual["burn"]["left_kcal"] == extra  # the usual 300 kcal left the extra burn untouched
+    beyond = ea.account({"energy": energy, "today": {"target_activity_kcal": 0, "done_activity_kcal": 300 + extra}}, {"burn_share": 0.4})
+    assert beyond["burn"]["left_kcal"] is None  # only what goes beyond the usual completes it
 
 
 def test_completed_exercise_is_not_subtracted_twice_from_an_already_remaining_target():
@@ -294,3 +306,12 @@ def test_an_empty_ledger_is_an_empty_but_valid_series(ledger):
 
 def test_days_are_clamped(ledger):
     assert pg.series(None, 1, 1)["days"] == pg.MIN_DAYS and pg.series(None, 1, 99999)["days"] == pg.MAX_DAYS
+
+
+def test_a_comparative_activity_report_is_logged_not_taken_as_a_share_wish(monkeypatch):
+    """Codex P2 (PR 250 round 2): «I did more exercise today: walked for 30 minutes» is a REPORT; the share must not move and the message must reach the ledger."""
+    called = []
+    monkeypatch.setattr(ea, "apply_share_change", lambda *a, **k: called.append(a))
+    assert ei._share_wish(object(), 1, "I did more exercise today: walked for 30 minutes", "en") is None
+    assert ei._share_wish(object(), 1, "امروز ورزش بیشتر کردم: ۳۰ دقیقه پیاده‌روی", "fa") is None
+    assert called == []
