@@ -24,10 +24,16 @@ _EAT_VERBS = re.compile(
 _EAT_Q = re.compile(
     r"(?:(?:چی|چه\s*چیز(?:ی)?|چه\s*غذا(?:یی)?|چه\s*خوراک(?:ی)?|چه\s*میوه(?:ای)?|چه\s*میان\s*[‌ ]?وعده(?:ای)?)\s*(?:را\s*|رو\s*)?(?:بخورم|بخوریم|مصرف\s*کنم|میل\s*کنم)|"
     r"(?:پیشنهاد|پیشنهادت|پیشنهادتون).{0,25}(?:غذا|خوراک|خوردن|بخورم)|"
-    r"\bwhat\b.{0,30}\b(?:eat|have|snack\s+on)\b|\b(?:suggest|recommend)\b.{0,25}\b(?:food|meal|eat|snack)\b|"
+    r"(?:پیشنهاد|پیشنهادت).{0,25}(?:صبحانه|ناهار|شام|عصرانه|عصرونه|میان\s*[‌ ]?وعده)|(?:صبحانه|ناهار|شام|عصرانه|عصرونه)\s*(?:چی|چه)\s*(?:پیشنهاد|چیزی)|"
+    r"(?:چه|چی)\s*(?:نوشیدنی|چای|قهوه)(?:ای|یی)?\s*(?:را\s*|رو\s*)?(?:بنوشم|بخورم|بخوریم|مصرف\s*کنم)|(?:نوشیدنی).{0,20}پیشنهاد|پیشنهاد.{0,20}نوشیدنی|"
+    r"\bwhat\b.{0,30}\b(?:eat|have|snack\s+on)\b|\b(?:suggest|recommend)\b.{0,25}\b(?:food|meal|eat|snack|breakfast|lunch|dinner|drink|beverage)\b|\b(?:what|which)\b.{0,25}\b(?:drink|beverage)\b|"
+    r"ماذا\s+(?:أشرب|اشرب)|(?:اقترح|اقتراحك).{0,25}(?:مشروب|فطور|غداء|عشاء)|"
     r"(?:ماذا|ما\s+الذي).{0,25}(?:آكل|اكل|أتناول|اتناول)|(?:اقترح|اقتراحك).{0,25}(?:طعام|وجبة|آكل|اكل))", re.I)
 _SLOTS = (("breakfast", r"(?:صبحانه|breakfast|فطور|إفطار)"), ("lunch", r"(?:نهار|ناهار|lunch|غداء|غذاء)"), ("dinner", r"(?:شام|dinner|supper|عشاء)"),
-          ("snack", r"(?:میان\s*[‌ ]?وعده|snack|وجبة\s+خفيفة)"))
+          ("snack", r"(?:میان\s*[‌ ]?وعده|عصرانه|عصرونه|snack|afternoon\s+tea|tea\s*time|وجبة\s+خفيفة|وجبة\s+عصرية)"))
+_DRINK_Q = re.compile(
+    r"(?:(?:چه|چی)\s*(?:نوشیدنی|چای|قهوه)|نوشیدنی.{0,20}پیشنهاد|پیشنهاد.{0,20}نوشیدنی|\b(?:drink|beverage)s?\b|ماذا\s+(?:أشرب|اشرب)|مشروب)", re.I)
+SLOT_SHARE = {"breakfast": 0.25, "lunch": 0.35, "dinner": 0.30, "snack": 0.12}  # the part of the day's range a time of the day usually takes
 _SLOT_WORDS = re.compile(r"(?:ال)?(?:غداء|غذاء|عشاء|فطور|إفطار|وجبة)", re.I)
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
@@ -161,7 +167,11 @@ def _ask_answer(db: Any, user_id: int, text: str, lang: str) -> Optional[str]:
     known, allergens = _allergens(db, user_id)
     if not known:
         return ei._ask("allergies", lang)  # R-008: the allergy answer comes before any food suggestion
+    day = date.fromisoformat(state["day"]) if state.get("day") else date.today()
+    if _DRINK_Q.search(text) and not _slot(text):  # am.9: «what should I drink?» - tea, coffee, traditional infusions and distillates, not a calorie sum
+        return sedi_copy.t("today.food.drinks", lang, items=_options_text(fe.drink_options(allergens=allergens, prefer=_eaten_foods(db, user_id, day), day_index=day.toordinal()), lang))
     named = ei_kcal(text)
+    slot = _slot(text)
     intake = (state.get("account") or {}).get("intake") or {}
     if named:
         kcal, goal = named, "maintain"
@@ -173,11 +183,15 @@ def _ask_answer(db: Any, user_id: int, text: str, lang: str) -> Optional[str]:
         return sedi_copy.t("today.food.over", lang, eaten=int(intake.get("eaten_kcal") or 0), high=energy.get("high"))
     else:
         return sedi_copy.t("today.food.no_figure", lang)
-    day = date.fromisoformat(state["day"]) if state.get("day") else date.today()
-    opts = fe.options(kcal, allergens=allergens, prefer=_eaten_foods(db, user_id, day), goal=goal)
+    if slot and not named and kcal and energy.get("low"):
+        kcal = min(float(kcal), round(SLOT_SHARE.get(slot, 0.3) * float(energy["low"]), -1))  # a breakfast is a part of the day, not what is left of all of it
+    opts = fe.options(kcal, allergens=allergens, prefer=_eaten_foods(db, user_id, day), goal=goal, slot=slot)
     if not opts or not kcal:
         return sedi_copy.t("today.food.none", lang)
-    return sedi_copy.t("today.food.options", lang, kcal=int(round(float(kcal), -1)) if kcal >= 100 else int(kcal), items=_options_text(opts, lang))
+    figure = int(round(float(kcal), -1)) if kcal >= 100 else int(kcal)
+    if slot:
+        return sedi_copy.t("today.food.slot_options", lang, slot=sedi_copy.t(f"today.food.slot.{slot}", lang), kcal=figure, items=_options_text(opts, lang))
+    return sedi_copy.t("today.food.options", lang, kcal=figure, items=_options_text(opts, lang))
 
 
 def ei_kcal(text: str) -> Optional[int]:

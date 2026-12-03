@@ -3264,6 +3264,20 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'لنحو {kcal} سعرة حرارية تناول واحداً من هذه: {items}. أيّها ستتناول اليوم؟',
         'en': 'For about {kcal} kcal, eat one of these: {items}. Which one will you have today?',
     },
+    'today.food.slot.breakfast': {'fa': 'صبحانه', 'ar': 'الفطور', 'en': 'breakfast'},
+    'today.food.slot.lunch': {'fa': 'ناهار', 'ar': 'الغداء', 'en': 'lunch'},
+    'today.food.slot.dinner': {'fa': 'شام', 'ar': 'العشاء', 'en': 'dinner'},
+    'today.food.slot.snack': {'fa': 'عصرانه', 'ar': 'الوجبة الخفيفة', 'en': 'your afternoon snack'},
+    'today.food.slot_options': {
+        'fa': 'برای {slot} حدود {kcal} کیلوکالری یکی از این‌ها را بخور: {items}. کدام را امروز می‌خوری؟',
+        'ar': 'لـ{slot} نحو {kcal} سعرة حرارية تناول واحداً من هذه: {items}. أيّها ستتناول اليوم؟',
+        'en': 'For {slot}, about {kcal} kcal, have one of these: {items}. Which one will you have today?',
+    },
+    'today.food.drinks': {
+        'fa': 'این نوشیدنی‌ها را انتخاب کن: {items}. بدون شکر و عسل انرژی چای، قهوه، دمنوش و عرقیات تقریباً صفر است؛ هر شکر یا عسل را جدا حساب می‌کنم. کدام را می‌نوشی؟',
+        'ar': 'اختر من هذه المشروبات: {items}. بلا سكر وعسل تكاد طاقة الشاي والقهوة والأعشاب والمقطرات تكون صفراً؛ وأحسب السكر أو العسل على حدة. أيّها ستشرب؟',
+        'en': 'Pick one of these drinks: {items}. Without sugar or honey, tea, coffee, infusions and herbal distillates have almost no energy; I count any sugar or honey separately. Which one will you drink?',
+    },
     'today.energy.recheck': {
         'fa': 'این عدد درست به نظر نمی\u200cرسد.',
         'ar': 'هذا الرقم لا يبدو صحيحاً.',

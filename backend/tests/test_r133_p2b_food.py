@@ -402,3 +402,93 @@ def test_a_food_only_message_does_not_log_movement(world, monkeypatch):
     monkeypatch.setattr(td, "log_activity", lambda *a, **k: logged.append(1))
     say(world, "I had a banana", "en")
     assert logged == [] and world.meals
+
+
+# --- am.9 (Javad): breakfast / afternoon snack / drinks, meal-slot aware suggestions ------------------------------------------------------------------
+@pytest.mark.parametrize("text, expected", [
+    ("صبحانه پنیر و تخم مرغ و شیر خوردم", ["breakfast_cheese_egg_milk"]),
+    ("پنیر و تخم مرغ و شیر خوردم", ["breakfast_cheese_egg_milk"]),
+    ("عصرانه پنیر و خیار و گوجه و گردو خوردم", ["cheese_cucumber_tomato_walnut"]),
+    ("یک لیوان چای و قهوه نوشیدم", ["tea_plain", "coffee_black"]),
+    ("چای شیرین نوشیدم", ["tea_sweet"]),
+    ("عرق نعنا و چای سبز نوشیدم", ["araq_nana", "green_tea"]),
+    ("دمنوش بهارنارنج نوشیدم", ["herbal_tea"]),
+    ("I had green tea and coffee", ["green_tea", "coffee_black"]),
+    ("شربت بیدمشک نوشیدم", ["sharbat_bidmeshk"]),
+    ("شربت خاکشیر و عرق کاسنی نوشیدم", ["khakshir", "araq_kasni"]),
+    ("شربت آلبالو نوشیدم", ["sharbat_albaloo"]),
+])
+def test_the_new_breakfast_snack_and_drink_foods_are_found(text, expected):
+    got = [i["food"] for i in fe.find(text)]
+    assert got == expected
+
+
+def test_the_distillates_are_the_herbal_waters_and_never_alcohol():
+    ids = [f for f in fe.FOODS if f.startswith("araq_")] + ["golab"]
+    assert len(ids) >= 9
+    for fid in ids:
+        f = fe.FOODS[fid]
+        assert f["kind"] == "drink" and f["light"] and f["kcal"] <= 15 and not f["allergens"]
+
+
+@pytest.mark.parametrize("slot, kcal, must", [
+    ("breakfast", 500, "breakfast_cheese_egg_milk"), ("breakfast", 300, "egg_cheese_plate"), ("snack", 330, "cheese_cucumber_tomato_walnut"), ("snack", 150, "cheese_cucumber_tomato_walnut"),
+])
+def test_a_time_of_the_day_names_its_own_combinations_first(slot, kcal, must):
+    out = fe.options(kcal, slot=slot)
+    assert out[0]["food"] == must and all(fe.in_slot(fe.FOODS[o["food"]], slot) for o in out)
+
+
+def test_lunch_and_dinner_are_never_cakes_or_breakfast_dishes():
+    for slot in ("lunch", "dinner"):
+        for o in fe.options(500, slot=slot):
+            f = fe.FOODS[o["food"]]
+            assert f["kind"] in ("meal", "protein", "staple", "side") and f["id"] not in ("breakfast_cheese_egg_milk", "cornflakes")
+
+
+@pytest.mark.parametrize("blocked", [{"dairy"}, {"egg"}, {"dairy", "egg", "nuts"}])
+def test_a_slot_never_offers_an_allergen(blocked):
+    for slot in fe.SLOTS:
+        assert not any(fe.FOODS[o["food"]]["allergens"] & blocked for o in fe.options(400, allergens=blocked, slot=slot))
+    assert not any(fe.FOODS[o["food"]]["allergens"] & blocked for o in fe.drink_options(allergens=blocked))
+
+
+def test_drink_options_rotate_and_mix_light_with_one_rich_drink():
+    a, b = fe.drink_options(day_index=0), fe.drink_options(day_index=1)
+    assert len(a) == 4 and a != b
+    assert sum(1 for o in a if fe.FOODS[o["food"]]["light"]) == 3 and fe.FOODS[a[-1]["food"]]["kind"] == "drink"
+    assert fe.drink_options(prefer=["green_tea"])[0]["food"] == "green_tea"
+
+
+@pytest.mark.parametrize("lang, ask", [
+    ("fa", "صبحانه چی بخورم؟"), ("fa", "برای عصرانه چه پیشنهادی داری؟"), ("en", "what should I have for breakfast?"), ("ar", "اقترح لي فطور"),
+])
+def test_the_slot_questions_are_eat_questions_with_a_slot(lang, ask):
+    assert fc.is_eat_question(ask) and fc._slot(ask) in ("breakfast", "snack")
+
+
+@pytest.mark.parametrize("ask", ["چه نوشیدنی بنوشم؟", "what should I drink?", "ماذا أشرب؟", "یک نوشیدنی پیشنهاد بده"])
+def test_the_drink_questions_are_recognised(ask):
+    assert fc.is_eat_question(ask) and fc._DRINK_Q.search(ask) and not fc._slot(ask)
+
+
+def _known_world(world):
+    world.allergies = "none"
+    world.energy = _energy()
+    return world
+
+
+@pytest.mark.parametrize("lang, ask", [("fa", "صبحانه چی بخورم؟"), ("en", "what should I have for breakfast?")])
+def test_breakfast_question_sizes_the_answer_to_a_part_of_the_day(world, lang, ask):
+    _known_world(world)
+    out = say(world, ask, lang)
+    assert out and (sedi_copy.t("today.food.slot.breakfast", lang) in out)
+    assert fe.name("breakfast_cheese_egg_milk", lang) in out or fe.name("egg_cheese_plate", lang) in out
+
+
+@pytest.mark.parametrize("lang, ask", [("fa", "چه نوشیدنی بنوشم؟"), ("en", "what should I drink?"), ("ar", "ماذا أشرب؟")])
+def test_the_drink_question_names_drinks_without_a_calorie_sum(world, lang, ask):
+    _known_world(world)
+    out = say(world, ask, lang)
+    assert out and any(fe.name(f, lang) in out for f in fe.FOODS if fe.FOODS[f]["kind"] == "drink")
+    assert sedi_copy.t("today.food.drinks", lang, items="X").split("X")[0] in out
