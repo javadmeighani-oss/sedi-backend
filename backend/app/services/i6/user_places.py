@@ -104,6 +104,10 @@ def delete_place(db: Session, user_id: int, label: str) -> bool:
         return False
     places.pop(label)
     try:
+        from backend.app.services.i6.consent_service import PERM_FORGET, has_permission_readonly
+
+        if not has_permission_readonly(db, int(user_id), PERM_FORGET):  # Codex P2: removing a place is a «forget», whichever way it is stored
+            return False
         _store(db, user_id, places)
     except Exception:  # noqa: BLE001
         try:

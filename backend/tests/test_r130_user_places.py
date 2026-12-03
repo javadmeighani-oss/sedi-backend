@@ -160,3 +160,25 @@ def test_places_api_refusals(client, db):
     assert client.put("/user/places/home", json={"lat": 35.7, "lon": 51.5, "accuracy_m": 300}, headers=_auth(u.id)).status_code == 422
     assert client.put("/user/places/garden", json={"lat": 35.7, "lon": 51.5}, headers=_auth(u.id)).status_code == 422
     assert client.put("/user/places/home", json={"lat": 0, "lon": 0}, headers=_auth(u.id)).status_code == 422
+
+
+# --- Codex round 1 (PR 243) ----------------------------------------------------------------------------------------------------------------------
+def test_p2_deleting_a_place_needs_the_forget_permission(store, monkeypatch):
+    from backend.app.services.i6 import consent_service
+
+    up.set_place(object(), 7, "home", 35.7, 51.5, 10)
+    up.set_place(object(), 7, "work", 35.8, 51.4, 10)
+    monkeypatch.setattr(consent_service, "has_permission_readonly", lambda db, uid, perm: perm != consent_service.PERM_FORGET)
+    assert up.delete_place(object(), 7, "home") is False
+    assert {p["label"] for p in up.list_places(object(), 7)} == {"home", "work"}
+
+
+def test_p2_the_generic_memory_editor_never_touches_the_places_fact():
+    from backend.app.routers import memory as mem
+
+    assert ("social", "places") in mem._STRUCTURED_FACT_KEYS
+    row = SimpleNamespace(id=1, domain="social", key="places", value_json=json.dumps({"value": "خانه", "places": {}}), source="user_places",
+                          provenance_class="USER_STATED", updated_at=None)
+    assert mem._fact_dict(row)["editable"] is False
+    other = SimpleNamespace(id=2, domain="social", key="hobbies", value_json=json.dumps({"value": "x"}), source="s", provenance_class="USER_STATED", updated_at=None)
+    assert mem._fact_dict(other)["editable"] in (True, False)
