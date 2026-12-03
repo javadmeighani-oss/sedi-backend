@@ -17,6 +17,8 @@ from datetime import datetime, timedelta
 from typing import Any, Optional
 
 from backend.app import sedi_copy
+from backend.app.services.i8 import burn_options as bo
+from backend.app.services.i8 import energy_account as ea
 from backend.app.services.i8 import energy_budget as eb
 
 logger = logging.getLogger(__name__)
@@ -322,10 +324,49 @@ def _answer(db: Any, user_id: int, lang: str, *, prefix: str = "", skip: Optiona
     return text or None
 
 
+# ---- R-133 P2a: the burn options and the exercise share ----------------------------------------------------------------------------------------------
+def _burn_answer(db: Any, user_id: int, text: str, lang: str) -> Optional[str]:
+    """The real «how» options for the kcal the user named, else for today's burn target left; never a number for a child / an eating-disorder signal."""
+    from datetime import date
+
+    from backend.app.services.i8 import body_model as bm
+    from backend.app.services.i8 import today as td
+
+    if bm.eating_disorder_signs(text):
+        return sedi_copy.t("today.energy.withheld.ed", lang)
+    state = td.today_state(db, int(user_id), lang)
+    energy = state.get("energy") or {}
+    if energy.get("state") == "withheld":
+        return sedi_copy.t("today.energy.withheld." + ("ed" if "ed" in (energy.get("guard") or []) else "child"), lang)
+    day = date.fromisoformat(state["day"]) if state.get("day") else date.today()
+    prof = td._profile(db, int(user_id), day)
+    if not prof.get("weight_kg"):
+        return _ask("weight", lang)
+    kcal = bo.kcal_in(text) or ((state.get("account") or {}).get("burn") or {}).get("left_kcal")
+    opts = bo.options(prof["weight_kg"], kcal, prof.get("stage"), preferred=bo.preferred_activities(db, int(user_id), day))
+    return bo.line(opts, kcal, lang)
+
+
+def _share_wish(db: Any, user_id: int, text: str, lang: str) -> Optional[str]:
+    direction = ea.share_change(text)
+    if not direction:
+        return None
+    new = ea.apply_share_change(db, int(user_id), direction)
+    if new is None:
+        return sedi_copy.t("today.account.share_limit", lang)
+    ack = sedi_copy.t("today.account.share_up" if direction > 0 else "today.account.share_down", lang, pct=int(round(new * 100)))
+    return _answer(db, user_id, lang, prefix=ack + "\n\n")
+
+
 # ---- the entry point (called from today_chat) ---------------------------------------------------------------------------------------------------
 def handle(db: Any, user_id: int, text: str, lang: str) -> Optional[str]:
     """Sedi's deterministic answer for the energy conversation, or None (not for this module / unclear)."""
     try:
+        wish = _share_wish(db, user_id, text, lang)  # R-133 P2a: «more / less exercise» (a statement) moves the exercise part of a reduction
+        if wish:
+            return wish
+        if bo.is_burn_question(text):  # R-133 P2a: «how do I burn N kcal / which exercise» -> REAL options fitted to the user
+            return _burn_answer(db, user_id, text, lang)
         words = len(text.split())
         open_item = _open_question(db, user_id) if words <= MAX_WORDS else None
         bound = None

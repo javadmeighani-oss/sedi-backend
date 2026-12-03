@@ -190,6 +190,7 @@ class EnergyProfileRequest(BaseModel):
     goal: Optional[str] = Field(None, max_length=16)
     pregnant: Optional[bool] = None
     day: Optional[str] = Field(None, max_length=8, description="sit | stand | hard - how the day mostly goes")
+    burn_share: Optional[float] = Field(None, ge=0.2, le=0.6, description="R-133 P2a: the part of a reduction done by exercise (default 0.4)")
 
 
 @router.get("/energy", response_model=APIResponse)
@@ -205,7 +206,7 @@ def lifestyle_energy(
     state = today_state(db, auth_user.id, lang)
     stored = eb.get_profile(db, auth_user.id)
     return APIResponse(ok=True, data={"energy": state.get("energy"), "line": state.get("energy_line"),
-                                      "profile": {"goal": stored["goal"], "pregnant": stored["pregnant"], "day": stored["day"]}})
+                                      "profile": {"goal": stored["goal"], "pregnant": stored["pregnant"], "day": stored["day"], "burn_share": stored["burn_share"]}})
 
 
 @router.put("/energy", response_model=APIResponse)
@@ -218,7 +219,7 @@ def lifestyle_energy_save(
     from backend.app.services.i8 import energy_budget as eb
     from backend.app.services.i8.today import today_state
 
-    patch = {k: getattr(payload, k) for k in payload.model_fields_set if k in ("goal", "pregnant", "day")}
+    patch = {k: getattr(payload, k) for k in payload.model_fields_set if k in ("goal", "pregnant", "day", "burn_share")}
     try:
         stored = eb.save_profile(db, auth_user.id, patch)
     except ValueError as exc:
@@ -228,7 +229,42 @@ def lifestyle_energy_save(
     lang = (getattr(auth_user, "preferred_language", None) or "fa")
     state = today_state(db, auth_user.id, lang)
     return APIResponse(ok=True, data={"energy": state.get("energy"), "line": state.get("energy_line"),
-                                      "profile": {"goal": stored["goal"], "pregnant": stored["pregnant"], "day": stored["day"]}})
+                                      "profile": {"goal": stored["goal"], "pregnant": stored["pregnant"], "day": stored["day"], "burn_share": stored["burn_share"]}})
+
+
+@router.get("/progress", response_model=APIResponse)
+def lifestyle_progress(
+    days: int = Query(30, ge=7, le=3660, description="7..3660 days; up to 92 = daily points, longer = weekly points"),
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """R-133 am.6: the charts of change and progress (activity energy, minutes, weight, energy level) read from the user's lifelong ledger."""
+    from backend.app.services.i8.progress import series
+
+    return APIResponse(ok=True, data=series(db, auth_user.id, days))
+
+
+@router.get("/burn-options", response_model=APIResponse)
+def lifestyle_burn_options(
+    kcal: Optional[int] = Query(None, ge=20, le=1500, description="kcal to burn; omitted = what is left of today's burn target"),
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """R-133 P2a: REAL «how» options (activity + minutes) fitted to the user's weight, life stage and own activities. [] when no honest figure is possible."""
+    from backend.app.services.i8 import body_model as bm
+    from backend.app.services.i8 import burn_options as bo
+    from backend.app.services.i8.today import today_state, _profile
+    from datetime import date
+
+    lang = (getattr(auth_user, "preferred_language", None) or "fa")
+    state = today_state(db, auth_user.id, lang)
+    energy = state.get("energy") or {}
+    day = date.fromisoformat(state["day"]) if state.get("day") else date.today()
+    prof = _profile(db, auth_user.id, day)
+    target = kcal or ((state.get("account") or {}).get("burn") or {}).get("left_kcal")
+    opts = [] if energy.get("state") == "withheld" else bo.options(prof.get("weight_kg"), target, prof.get("stage"), preferred=bo.preferred_activities(db, auth_user.id, day))
+    return APIResponse(ok=True, data={"kcal": target, "options": [{"activity": o["activity"], "name": bm.name("activity", o["activity"], lang), "minutes": o["minutes"]} for o in opts],
+                                      "line": bo.line(opts, target, lang) if energy.get("state") != "withheld" else ""})
 
 
 @router.post("/report", response_model=APIResponse)

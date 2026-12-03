@@ -37,6 +37,7 @@ DAY_FACTORS = {"sit": 1.2, "stand": 1.375, "hard": 1.55}  # how the day goes: mo
 LOSE_PCT, GAIN_PCT, RANGE_PCT = 0.15, 0.10, 0.05
 FLOOR_KCAL = {"female": 1200, "male": 1500}
 ACTIVITY_DAYS = 7
+SHARE_DEFAULT, SHARE_MIN, SHARE_MAX = 0.4, 0.2, 0.6  # of a reduction: the part done by exercise (the rest by eating less)
 MIN_AGE_NUMBER = 13  # below this no number is given
 AGE_LIMITS, WEIGHT_LIMITS, HEIGHT_LIMITS = (5, 110), (25.0, 300.0), (100.0, 230.0)
 
@@ -44,7 +45,7 @@ AGE_LIMITS, WEIGHT_LIMITS, HEIGHT_LIMITS = (5, 110), (25.0, 300.0), (100.0, 230.
 # ---- the stored profile (one consent-gated I6 fact) ----------------------------------------------------------------------------------------------
 def get_profile(db: Session, user_id: int) -> dict:
     """{goal, pregnant (True / False / None = not answered), ed_signal} - defaults filled in; never raises."""
-    out = {"goal": "maintain", "goal_set": False, "pregnant": None, "ed_signal": False, "day": None}
+    out = {"goal": "maintain", "goal_set": False, "pregnant": None, "ed_signal": False, "day": None, "burn_share": SHARE_DEFAULT}
     try:
         from backend.app.services.i6.memory_writes import list_facts_readonly_or_empty
 
@@ -60,6 +61,9 @@ def get_profile(db: Session, user_id: int) -> dict:
                     if isinstance(data.get("pregnant"), bool):
                         out["pregnant"] = data["pregnant"]
                     out["ed_signal"] = bool(data.get("ed_signal"))
+                    share = data.get("burn_share")
+                    if isinstance(share, (int, float)) and not isinstance(share, bool) and SHARE_MIN <= float(share) <= SHARE_MAX:
+                        out["burn_share"] = round(float(share), 2)
                 break
     except Exception:  # noqa: BLE001
         logger.info("energy_profile_read_failed")
@@ -83,6 +87,14 @@ def save_profile(db: Session, user_id: int, patch: dict) -> dict:
         if patch["pregnant"] is not None and not isinstance(patch["pregnant"], bool):
             raise ValueError("PREGNANT_INVALID")
         current["pregnant"] = patch["pregnant"]
+    if "burn_share" in patch and patch["burn_share"] is not None:  # R-133 P2a: the part of a reduction done by exercise (default 40 %)
+        try:
+            share = round(float(patch["burn_share"]), 2)
+        except (TypeError, ValueError):
+            raise ValueError("SHARE_INVALID")
+        if not (SHARE_MIN <= share <= SHARE_MAX):
+            raise ValueError("SHARE_INVALID")
+        current["burn_share"] = share
     if patch.get("ed_signal") is True:
         current["ed_signal"] = True
     write_fact(db, int(user_id), FACT_DOMAIN, FACT_KEY, current, commit=True)

@@ -133,4 +133,11 @@ def apply_profile_update(db: Session, user: models.User, body: MeUpdateIn) -> mo
 
     db.commit()
     db.refresh(user)
+    if getattr(body, "weight_kg", None) is not None:  # R-133 am.6: the weight history is kept for life (the progress chart); fail-open
+        try:
+            from backend.app.services.i8.today import log_weight
+
+            log_weight(db, user.id, body.weight_kg, channel="schedule")
+        except Exception:  # noqa: BLE001
+            db.rollback()
     return user
