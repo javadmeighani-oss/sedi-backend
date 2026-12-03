@@ -3017,6 +3017,17 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'اليوم نحو {minutes} دقيقة من الحركة المعتدلة، أي قرابة {kcal} سعرة من النشاط، تقرّبك من هدف هذا الأسبوع.',
         'en': "About {minutes} minutes of moderate movement today, roughly {kcal} calories of activity, brings you closer to this week's goal.",
     },
+    # R-126 P3a: what Sedi says in the chat after she records a report (the coach line follows)
+    'today.chat.logged': {
+        'fa': 'ثبت کردم: {activity}، {minutes} دقیقه.',
+        'ar': 'سجّلتُ: {activity}، {minutes} دقيقة.',
+        'en': 'Recorded: {activity}, {minutes} minutes.',
+    },
+    'today.chat.energy': {
+        'fa': 'انرژی فعالیتت حدود {kcal} کیلوکالری است.',
+        'ar': 'طاقة نشاطك نحو {kcal} سعرة حرارية.',
+        'en': 'Your activity energy is about {kcal} kcal.',
+    },
     'today.coach.ahead': {
         'fa': 'این هفته به هدف حرکتی\u200cات رسیده\u200cای؛ امروز یک حرکت سبک و کششی کافی است.',
         'ar': 'وصلتَ هذا الأسبوع إلى هدف الحركة؛ اليوم تكفي حركة خفيفة وتمارين إطالة.',
