@@ -18,15 +18,15 @@ _T: dict[str, dict[str, Any]] = {
         "lead_full": "{name}، تا اینجا این‌طور می‌شناسمت ({sex}، {age} ساله): ",
         "lead": "{name}، تا اینجا این‌طور می‌شناسمت: ",
         "health": "وضعیت سلامتت: {v}",
-        "family": "سابقه‌ی خانوادگی‌ای که گفتی: {v}",
-        "topic": "این روزها بیشتر درباره‌ی {v} با هم حرف می‌زنیم",
+        "family": "سابقهٔ خانوادگی‌ای که گفتی: {v}",
+        "topic": "این روزها بیشتر دربارهٔ {v} با هم صحبت می‌کنیم",
         "events": "اتفاق‌های مهمی که گفتی: {v}",
         "goal": "هدفت: {v}",
         "life": "زندگی روزمره‌ات: {v}",
         "sleep": "حدود {h} ساعت در شب می‌خوابی",
-        "mood_low": "در گفتگوهای اخیر کمی خسته یا نگران به نظر می‌رسیدی و مراقبتت برای من مهمه",
+        "mood_low": "در گفت‌وگوهای اخیر کمی خسته یا نگران به نظر می‌رسیدی و مراقبت از تو برای من مهم است",
         "mood_good": "این اواخر حال و روزت خوب بوده و خوشحالم",
-        "plan": "برنامه‌ی روزانه‌ات فعاله و کنارت دنبالش می‌کنم",
+        "plan": "برنامهٔ روزانه‌ات فعال است و کنارت آن را دنبال می‌کنم",
         "sex": {"male": "مرد", "female": "زن"},
         "sep": "؛ ",
         "comma": "، ",
@@ -69,6 +69,19 @@ _T: dict[str, dict[str, Any]] = {
         "end": ".",
     },
 }
+
+
+_PERSIAN_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+_ARABIC_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
+
+
+def _local_digits(text: str, lang: str) -> str:
+    """R-064: digits in the user's language («۴۰ ساله» in Persian, «٤٠» in Arabic, Latin in English). Digits only - the user's own words stay as they are."""
+    if lang == "fa":
+        return text.translate(_PERSIAN_DIGITS)
+    if lang == "ar":
+        return text.translate(_ARABIC_DIGITS)
+    return text
 
 
 def clean_value(text: Any, *, goal: bool = False) -> str:
@@ -165,6 +178,7 @@ def build_overview(db: Session, user_id: int, facts: dict[str, str], plan_active
             lead = t["lead"].format(name=name)
         else:
             lead = ""
-        return lead + t["sep"].join(parts) + t["end"]
+        text = lead + t["sep"].join(parts) + t["end"]
+        return _local_digits(text, lang)
     except Exception:
         return ""
