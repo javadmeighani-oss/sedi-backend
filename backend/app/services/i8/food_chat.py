@@ -174,7 +174,7 @@ def _ask_answer(db: Any, user_id: int, text: str, lang: str) -> Optional[str]:
     slot = _slot(text)
     intake = (state.get("account") or {}).get("intake") or {}
     if named:
-        kcal, goal = named, "maintain"
+        kcal, goal = named, energy.get("goal_effective") or "maintain"  # a named figure keeps the user's own goal: a reduction is never served cake (Codex P2, PR 251)
     elif intake.get("status") == "below":
         kcal, goal = intake.get("left_to_low"), energy.get("goal_effective") or "maintain"
     elif intake.get("status") == "within":

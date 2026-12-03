@@ -492,3 +492,27 @@ def test_the_drink_question_names_drinks_without_a_calorie_sum(world, lang, ask)
     out = say(world, ask, lang)
     assert out and any(fe.name(f, lang) in out for f in fe.FOODS if fe.FOODS[f]["kind"] == "drink")
     assert sedi_copy.t("today.food.drinks", lang, items="X").split("X")[0] in out
+
+
+# --- Codex round 3 (PR 251) ------------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("text, food, qty", [
+    ("I ate 1/2 banana", "banana", 0.5), ("ate 1 / 2 apple", "apple", 0.5), ("۱/۲ بشقاب برنج خوردم", "polo", 0.5), ("3/2 apples", "apple", 1.5), ("12 apples", "apple", 10.0), ("ate 2 apples", "apple", 2.0),
+])
+def test_fractions_are_read_whole(text, food, qty):
+    got = [(i["food"], i["qty"]) for i in fe.find(text)]
+    assert got == [(food, qty)]
+
+
+def test_a_zero_denominator_is_not_a_crash():
+    assert fe.find("ate 1/0 apple")[0]["food"] == "apple"
+
+
+@pytest.mark.parametrize("lang, ask", [("en", "what should I eat for 200 calories?"), ("fa", "۲۰۰ کالری چی بخورم؟")])
+def test_a_named_figure_keeps_the_users_reduction_goal(world, lang, ask):
+    _known_world(world)
+    world.energy = _energy(goal="lose")
+    out = say(world, ask, lang)
+    assert out
+    for o in fe.options(200, goal="lose"):
+        assert fe.FOODS[o["food"]]["kind"] not in fe.TREATS
+    assert not any(fe.name(f, lang) in out for f, d in fe.FOODS.items() if d["kind"] in fe.TREATS)
