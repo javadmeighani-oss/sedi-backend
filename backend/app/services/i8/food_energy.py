@@ -286,7 +286,7 @@ def _qty_pattern() -> "re.Pattern":
                 _UNIT_OF[_fold(w)] = unit
         nums = "|".join(re.escape(_fold(w)).replace(r"\ ", r"\s+") for w in sorted(_NUM_WORDS, key=len, reverse=True))
         units = "|".join(re.escape(w) for w in sorted(_UNIT_OF, key=len, reverse=True))
-        _QTY_RX = re.compile(r"(?P<num>\d+(?:[.,]\d+)?|" + nums + r")\s*(?P<unit>" + units + r")?\s*(?:of|از)?\s*$")
+        _QTY_RX = re.compile(r"(?P<num>(?<![\d/.,])\d+\s*/\s*\d+|(?<![\d/.,])\d+(?:[.,]\d+)?|" + nums + r")\s*(?P<unit>" + units + r")?\s*(?:of|از)?\s*$")
     return _QTY_RX
 
 
@@ -297,8 +297,12 @@ def _quantity(before: str, food: dict) -> float:
         return 1.0
     raw = m.group("num")
     try:
-        n = float(raw.replace(",", ".")) if raw[0].isdigit() else float(_NUM_WORDS[next(w for w in _NUM_WORDS if _fold(w) == raw)])
-    except (ValueError, StopIteration, KeyError):
+        if raw[0].isdigit() and "/" in raw:  # «1/2 banana» is half, not 2 (Codex P2, PR 251)
+            a, b = raw.split("/")
+            n = float(a) / float(b)
+        else:
+            n = float(raw.replace(",", ".")) if raw[0].isdigit() else float(_NUM_WORDS[next(w for w in _NUM_WORDS if _fold(w) == raw)])
+    except (ValueError, StopIteration, KeyError, ZeroDivisionError):
         return 1.0
     unit = _UNIT_OF.get(m.group("unit") or "")
     if unit and unit != food["unit"] and unit in UNIT_GRAMS and food["grams"]:
