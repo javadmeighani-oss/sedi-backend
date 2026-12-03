@@ -82,6 +82,12 @@ def handle(db, user_id: Optional[int], message: str, language: Optional[str]) ->
 
         food_reply = fc.handle(db, int(user_id), text, lang)  # R-133 P2b: a meal report / «what should I eat?» (real foods from the table)
         if food_reply:
+            if _is_report(text):  # Codex P2, PR 251: «I walked for 30 minutes and I had a banana» - the movement is recorded too, one combined answer
+                parsed = td.parse_report(text)
+                if parsed and parsed.get("minutes"):
+                    td.log_activity(db, int(user_id), parsed["activity"], int(parsed["minutes"]), channel="chat")
+                    head = sedi_copy.t("today.chat.logged", lang, activity=bm.name("activity", parsed["activity"], lang), minutes=int(parsed["minutes"]))
+                    return head + chr(10) * 2 + food_reply
             return food_reply
         energy_reply = ei.handle(db, int(user_id), text, lang)  # R-133: the calorie question / the answers to Sedi's questions (understood in the chat)
         if energy_reply:

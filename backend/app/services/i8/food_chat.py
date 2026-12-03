@@ -46,7 +46,7 @@ def is_meal_report(text: str) -> bool:
     t = " ".join((text or "").split())
     if not t or "?" in t or "؟" in t or not _EAT_VERBS.search(t):
         return False
-    plain = _SLOT_WORDS.sub(" ", t)  # «الغداء / lunch / ناهار» are meal names here, not «غدا» (tomorrow)
+    plain = fe.strip_foods(_SLOT_WORDS.sub(" ", t))  # «الغداء / lunch / ناهار» are meal names here, not «غدا» (tomorrow); «ماهی» is not «ماه» (month), «سالاد» is not «سال» (year)
     if tc._OTHER.search(t) or tc._NOT_REPORT.search(plain) or re.search(r"(?:نخوردم|نخوردیم|نخورده|\bdidn['’]t\b|\bdid\s+not\b|لم\s+(?:آكل|اكل))", t, re.I):
         return False
     return bool(fe.find(t))

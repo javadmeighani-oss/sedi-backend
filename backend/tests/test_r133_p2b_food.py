@@ -367,3 +367,38 @@ def test_every_new_food_has_names_in_three_languages_and_a_sound_portion():
     for f in fe.FOODS.values():
         assert f["names"]["fa"] and f["names"]["ar"] and f["names"]["en"]
         assert f["kcal"] / f["grams"] <= 9.0
+
+
+# --- Codex round 2 (PR 251) ------------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("text, food", [
+    ("ماهی خوردم", "white_fish"), ("سالاد شیرازی خوردم", "salad_shirazi"), ("ظهر ماهی سالمون خوردم", "salmon"), ("سالاد کاهو و ماهی خوردم", "salad_lettuce"),
+])
+def test_a_food_name_that_contains_a_period_word_is_still_a_meal_report(world, text, food):
+    assert fc.is_meal_report(text)
+    say(world, text)
+    assert world.meals and food in [i["food"] for i in world.meals[0]["items"]]
+
+
+@pytest.mark.parametrize("text", ["دیروز ماهی خوردم", "ماه پیش ماهی خوردم", "سال گذشته سالاد شیرازی خوردم", "ماهی سالمون و سال پیش برنج خوردم"])
+def test_a_real_period_word_next_to_a_food_still_excludes_the_report(world, text):
+    assert not fc.is_meal_report(text)
+
+
+def test_strip_foods_drops_only_the_food_words():
+    assert fe.strip_foods("ماهی خوردم") == "خوردم" and fe.strip_foods("ناهار قورمه سبزی با برنج خوردم") == "ناهار با خوردم"
+    assert fe.strip_foods("") == "" and fe.strip_foods(None) == ""
+
+
+def test_a_message_with_movement_and_food_records_both(world, monkeypatch):
+    logged = []
+    monkeypatch.setattr(td, "log_activity", lambda db, uid, act, minutes, **kw: (logged.append((act, minutes)) or {"energy_kcal": 120}))
+    out = say(world, "I walked for 30 minutes and I had a banana", "en")
+    assert logged == [("walking", 30)] and world.meals and world.meals[0]["items"][0]["food"] == "banana"
+    assert "30" in out and "banana" in out.lower()
+
+
+def test_a_food_only_message_does_not_log_movement(world, monkeypatch):
+    logged = []
+    monkeypatch.setattr(td, "log_activity", lambda *a, **k: logged.append(1))
+    say(world, "I had a banana", "en")
+    assert logged == [] and world.meals
