@@ -36,6 +36,36 @@ _OWN_NEED = re.compile(
 _REMINDER = re.compile(r"(?:یادم|یادآور|\bremind\b|ذكرني|تذكير)", re.I)
 
 
+# the only words a plain answer to a numeric question may carry (units, «my / is / about», «I am»): anything else is another topic (Codex P2, PR 249)
+_ANSWER_WORDS = {
+    "age": {"سال", "ساله", "سالمه", "سن", "سنم", "عمر", "عمرم", "هستم", "ام", "م", "من", "حدود", "حدودا", "تقریبا", "years", "year", "old", "yo", "age", "is", "my", "i", "am",
+            "about", "around", "سنة", "عاما", "عام", "عمري", "انا", "أنا", "تقريبا", "نحو"},
+    "height": {"سانت", "سانتی", "سانتیمتر", "متر", "سم", "قد", "قدم", "طول", "هستم", "ام", "م", "من", "حدود", "حدودا", "تقریبا", "cm", "centimeters", "centimetres", "m", "meter",
+               "meters", "metres", "height", "tall", "is", "my", "i", "am", "about", "around", "سنتيمتر", "سنتيمترا", "طولي", "انا", "أنا", "تقريبا", "نحو"},
+    "weight": {"کیلو", "کیلوگرم", "وزن", "وزنم", "هستم", "ام", "م", "من", "حدود", "حدودا", "تقریبا", "kg", "kilos", "kilo", "kilograms", "weight", "weigh", "is", "my", "i", "am",
+               "about", "around", "كيلو", "كيلوغرام", "كيلوجرام", "وزني", "انا", "أنا", "تقريبا", "نحو"},
+}
+
+
+def _looks_like_answer(item: str, text: str) -> bool:
+    """A numeric answer is the number (with its unit / «my … is»), nothing else: «I walked 30 minutes» is not an age, an activity report is not an answer."""
+    words = _ANSWER_WORDS.get(item)
+    if words is None:
+        return True
+    tokens = [w.lower() for w in re.findall(r"[^\W\d_]+", text or "")]
+    return all(w in words for w in tokens)
+
+
+def _is_report_like(text: str) -> bool:
+    try:
+        from backend.app.services.i8 import today as td
+
+        parsed = td.parse_report(text)
+        return bool(parsed and parsed.get("activity"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _num(text: str) -> Optional[float]:
     m = re.search(_NUM, (text or "").translate(_DIGITS))
     if not m:
@@ -133,7 +163,8 @@ _STATEMENTS = (
 def _statement(text: str) -> Optional[tuple]:
     """(item, value) of a short self-contained statement, else None."""
     t = " ".join((text or "").split())
-    if len(t.split()) > MAX_WORDS or "?" in t or "؟" in t:
+    t = re.sub(r"^(?:نه|خیر|no|nope|لا)[\s,،.!]+", "", t, flags=re.I)  # «نه، وزنم ۷۲ است» = a correction, not a negation
+    if len(t.split()) > MAX_WORDS or "?" in t or "؟" in t or eb._NOT_SELF.search(t):  # not a question, not a negation, not about another person (Codex P2, PR 249)
         return None
     for item, rx in _STATEMENTS:
         if rx.search(t.translate(_DIGITS)):
@@ -262,7 +293,7 @@ def handle(db: Any, user_id: int, text: str, lang: str) -> Optional[str]:
         words = len(text.split())
         open_item = _open_question(db, user_id) if words <= MAX_WORDS else None
         bound = None
-        if open_item and "?" not in text and "؟" not in text:
+        if open_item and "?" not in text and "؟" not in text and not _is_report_like(text) and (open_item not in _ANSWER_WORDS or _looks_like_answer(open_item, text)):
             value = _PARSERS[open_item](text)
             if value is not None:
                 bound = (open_item, value)

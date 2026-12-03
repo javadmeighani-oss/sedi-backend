@@ -98,8 +98,21 @@ _NOT_SELF = re.compile(
 )
 
 
+_SENTENCE = re.compile(r"[^.!?؟\n]+[.!?؟]?")
+
+
 def is_self_disclosure(message: Optional[str]) -> bool:
-    return bool(message) and bm.eating_disorder_signs(message) and not _NOT_SELF.search(" ".join(str(message).split()))
+    """SOME sentence of the message affirms the signs about the user (Codex P2, PR 249: «I have anorexia. Can you help?» counts; a question about the
+    condition, a negation or another person does not). Judged sentence by sentence: a sentence that is itself a question never discloses."""
+    if not message:
+        return False
+    for raw in _SENTENCE.findall(str(message)):
+        sentence = " ".join(raw.split())
+        if not sentence or sentence[-1] in "?؟":
+            continue
+        if bm.eating_disorder_signs(sentence) and not _NOT_SELF.search(sentence):
+            return True
+    return False
 
 
 def note_eating_disorder_signal(db: Session, user_id: int, message: Optional[str]) -> bool:

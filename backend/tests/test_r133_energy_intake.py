@@ -266,3 +266,56 @@ def test_a_failing_write_falls_back_to_the_normal_conversation(world, monkeypatc
 @pytest.mark.parametrize("text", ["این غذا چند کالری دارد", "how many calories does an apple have", "یادم بنداز کالری بشمرم"])
 def test_food_energy_questions_and_reminders_are_not_the_users_budget(world, text):
     assert tc.handle(object(), 7, text, "fa") is None
+
+
+# --- Codex round 2 (PR 249) ---------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("text", ["My son is 10 years old", "I am not 30 years old", "my sister is 40 years old", "پسرم ۱۰ ساله است", "من ۳۰ ساله نیستم", "he weighs 70 kg",
+                                  "همسرم وزنش ۷۰ کیلو است"])
+def test_statements_about_other_people_or_negations_never_overwrite_the_profile(world, text):
+    world.profile.update(sex="male", birth_year=YEAR - 40, height_cm=180, weight_kg=80.0)
+    before = dict(world.profile)
+    assert tc.handle(object(), 7, text, "en") is None
+    assert world.profile == before and world.writes == []
+
+
+@pytest.mark.parametrize("asked_item_, text", [("age", "I walked 30 minutes"), ("age", "۳۰ دقیقه پیاده‌روی کردم"), ("weight", "I ran 45 minutes"),
+                                               ("height", "I swam 60 minutes"), ("age", "I paid 35 dollars"), ("weight", "I did yoga for 30 min")])
+def test_a_short_reply_must_look_like_an_answer_to_the_open_question(world, asked_item_, text):
+    world.last_reply = sedi_copy.t(f"today.energy.ask.{asked_item_}", "en")
+    world.profile.update(sex="male", birth_year=YEAR - 40, height_cm=180, weight_kg=80.0)
+    before = dict(world.profile)
+    tc.handle(object(), 7, text, "en")
+    assert world.profile == before  # nothing was taken for an age / height / weight
+
+
+def test_an_activity_report_after_a_question_still_reaches_the_ledger(world, monkeypatch):
+    logged = []
+    monkeypatch.setattr(td, "log_activity", lambda db, uid, activity, minutes=None, **kw: logged.append((activity, minutes)) or {"energy_kcal": None})
+    world.last_reply = sedi_copy.t("today.energy.ask.age", "en")
+    out = tc.handle(object(), 7, "I walked 30 minutes", "en")
+    assert logged == [("walking", 30)] and out and world.profile["birth_year"] is None
+
+
+def test_an_explicit_weight_statement_after_an_age_question_is_a_weight(world):
+    world.last_reply = sedi_copy.t("today.energy.ask.age", "en")
+    tc.handle(object(), 7, "I weigh 70 kg", "en")
+    assert world.profile["weight_kg"] == 70.0 and world.profile["birth_year"] is None
+
+
+@pytest.mark.parametrize("item, text, field, value", [("age", "۳۵ ساله", "birth_year", YEAR - 35), ("age", "35 years old", "birth_year", YEAR - 35), ("height", "175 cm", "height_cm", 175),
+                                                      ("height", "قدم ۱۷۵ سانتی‌متر است", "height_cm", 175), ("weight", "حدود ۷۰ کیلو", "weight_kg", 70.0),
+                                                      ("weight", "about 70 kg", "weight_kg", 70.0), ("weight", "٧٠ كيلو", "weight_kg", 70.0)])
+def test_real_answers_with_units_and_filler_are_still_answers(world, item, text, field, value):
+    world.last_reply = sedi_copy.t(f"today.energy.ask.{item}", "fa")
+    tc.handle(object(), 7, text, "fa")
+    assert world.profile[field] == value
+
+
+@pytest.mark.parametrize("text", ["I have anorexia. Can you help?", "I think I have anorexia. How many calories should I eat?", "من بی‌اشتهایی عصبی دارم. کمکم می‌کنی؟"])
+def test_a_disclosure_followed_by_a_question_is_remembered(text):
+    assert eb.is_self_disclosure(text) is True
+
+
+@pytest.mark.parametrize("text", ["Do I have anorexia?", "What is anorexia? Tell me more.", "My sister has anorexia. What can I do?", "I do not have anorexia. Thanks."])
+def test_questions_negations_and_other_people_are_still_not_disclosures(text):
+    assert eb.is_self_disclosure(text) is False
