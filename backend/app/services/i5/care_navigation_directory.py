@@ -935,6 +935,7 @@ def query_governed_directory(db: Session, request: CareNavRequest) -> CareNavRes
 
     if entity is CareNavEntity.SERVICE and identities:
         identities = _service_fit(db, request, identities)[:_site_readers.PAGE_SIZE]  # D-572: five, and none for the other gender
+        identities = _service_distances(db, request, identities)  # R-132: how far each place is from the user's own home point
 
     if not identities:
         return CareNavResult(
@@ -990,6 +991,33 @@ def _service_fit(db: Any, request: "CareNavRequest", identities: Sequence["Verif
         return bool(other.search(text)) and not own.search(text)
 
     return tuple(i for i in identities if not other_only(i))
+
+
+def _service_distances(db: Any, request: "CareNavRequest", identities: Sequence["VerifiedDirectoryIdentity"]) -> tuple:
+    """R-132 (Javad 2026-12-04): pools / gyms / other services show «about N km from your home» like physiotherapy does. Only when the user's confirmed home
+    point exists (R-130); each place's public ADDRESS is geocoded (``geocode.py``: the user's point is never sent anywhere - the distance is computed here).
+    The order is unchanged; any problem = the list as it was (fail-open)."""
+    try:
+        if request.entity is not CareNavEntity.SERVICE or not identities or db is None or not request.authenticated_user_id:
+            return tuple(identities)
+        from dataclasses import replace
+
+        from backend.app.services.i5 import geocode as _geo
+        from backend.app.services.i6.user_places import user_origin
+
+        origin = user_origin(db, request.authenticated_user_id)
+        if not origin or not _geo.enabled():
+            return tuple(identities)
+        kms = _geo.distances_from(origin, [(i.address, i.city or request.city) for i in identities])
+        out = []
+        for ident, km in zip(identities, kms):
+            if km is None or ident.note:
+                out.append(ident)
+                continue
+            out.append(replace(ident, note=_note_of({"distance_km": km, "from_home": True}, request)))
+        return tuple(out)
+    except Exception:  # noqa: BLE001
+        return tuple(identities)
 
 
 def _service_pick(db: Any, request: "CareNavRequest", identities: Sequence["VerifiedDirectoryIdentity"]) -> str:
