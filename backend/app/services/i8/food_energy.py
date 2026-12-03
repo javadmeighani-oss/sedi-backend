@@ -279,24 +279,48 @@ def _quantity(before: str, food: dict) -> float:
     return round(max(0.1, min(10.0, n)), 2)
 
 
+def _spans(t: str) -> list[tuple[int, int, str]]:
+    """(start, end, food) of the foods named in the FOLDED text ``t``, longest names first, never overlapping, in order of appearance."""
+    global _RX
+    if _RX is None:
+        _RX = _compile()
+    taken: list[tuple[int, int, str]] = []
+    hits: list[tuple[int, int, str]] = []
+    for fid, rx in _RX:
+        for m in rx.finditer(t):
+            hits.append((m.start(), m.end(), fid))
+    for s, e, fid in sorted(hits, key=lambda h: (-(h[1] - h[0]), h[0])):
+        if all(e <= ts or s >= te for ts, te, _ in taken):
+            taken.append((s, e, fid))
+    return sorted(taken)
+
+
 def find(text: Optional[str]) -> list[dict]:
     """The foods a sentence names, longest names first, never overlapping: [{food, qty}] in order of appearance (qty in the food's own portions, see ``_quantity``)."""
-    global _RX
     try:
-        if _RX is None:
-            _RX = _compile()
         t = _fold(text or "")
-        taken: list[tuple[int, int, str]] = []
-        hits: list[tuple[int, int, str]] = []
-        for fid, rx in _RX:
-            for m in rx.finditer(t):
-                hits.append((m.start(), m.end(), fid))
-        for s, e, fid in sorted(hits, key=lambda h: (-(h[1] - h[0]), h[0])):
-            if all(e <= ts or s >= te for ts, te, _ in taken):
-                taken.append((s, e, fid))
-        return [{"food": fid, "qty": _quantity(t[max(0, s - 28):s].strip(), FOODS[fid])} for s, e, fid in sorted(taken)]
+        return [{"food": fid, "qty": _quantity(t[max(0, s - 28):s].strip(), FOODS[fid])} for s, e, fid in _spans(t)]
     except Exception:  # noqa: BLE001
         return []
+
+
+def strip_foods(text: Optional[str]) -> str:
+    """The sentence WITHOUT the words that name a table food - so a word check (month / year / yesterday ...) never fires inside «ماهی» (fish) or «سالاد» (salad), Codex P2 PR 251.
+    Words are kept as the user wrote them; only the food words are dropped."""
+    try:
+        words = str(text or "").split()
+        toks, owner, starts, pos = [], [], [], 0
+        for i, w in enumerate(words):
+            for tok in _fold(w).split():
+                toks.append(tok)
+                owner.append(i)
+                starts.append(pos)
+                pos += len(tok) + 1
+        folded = " ".join(toks)
+        covered = {owner[k] for s, e, _ in _spans(folded) for k in range(len(toks)) if starts[k] < e and starts[k] + len(toks[k]) > s}
+        return " ".join(w for i, w in enumerate(words) if i not in covered)
+    except Exception:  # noqa: BLE001
+        return str(text or "")
 
 
 def energy(items: list[dict]) -> int:
