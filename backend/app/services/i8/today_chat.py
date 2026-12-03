@@ -92,6 +92,8 @@ def handle(db, user_id: Optional[int], message: str, language: Optional[str]) ->
         eb.note_eating_disorder_signal(db, int(user_id), text)  # R-133: signs seen in the user's own words stop every calorie number (cheap regex first)
         if (_ASK_CAL.search(text) and _ASK_CAL_QUESTION.search(text) and not _FOOD_CAL.search(text) and not _REMINDER.search(text)
                 and not _is_report(text)):
+            if bm.eating_disorder_signs(text):  # Codex P1 (PR 249): the current message's own signal withholds the number even if it cannot be stored
+                return sedi_copy.t("today.energy.withheld.ed", lang)
             state = td.today_state(db, int(user_id), lang)
             return state.get("energy_line") or None
         if _is_report(text):

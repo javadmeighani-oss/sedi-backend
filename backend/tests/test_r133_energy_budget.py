@@ -88,6 +88,7 @@ def test_a_reduced_target_never_goes_below_the_floor():
     small = dict(sex="female", weight_kg=45.0, height_cm=150.0, age=55, stage="middle")
     out = eb.compute(**small, goal="lose", pregnant=False)
     assert out["target_kcal"] == 1200 and "floor" in out["guard"]
+    assert out["low"] >= 1200 and out["high"] >= out["low"]  # Codex P1: the lower end is clamped too
     heavy_floor = eb.compute(**{**M, "weight_kg": 50.0, "height_cm": 150.0, "age": 60, "stage": "middle"}, goal="lose")
     assert heavy_floor["target_kcal"] >= 1500  # men: 1500
 
@@ -237,3 +238,24 @@ def test_the_ed_signal_is_checked_on_every_message(monkeypatch):
     monkeypatch.setattr(td, "today_state", lambda db, uid, lang="fa", **kw: {"coach": "", "energy_line": ""})
     tc.handle(object(), 7, "سلام حالت چطوره", "fa")
     assert calls == ["سلام حالت چطوره"]
+
+
+# --- Codex round 1 (PR 249) ---------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("w, h, a", [(45.0, 150.0, 55), (50.0, 155.0, 60), (40.0, 145.0, 62)])
+def test_the_whole_reduced_range_stays_at_or_above_the_floor(w, h, a):
+    out = eb.compute(sex="female", weight_kg=w, height_cm=h, age=a, stage="middle", goal="lose", pregnant=False)
+    assert out["low"] >= 1200 and out["low"] >= out["bmr"] and out["target_kcal"] >= out["low"] and out["high"] >= out["target_kcal"]
+
+
+@pytest.mark.parametrize("text", ["what is anorexia?", "I do not have anorexia", "my sister has anorexia", "anorexia چیست", "من بی‌اشتهایی عصبی ندارم",
+                                  "دوستم بی اشتهایی عصبی دارد"])
+def test_questions_negations_and_other_people_are_not_recorded(store, text):
+    assert eb.is_self_disclosure(text) is False
+    assert eb.note_eating_disorder_signal(object(), 1, text) is False and store.writes == 0
+
+
+def test_the_current_messages_signal_withholds_the_number_even_when_it_cannot_be_stored(monkeypatch):
+    monkeypatch.setattr(eb, "note_eating_disorder_signal", lambda db, uid, text: False)  # e.g. no memory consent: nothing is stored
+    monkeypatch.setattr(td, "today_state", lambda db, uid, lang="fa", **kw: {"coach": "", "energy_line": "A-NUMBER"})
+    for lang, text in (("en", "I am afraid of eating; how many calories should I eat?"), ("fa", "من از خوردن می‌ترسم؛ چقدر کالری باید بخورم؟")):
+        assert tc.handle(object(), 7, text, lang) == sedi_copy.t("today.energy.withheld.ed", lang)

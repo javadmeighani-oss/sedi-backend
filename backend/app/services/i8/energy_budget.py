@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import json
 import logging
+import math
+import re
 from datetime import timedelta
 from typing import Any, Optional
 
@@ -79,10 +81,23 @@ def save_profile(db: Session, user_id: int, patch: dict) -> dict:
     return current
 
 
+# a question («anorexia چیست؟»), a negation («I do not have anorexia») or another person («my sister ...») is NOT a self-disclosure (Codex P2, PR 249)
+_NOT_SELF = re.compile(
+    r"(?:[?؟]|\bwhat\s+is\b|\bwhat's\b|\bwhat\s+are\b|\bwhy\b|\bhow\b|چیست|چیه|چرا|چطور|چگونه|\bnot\b|\bnever\b|\bn['’]t\b|\bno\b|ندارم|نیستم|نداشتم|نه\b|"
+    r"نمی\s*[‌ ]?(?:ترسم|ترسیدم)|\bhe\b|\bshe\b|\bthey\b|\bmy\s+(?:friend|sister|brother|son|daughter|wife|husband|mother|mom|father|dad|child|kid)\b|"
+    r"دوستم|خواهرم|برادرم|پسرم|دخترم|همسرم|مادرم|پدرم|ابني|ابنتي|صديقي|أختي|أخي|ما\s+هو|ما\s+هي|لماذا|كيف|\bلا\b|ليس)",
+    re.I,
+)
+
+
+def is_self_disclosure(message: Optional[str]) -> bool:
+    return bool(message) and bm.eating_disorder_signs(message) and not _NOT_SELF.search(" ".join(str(message).split()))
+
+
 def note_eating_disorder_signal(db: Session, user_id: int, message: Optional[str]) -> bool:
-    """The user's own words carry eating-disorder signs -> remember it (so no number is ever shown) - fail-open, returns whether it was recorded."""
+    """The user's own affirmative words carry eating-disorder signs -> remember it (so no number is ever shown) - fail-open, returns whether it was recorded."""
     try:
-        if not user_id or not bm.eating_disorder_signs(message) or get_profile(db, user_id)["ed_signal"]:
+        if not user_id or not is_self_disclosure(message) or get_profile(db, user_id)["ed_signal"]:
             return False
         save_profile(db, int(user_id), {"ed_signal": True})
         return True
@@ -148,13 +163,17 @@ def compute(*, sex: Optional[str], weight_kg: Optional[float], height_cm: Option
     maintenance = resting * BASE_FACTOR + activity
     goal_eff, reasons = effective_goal(base["goal"], stage, sex, pregnant)
     target = maintenance * (1 - LOSE_PCT if goal_eff == "lose" else 1 + GAIN_PCT if goal_eff == "gain" else 1.0)
+    floor_kcal = None
     if goal_eff == "lose":
-        floor = max(FLOOR_KCAL[sex], resting)
-        if target < floor:
-            target, reasons = floor, reasons + ["floor"]
+        floor_kcal = int(math.ceil(max(FLOOR_KCAL[sex], resting) / 10.0) * 10)  # rounded UP: a rounded figure never dips below the floor
+        if target < floor_kcal:
+            target, reasons = float(floor_kcal), reasons + ["floor"]
+    low = _r10(target * (1 - RANGE_PCT))
+    if floor_kcal is not None:
+        low = max(low, floor_kcal)  # Codex P1 (PR 249): the LOWER end of a reduced range is clamped too
     return {**base, "state": "ok", "guard": reasons, "goal_effective": goal_eff, "bmr": _r10(resting), "activity_kcal": _r10(activity),
-            "maintenance_kcal": _r10(maintenance), "target_kcal": _r10(target), "low": _r10(target * (1 - RANGE_PCT)),
-            "high": _r10(target * (1 + RANGE_PCT))}
+            "maintenance_kcal": _r10(maintenance), "target_kcal": max(_r10(target), floor_kcal or 0), "low": low,
+            "high": max(_r10(target * (1 + RANGE_PCT)), low)}
 
 
 # ---- the budget of one user (reads the profile + the activity ledger) ------------------------------------------------------------------------------
