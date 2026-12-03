@@ -24,7 +24,7 @@ def world(monkeypatch):
     state = {"origin": None, "set_at": None, "rows": []}
     monkeypatch.setattr(up, "user_origin", lambda db, uid, purpose="home": state["origin"])
     monkeypatch.setattr(up, "place_set_at", lambda db, uid, label="home": state["set_at"])
-    monkeypatch.setattr(pp, "_recent_rows", lambda db, uid, limit=10: state["rows"])
+    monkeypatch.setattr(pp, "_recent_rows", lambda db, uid, since=None: state["rows"])
     return state
 
 
@@ -97,6 +97,24 @@ def test_the_resumed_answer_says_so_and_is_not_resumed_again(world):
     assert out.startswith(sedi_copy.t(pp.RESUMED_KEY, "fa")) and pp.is_resumed_reply(out)
     world["rows"].insert(0, _row(out, age=timedelta(minutes=1)))
     assert pp.resume(object(), 7, "ممنون", "fa") == ("ممنون", False)
+
+
+@pytest.mark.parametrize("text", ["How can I improve my sleep", "رژیم غذایی بده", "چطور خوابم بهتر شود", "ما هو علاج الصداع", "what about my diet"])
+def test_p2_a_short_new_question_or_request_is_never_rewritten(world, text):
+    _saved_after_ask(world)
+    assert pp.resume(object(), 7, text, "fa") == (text, False)
+
+
+def test_p2_the_window_is_applied_before_any_row_cap(monkeypatch):
+    """Codex P2: the reader gets the time window (`since`), so ten later chat turns cannot hide Sedi's earlier request."""
+    seen = {}
+    from backend.app.services.i7 import retention
+    from backend.app.services.i6 import consent_service
+
+    monkeypatch.setattr(consent_service, "has_permission_readonly", lambda db, uid, perm: True)
+    monkeypatch.setattr(retention, "query_eligible_raw", lambda db, uid, **kw: seen.update(kw) or [])
+    since = datetime.utcnow() - timedelta(days=7)
+    assert pp._recent_rows(object(), 7, since) == [] and seen["since"] == since and seen["limit"] >= 100
 
 
 @pytest.mark.parametrize("case", ["no_origin", "saved_before_ask", "ask_too_old", "long_message", "question", "no_ask_at_all", "no_consent"])
