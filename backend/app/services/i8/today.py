@@ -101,8 +101,9 @@ def _profile(db: Session, user_id: int, today: date) -> dict:
     age = bm.age_from_birth_year(getattr(row, "birth_year", None), today.year)
     sex = str(getattr(row, "sex", "") or "").strip().lower() or None
     weight = getattr(row, "weight_kg", None)
+    height = getattr(row, "height_cm", None)
     return {"age": age, "stage": bm.life_stage(age), "sex": sex if sex in ("male", "female") else None,
-            "weight_kg": float(weight) if weight else None}
+            "weight_kg": float(weight) if weight else None, "height_cm": float(height) if height else None}
 
 
 # ---- recording (the one ledger) ---------------------------------------------------------------------------------------------------------------
@@ -293,6 +294,10 @@ def today_state(db: Session, user_id: int, language: Optional[str] = "fa", *, no
             "stage_focus": sedi_copy.t(f"body.focus.{bm.STAGE_FOCUS[stage]}", lang) if stage else None,
         }
         state["coach"] = coach_line(state, lang)
+        from backend.app.services.i8 import energy_budget as eb  # R-133 P1: the daily calorie range, behind its safety guard
+
+        state["energy"] = eb.budget(db, user_id, prof, today)
+        state["energy_line"] = eb.line(state["energy"], lang)
         return state
     except Exception:  # noqa: BLE001
         logger.exception("[R-126] today state not built")

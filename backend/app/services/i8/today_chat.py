@@ -73,6 +73,14 @@ def handle(db, user_id: Optional[int], message: str, language: Optional[str]) ->
 
         lang = td._lang(language)
         text = " ".join(message.split())
+        from backend.app.services.i8 import energy_budget as eb
+
+        eb.note_eating_disorder_signal(db, int(user_id), text)  # R-133: signs seen in the user's own words stop every calorie number (cheap regex first)
+        from backend.app.services.i8 import energy_intake as ei
+
+        energy_reply = ei.handle(db, int(user_id), text, lang)  # R-133: the calorie question / the answers to Sedi's questions (understood in the chat)
+        if energy_reply:
+            return energy_reply
         if _is_report(text):
             parsed = td.parse_report(text)
             if not parsed or not parsed.get("minutes"):

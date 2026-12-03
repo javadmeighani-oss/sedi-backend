@@ -2316,6 +2316,50 @@
         "title": "DoctorUpdateIn",
         "type": "object"
       },
+      "EnergyProfileRequest": {
+        "additionalProperties": false,
+        "description": "R-133 P1: the user's own daily-energy choices. ``goal`` = lose | maintain | gain; ``pregnant`` = true | false | null (not answered).\nThe eating-disorder signal is never set here (only Sedi's reading of the chat sets it).",
+        "properties": {
+          "day": {
+            "anyOf": [
+              {
+                "maxLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "sit | stand | hard - how the day mostly goes",
+            "title": "Day"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal"
+          },
+          "pregnant": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pregnant"
+          }
+        },
+        "title": "EnergyProfileRequest",
+        "type": "object"
+      },
       "ErrorInfo": {
         "properties": {
           "code": {
@@ -15280,6 +15324,78 @@
           }
         ],
         "summary": "Get Lifestyle Context",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      }
+    },
+    "/lifestyle/energy": {
+      "get": {
+        "description": "R-133 P1: the daily energy budget (range, goal, what the guard changed) + the user's stored choices (never the eating-disorder signal).",
+        "operationId": "lifestyle_energy_lifestyle_energy_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Energy",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      },
+      "put": {
+        "description": "R-133 P1: save the goal / the pregnancy answer (consent-gated I6 fact), then return the new budget.",
+        "operationId": "lifestyle_energy_save_lifestyle_energy_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnergyProfileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Energy Save",
         "tags": [
           "Lifestyle Data"
         ]
