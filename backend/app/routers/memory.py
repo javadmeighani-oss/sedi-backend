@@ -370,6 +370,8 @@ def forget_memory_turn(
 # R-021 / M1 — the user's memory, visible and correctable. I7 owns this API; facts stay owned by I6 (consent, provenance);
 # life events live on the I7 timeline. JWT identity only; every call is ownership-scoped and consent-gated.
 # ---------------------------------------------------------------------------------------------------------------------
+# R-130 (Codex P2): structured facts are changed only through their own endpoint (the generic text editor would replace the points with plain text)
+_STRUCTURED_FACT_KEYS = frozenset({("social", "places")})
 _LIST_FACT_KEYS = frozenset({("medical", "health_concerns"), ("medical", "symptom_episodes"), ("medical", "family_history"), ("preferences", "interests")})
 
 
@@ -384,7 +386,7 @@ def _fact_dict(row: models.UserMemoryFact) -> dict:
         "value": render_stated_value(row.value_json),
         "source": row.source,
         "provenance_class": row.provenance_class,
-        "editable": bool(permitted),
+        "editable": bool(permitted) and (row.domain, row.key) not in _STRUCTURED_FACT_KEYS,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
     }
 
@@ -431,7 +433,7 @@ def memory_edit_fact(
     except ConsentDenied:
         raise HTTPException(status_code=404, detail="FACT_NOT_FOUND")
     permitted, _err = MemoryContract.i6_write_permitted(row.domain, row.key)
-    if not permitted or row.fact_status != "active":
+    if not permitted or row.fact_status != "active" or (row.domain, row.key) in _STRUCTURED_FACT_KEYS:
         raise HTTPException(status_code=409, detail="FACT_NOT_EDITABLE")
     text = " ".join(body.value.split())
     parts = [p.strip() for p in text.replace(",", chr(0x60C)).split(chr(0x60C)) if p.strip()]

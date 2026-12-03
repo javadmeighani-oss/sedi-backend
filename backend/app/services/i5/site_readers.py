@@ -711,7 +711,7 @@ def provider_rows(specialty: Optional[str], city: Optional[str], *, area: Option
                          "source_url": encode_url(p.url), "trusted": True, "visit_days": [], "next_turn": p.next_free or None,
                          "rating_avg": p.rating, "rating_count": p.rating_count or None, "phone_status": None, "checked_on": today,
                          "page_read": True, "why": (), "_key": p.key, "link_checked": status == "ok",
-                         "worth_far": bool(worth is not None and p.key == worth.key), "distance_km": distance_km(p, centre)})
+                         "worth_far": bool(worth is not None and p.key == worth.key), "distance_km": distance_km(p, centre), "from_home": origin is not None})
         return rows
     except Exception:  # noqa: BLE001 - the chat must never break because a site could not be read
         logger.info("site_reader_rows_failed")
