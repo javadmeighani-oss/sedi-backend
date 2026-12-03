@@ -151,7 +151,7 @@ def tick(monkeypatch):
     import backend.app.services.i10.plan_progress as pp
     import backend.app.services.i8.local_day as ld
 
-    monkeypatch.setattr(tn, "_recent_user_ids", lambda db, since, limit: [7, 8])
+    monkeypatch.setattr(tn, "_recent_user_ids", lambda db, since, limit, **kw: [7, 8])
     monkeypatch.setattr(tn, "_sent_kinds", lambda db, uid, midnight: set())
     monkeypatch.setattr(ld, "local_today_for_user", lambda db, uid, now_utc=None: ("Asia/Tehran", when.astimezone(TZ).date()))
     monkeypatch.setattr(pp, "feedback_state", lambda db, uid, now: {"shift_time": False})
@@ -197,3 +197,48 @@ def test_the_scan_tick_calls_it_behind_the_flag():
 
     src = inspect.getsource(schedule_scan)
     assert "today_notify_enabled()" in src and "process_today_account(db)" in src
+
+
+# --- Codex round 1 (PR 252) ---------------------------------------------------------------------------------------------------------------------------
+def test_an_activity_report_without_minutes_also_silences_the_morning_push():
+    st = state()
+    st["today"] = {"reports": 1}
+    assert tn.decide(at(9, 30), st, sent_today=set()) is None
+    assert tn.decide(at(9, 30), state(), sent_today=set()) == "morning"
+
+
+class _IdQ:
+    def __init__(self, ids):
+        self.ids = ids
+
+    def filter(self, *a, **k):
+        return self
+
+    def distinct(self):
+        return self
+
+    def order_by(self, *a, **k):
+        return self
+
+    def all(self):
+        return [(i,) for i in self.ids]
+
+
+class _IdDb:
+    def __init__(self, ids):
+        self.ids = ids
+
+    def query(self, *a, **k):
+        return _IdQ(self.ids)
+
+
+def test_the_scan_window_rotates_so_every_active_user_is_reached():
+    ids = list(range(1, 11))
+    since = datetime(2026, 11, 1)
+    seen = set()
+    for minute in range(10):
+        got = tn._recent_user_ids(_IdDb(ids), since, 4, now_utc=datetime(2026, 12, 4, 9, minute, tzinfo=timezone.utc))
+        assert len(got) == 4 and len(set(got)) == 4
+        seen |= set(got)
+    assert seen == set(ids)
+    assert tn._recent_user_ids(_IdDb([3, 5]), since, 4) == [3, 5]

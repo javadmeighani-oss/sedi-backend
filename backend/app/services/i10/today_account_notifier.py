@@ -66,7 +66,8 @@ def decide(local_now: datetime, state: dict, *, sent_today: set, shifted: bool =
     if energy.get("state") != "ok" and not burn:
         return None  # nothing to say yet: the chat asks the missing facts when the user talks
     times = SHIFTED_TIMES if shifted else SEND_TIMES
-    if "morning" not in sent_today and _in_window(local_now, times["morning"]) and not (intake.get("eaten_kcal") or (account.get("burn") or {}).get("done_kcal")):
+    told = intake.get("eaten_kcal") or (account.get("burn") or {}).get("done_kcal") or (state.get("today") or {}).get("reports")  # Codex P2, PR 252: an activity report without minutes counts too
+    if "morning" not in sent_today and _in_window(local_now, times["morning"]) and not told:
         return "morning"
     nothing_eaten = energy.get("state") == "ok" and not intake.get("eaten_kcal")
     if "evening" not in sent_today and _in_window(local_now, times["evening"]) and (nothing_eaten or burn):
@@ -130,15 +131,21 @@ def opener(db: Session, user_id: int, notification: models.Notification, lang: s
 
 
 # ---- the tick ------------------------------------------------------------------------------------------------------------------------------------------
-def _recent_user_ids(db: Session, since: datetime, limit: int) -> list[int]:
+def _recent_user_ids(db: Session, since: datetime, limit: int, *, now_utc: Optional[datetime] = None) -> list[int]:
+    """The active users one tick looks at: at most ``limit``; when there are more, the window ROTATES with the clock (a different slice every minute, stable order), so every
+    active user is reached within a few ticks instead of the same first ``limit`` forever (Codex P2, PR 252). Ids only - cheap."""
     rows = (
         db.query(models.InteractionEvent.user_id)
         .filter(models.InteractionEvent.event_type.in_(LEDGER_TYPES), models.InteractionEvent.created_at >= since)
         .distinct()
-        .limit(limit)
+        .order_by(models.InteractionEvent.user_id)
         .all()
     )
-    return [int(r[0]) for r in rows if r[0]]
+    ids = [int(r[0]) for r in rows if r[0]]
+    if len(ids) <= limit:
+        return ids
+    start = ((int((now_utc or datetime.now(timezone.utc)).timestamp()) // 60) * limit) % len(ids)
+    return (ids + ids)[start:start + limit]
 
 
 def _sent_kinds(db: Session, user_id: int, local_midnight_utc: datetime) -> set:
@@ -167,7 +174,7 @@ def process_today_account(db: Session, *, now_utc: Optional[datetime] = None, fo
         when = when.replace(tzinfo=timezone.utc)
     since = when.astimezone(timezone.utc).replace(tzinfo=None) - timedelta(days=ACTIVE_DAYS)
     sent = 0
-    for uid in _recent_user_ids(db, since, limit):
+    for uid in _recent_user_ids(db, since, limit, now_utc=when):
         try:
             tz_name, today = local_today_for_user(db, uid, now_utc=when)
             local_now = when.astimezone(ZoneInfo(tz_name))
