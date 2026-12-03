@@ -1,6 +1,6 @@
-"""R-133 P2b (Javad 2026-12-04, am.4/am.5/am.7): the FOOD-ENERGY table - the REAL foods behind every calorie number.
+"""R-133 P2b (Javad 2026-12-04, am.4/am.5/am.7/am.8): the FOOD-ENERGY table - the REAL foods behind every calorie number.
 
-One versioned table of about ninety foods Iranian users actually eat (plus common staples), each with a usual PORTION and its APPROXIMATE energy (kcal per portion;
+One versioned table of about a hundred and fifty foods Iranian users actually eat (meals, bread, fruit, nuts, dairy, cakes and sweets, jam / butter / honey / tahini / grape molasses, ice cream, salads), each with a usual PORTION and its APPROXIMATE energy (kcal per portion;
 staples from USDA-style averages, Iranian dishes are typical home/restaurant servings - always shown as «حدود / about»). Everything the user can ask for is computed from it:
   * ``options``  - real foods + portions that fill about N kcal, healthy calorie-dense ones first for «gain / fill», light ones when the room is small, never an allergen the
                    user told us about, the foods the user already eats first;
@@ -12,10 +12,11 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-TABLE_VERSION = "food_energy_v1"
+TABLE_VERSION = "food_energy_v2"
 ALLERGENS = frozenset({"nuts", "dairy", "gluten", "egg", "fish", "soy", "sesame"})
 UNITS = frozenset({"plate", "piece", "cup", "glass", "spoon", "slice", "handful", "bowl", "skewer", "can", "serving"})
-KINDS = frozenset({"meal", "side", "snack", "fruit", "drink", "protein", "staple"})
+KINDS = frozenset({"meal", "side", "snack", "fruit", "drink", "protein", "staple", "sweet", "spread"})
+TREATS = frozenset({"sweet", "spread"})  # am.8: cakes / ice cream / jam / butter / honey / tahini ... are real suggestions, but never for a reduction goal
 
 # (id, "fa|alias", "ar|alias", "en|alias", unit, grams, kcal, kind, flags, allergens)   flags: d = healthy calorie-dense, l = light (low energy per portion)
 _ROWS = (
@@ -79,10 +80,10 @@ _ROWS = (
     ("raisins", "کشمش", "زبيب", "raisins|raisin", "handful", 30, 90, "snack", "d", ""),
     ("dried_apricot", "برگه زردآلو|زردآلو خشک", "مشمش مجفف", "dried apricots", "handful", 30, 70, "snack", "d", ""),
     ("dried_fig", "انجیر خشک", "تين مجفف", "dried figs", "handful", 30, 75, "snack", "d", ""),
-    ("peanut_butter", "کره بادام زمینی", "زبدة الفول السوداني", "peanut butter", "spoon", 16, 95, "side", "d", "nuts"),
+    ("peanut_butter", "کره بادام زمینی", "زبدة الفول السوداني", "peanut butter", "spoon", 16, 95, "spread", "d", "nuts"),
     ("olive_oil", "روغن زیتون", "زيت الزيتون", "olive oil", "spoon", 14, 120, "side", "d", ""),
-    ("honey", "عسل", "عسل", "honey", "spoon", 20, 60, "side", "", ""),
-    ("tahini", "ارده|ارده کنجد", "طحينة", "tahini", "spoon", 15, 90, "side", "d", "sesame"),
+    ("honey", "عسل", "عسل", "honey", "spoon", 20, 60, "spread", "", ""),
+    ("tahini", "ارده|ارده کنجد", "طحينة", "tahini", "spoon", 15, 90, "spread", "d", "sesame"),
     ("avocado", "آووکادو", "أفوكادو", "avocado", "piece", 100, 160, "fruit", "d", ""),
     # ---- fruit & vegetables ----
     ("banana", "موز", "موز|موزة", "bananas|banana", "piece", 120, 105, "fruit", "d", ""),
@@ -103,17 +104,82 @@ _ROWS = (
     ("carrot", "هویج", "جزر", "carrot", "piece", 70, 30, "fruit", "l", ""),
     # ---- sweets, drinks ----
     ("dark_chocolate", "شکلات تلخ", "شوكولاتة داكنة", "dark chocolate", "piece", 30, 170, "snack", "d", "dairy"),
-    ("cake_slice", "کیک", "كعكة", "cake", "slice", 80, 300, "snack", "", "gluten|egg|dairy"),
-    ("biscuit", "بیسکویت", "بسكويت", "biscuit|cookie", "piece", 10, 50, "snack", "", "gluten"),
-    ("ice_cream", "بستنی", "آيس كريم", "ice cream", "serving", 70, 140, "snack", "", "dairy"),
-    ("zoolbia_bamieh", "زولبیا بامیه|زولبیا", "زلابية", "zoolbia bamieh|zoolbia", "piece", 40, 150, "snack", "", "gluten"),
-    ("gaz_sohan", "گز|سوهان", "غز", "gaz|sohan", "piece", 20, 90, "snack", "", "nuts"),
+    ("cake_slice", "کیک", "كعكة", "cake", "slice", 80, 300, "sweet", "", "gluten|egg|dairy"),
+    ("biscuit", "بیسکویت", "بسكويت", "biscuit|cookie", "piece", 10, 50, "sweet", "", "gluten"),
+    ("ice_cream", "بستنی", "آيس كريم", "ice cream", "serving", 70, 140, "sweet", "", "dairy"),
+    ("zoolbia_bamieh", "زولبیا بامیه|زولبیا", "زلابية", "zoolbia bamieh|zoolbia", "piece", 40, 150, "sweet", "", "gluten"),
+    ("gaz_sohan", "گز|سوهان", "غز", "gaz|sohan", "piece", 20, 90, "sweet", "", "nuts"),
     ("juice", "آب میوه|آبمیوه", "عصير", "fruit juice|juice", "glass", 250, 110, "drink", "", ""),
     ("soda", "نوشابه", "مشروب غازي", "soda|soft drink", "can", 330, 140, "drink", "", ""),
     ("tea_sweet", "چای شیرین|چای", "شاي بالسكر", "sweet tea|tea", "glass", 200, 40, "drink", "l", ""),
     ("smoothie_banana_milk", "اسموتی موز و شیر|اسموتی", "سموثي موز وحليب", "banana milk smoothie|smoothie", "glass", 300, 250, "drink", "d", "dairy"),
     ("protein_shake", "شیک پروتئین|پروتئین", "مشروب بروتين", "protein shake", "glass", 300, 200, "drink", "d", "dairy"),
-    ("sharbat_sekanjabin", "سکنجبین|شربت", "سكنجبين", "sekanjabin|syrup drink", "glass", 250, 90, "drink", "", ""),
+    ("sharbat_sekanjabin", "سکنجبین", "سكنجبين", "sekanjabin|syrup drink", "glass", 250, 90, "drink", "", ""),
+    # ---- am.8 (Javad): not only meals - cakes, sweets, ice cream, jam, butter, honey, tahini, grape molasses, dates, salads, ordinary fruits ----
+    ("cream_cake", "کیک خامه‌ای|کیک خامه ای", "كعكة بالكريمة", "cream cake", "slice", 100, 350, "sweet", "", "gluten|egg|dairy"),
+    ("cupcake", "کاپ کیک|کاپ‌کیک", "كب كيك", "cupcake", "piece", 70, 270, "sweet", "", "gluten|egg|dairy"),
+    ("brownie", "براونی", "براوني", "brownie", "piece", 60, 250, "sweet", "", "gluten|egg|dairy"),
+    ("donut", "دونات", "دونات", "donut|doughnut", "piece", 60, 250, "sweet", "", "gluten|egg|dairy"),
+    ("cream_puff", "نان خامه‌ای|نان خامه ای", "خبز بالكريمة", "cream puff|cream roll", "piece", 80, 280, "sweet", "", "gluten|egg|dairy"),
+    ("croissant", "کروسان", "كرواسون", "croissant", "piece", 60, 230, "sweet", "", "gluten|dairy"),
+    ("choc_cookie", "کوکی شکلاتی|کوکی", "كوكيز", "chocolate cookie|chocolate chip cookie|cookies", "piece", 30, 150, "sweet", "", "gluten|egg|dairy"),
+    ("wafer", "ویفر", "ويفر", "wafer", "piece", 20, 100, "sweet", "", "gluten|dairy"),
+    ("milk_chocolate", "شکلات شیری|شکلات", "شوكولاتة بالحليب|شوكولاتة", "milk chocolate|chocolate bar|chocolate", "piece", 30, 160, "sweet", "", "dairy"),
+    ("halva", "حلوا|حلوای شکری", "حلاوة", "halva|halwa", "slice", 50, 230, "sweet", "", "gluten"),
+    ("halva_ardeh", "حلوا ارده", "حلاوة طحينية", "tahini halva", "slice", 40, 220, "sweet", "", "sesame"),
+    ("baklava", "باقلوا", "بقلاوة", "baklava", "piece", 40, 190, "sweet", "", "nuts|gluten"),
+    ("bastani_sonati", "بستنی سنتی|بستنی زعفرانی", "آيس كريم تقليدي", "saffron ice cream|traditional ice cream", "serving", 100, 190, "sweet", "", "dairy|nuts"),
+    ("faloodeh", "فالوده", "فالوذج", "faloodeh|persian sorbet", "serving", 200, 190, "sweet", "", ""),
+    ("nokhodchi", "نان نخودچی|شیرینی نخودچی", "حلوى الحمص", "chickpea cookie|nokhodchi", "piece", 15, 70, "sweet", "", ""),
+    ("pashmak", "پشمک", "حلاوة الغزل", "persian cotton candy|pashmak", "handful", 30, 115, "sweet", "", "gluten"),
+    ("lavashak", "لواشک", "لواشك", "fruit leather|lavashak", "piece", 20, 55, "sweet", "", ""),
+    ("sholeh_zard", "شله زرد", "شله زرد", "sholeh zard|saffron rice pudding", "bowl", 200, 300, "sweet", "", "nuts"),
+    ("ranginak", "رنگینک", "رنگينك", "ranginak|date and walnut pastry", "serving", 100, 350, "sweet", "", "nuts|gluten|dairy"),
+    ("bread_butter_jam", "نان کره مربا|نان و کره و مربا|لقمه کره و مربا", "خبز بالزبدة والمربى", "bread with butter and jam", "piece", 90, 270, "sweet", "", "gluten|dairy"),
+    ("bread_butter_honey", "نان کره عسل|نان و کره و عسل", "خبز بالزبدة والعسل", "bread with butter and honey", "piece", 90, 260, "sweet", "", "gluten|dairy"),
+    ("bread_tahini_molasses", "نان ارده شیره|نان و ارده و شیره", "خبز بالطحينة والدبس", "bread with tahini and molasses", "piece", 100, 330, "sweet", "", "gluten|sesame"),
+    # spreads and toppings
+    ("butter", "کره", "زبدة", "butter", "spoon", 14, 100, "spread", "", "dairy"),
+    ("jam", "مربا", "مربى", "jam|marmalade|jelly", "spoon", 20, 50, "spread", "", ""),
+    ("grape_molasses", "شیره انگور|دوشاب", "دبس العنب|دبس", "grape molasses|grape syrup|dooshab", "spoon", 20, 55, "spread", "", ""),
+    ("date_syrup", "شیره خرما|رب خرما", "دبس التمر", "date syrup|date molasses", "spoon", 20, 60, "spread", "", ""),
+    ("tahini_molasses", "ارده شیره|ارده و شیره|ارده‌شیره", "طحينة ودبس", "tahini and molasses", "spoon", 25, 125, "spread", "d", "sesame"),
+    ("cream_cheese", "پنیر خامه‌ای|پنیر خامه ای", "جبنة كريمية", "cream cheese", "spoon", 20, 70, "spread", "", "dairy"),
+    ("kaymak", "سرشیر|قیمر", "قشطة", "clotted cream|qeymar", "spoon", 20, 90, "spread", "", "dairy"),
+    ("choc_spread", "شکلات صبحانه|نوتلا", "نوتيلا", "chocolate spread|nutella", "spoon", 20, 105, "spread", "", "nuts|dairy"),
+    # breakfast combinations and more dishes
+    ("bread_cheese_herbs", "نان پنیر سبزی|نان و پنیر و سبزی", "خبز وجبنة وخضار", "bread cheese and herbs", "piece", 110, 240, "meal", "", "gluten|dairy"),
+    ("bread_cheese_walnut", "نان پنیر گردو|نان و پنیر و گردو", "خبز وجبنة وجوز", "bread cheese and walnut", "piece", 120, 330, "meal", "d", "gluten|dairy|nuts"),
+    ("tahchin", "ته چین|ته‌چین", "تهچين", "tahchin|saffron rice cake", "serving", 300, 620, "meal", "", "egg|dairy"),
+    ("zereshk_polo", "زرشک پلو با مرغ|زرشک پلو", "زرشك بولو", "barberry rice with chicken|zereshk polo", "serving", 450, 750, "meal", "", ""),
+    ("baghali_polo", "باقالی پلو", "باقلاء بولو", "dill and broad bean rice|baghali polo", "serving", 400, 650, "meal", "", ""),
+    ("dolmeh", "دلمه|دلمه برگ مو", "دولمة", "dolmeh|stuffed grape leaves", "serving", 150, 220, "meal", "", ""),
+    ("fries", "سیب زمینی سرخ کرده|سیب‌زمینی سرخ‌کرده|فرنچ فرایز", "بطاطس مقلية", "french fries|fries", "serving", 120, 380, "side", "", ""),
+    ("cornflakes", "کورن فلکس|غلات صبحانه", "رقائق الذرة", "cornflakes|breakfast cereal", "cup", 40, 150, "meal", "", "gluten"),
+    ("granola", "گرانولا", "غرانولا", "granola", "handful", 30, 135, "snack", "d", "gluten|nuts"),
+    ("chips", "چیپس", "شيبس", "potato chips|chips", "handful", 30, 160, "snack", "", ""),
+    ("puffy", "پفک", "شيبس الذرة", "cheese puffs|puffy", "handful", 30, 150, "snack", "", ""),
+    ("popcorn", "ذرت بو داده|پاپ کورن", "فشار", "popcorn", "serving", 30, 120, "snack", "", ""),
+    # salads, ordinary and dried fruit, more drinks
+    ("salad_lettuce", "سالاد کاهو|کاهو", "سلطة خس|خس", "lettuce salad|green salad|lettuce", "bowl", 150, 45, "side", "l", ""),
+    ("salad_season", "سالاد فصل|سالاد سبزیجات", "سلطة خضار", "garden salad|vegetable salad", "bowl", 200, 120, "side", "l", ""),
+    ("fig_fresh", "انجیر", "تين", "figs|fig", "piece", 50, 40, "fruit", "", ""),
+    ("plum", "آلو|گوجه سبز", "إجاص", "plums|plum", "piece", 60, 30, "fruit", "l", ""),
+    ("apricot", "زردآلو", "مشمش", "apricots|apricot", "piece", 40, 20, "fruit", "l", ""),
+    ("cherry", "گیلاس", "كرز", "cherries|cherry", "cup", 150, 95, "fruit", "", ""),
+    ("sour_cherry", "آلبالو", "كرز حامض", "sour cherries|sour cherry", "cup", 150, 75, "fruit", "l", ""),
+    ("mulberry", "توت", "توت", "mulberries|mulberry", "cup", 140, 60, "fruit", "l", ""),
+    ("tangerine", "نارنگی", "يوسفي", "tangerines|tangerine|mandarin", "piece", 90, 40, "fruit", "l", ""),
+    ("grapefruit", "گریپ فروت", "جريب فروت", "grapefruit", "piece", 230, 90, "fruit", "l", ""),
+    ("persimmon", "خرمالو", "كاكا", "persimmon", "piece", 170, 120, "fruit", "", ""),
+    ("pineapple", "آناناس", "أناناس", "pineapple", "slice", 100, 50, "fruit", "l", ""),
+    ("mango", "انبه", "مانجو", "mango|mangoes", "cup", 165, 100, "fruit", "", ""),
+    ("fruit_salad", "سالاد میوه", "سلطة فواكه", "fruit salad", "bowl", 200, 120, "fruit", "", ""),
+    ("dried_mulberry", "توت خشک", "توت مجفف", "dried mulberries", "handful", 30, 90, "snack", "d", ""),
+    ("dried_plum", "آلو خشک|آلو بخارا|برگه آلو", "برقوق مجفف", "prunes|dried plums", "handful", 30, 70, "snack", "d", ""),
+    ("milkshake", "میلک شیک", "ميلك شيك", "milkshake", "glass", 300, 320, "drink", "", "dairy"),
+    ("hot_chocolate", "شکلات داغ", "شوكولاتة ساخنة", "hot chocolate", "glass", 250, 190, "drink", "", "dairy"),
+    ("latte", "شیر قهوه|لاته", "لاتيه", "latte|milk coffee", "glass", 300, 150, "drink", "", "dairy"),
 )
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
@@ -241,13 +307,14 @@ def energy(items: list[dict]) -> int:
 
 # ---- «what should I eat» -------------------------------------------------------------------------------------------------------------------------------
 QTYS = (0.5, 1.0, 1.5, 2.0, 3.0)
+EXTRA_QTYS = (4.0, 5.0, 6.0, 8.0)  # small portions (a date, a biscuit, a spoon of honey) may be several: only for foods under 100 kcal a portion that are not «light» (no ten cucumbers)
 TOLERANCE = 0.18
 
 
 def _fits(food: dict, target: float) -> Optional[float]:
     """The portion count (0.5 .. 3) that brings the food within TOLERANCE of ``target`` kcal, closest first; None when none does."""
     best = None
-    for q in QTYS:
+    for q in QTYS + (EXTRA_QTYS if food["kcal"] < 100 and not food["light"] else ()):
         gap = abs(food["kcal"] * q - target) / target
         if gap <= TOLERANCE and (best is None or gap < best[0]):
             best = (gap, q)
@@ -267,8 +334,8 @@ def options(kcal: Optional[float], *, allergens: Optional[set] = None, prefer: O
             q = _fits(f, float(kcal))
             if q is None:
                 continue
-            if goal == "lose" and f["kind"] == "snack" and not f["dense"]:
-                continue  # a reduction is never served cake / biscuits / ice cream
+            if goal == "lose" and ((f["kind"] == "snack" and not f["dense"]) or f["kind"] in TREATS):
+                continue  # a reduction is never served cake / biscuits / ice cream / jam / butter
             own = 0 if f["id"] in (prefer or []) else 1
             lean = (0 if f["dense"] else 1) if goal == "gain" else (0 if f["light"] else 1) if goal == "lose" else (0 if f["dense"] or f["light"] else 1)
             many = 1 if q > 2 else 0  # three plates of one thing is not a suggestion
@@ -282,6 +349,14 @@ def options(kcal: Optional[float], *, allergens: Optional[set] = None, prefer: O
             out.append({"food": fid, "qty": q, "kcal": int(round(f["kcal"] * q, -1 if f["kcal"] * q >= 100 else 0))})
             if len(out) >= count:
                 break
+        if goal != "lose" and count >= 3 and not any(FOODS[o["food"]]["kind"] in TREATS for o in out):
+            # am.8: Sedi's suggestions are not only meals - one slot goes to a cake / ice cream / jam / honey / tahini ... when one fits (never for a reduction)
+            treat = next(((fid, q, f) for _o, _m, _l, _g, fid, q, f in scored if f["kind"] in TREATS), None)
+            if treat:
+                fid, q, f = treat
+                drop = next((i for i in range(len(out) - 1, -1, -1) if FOODS[out[i]["food"]]["id"] not in (prefer or [])), None)
+                if drop is not None:
+                    out[drop] = {"food": fid, "qty": q, "kcal": int(round(f["kcal"] * q, -1 if f["kcal"] * q >= 100 else 0))}
         return out
     except Exception:  # noqa: BLE001
         return []
