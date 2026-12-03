@@ -157,6 +157,45 @@ def log_energy(db: Session, user_id: int, level: int, *, moment: str = "now", ch
     return meta
 
 
+LEDGER_WEIGHT = "lifestyle_weight"
+WEIGHT_LIMITS = (25.0, 300.0)
+
+
+def log_weight(db: Session, user_id: int, kg: float, *, channel: str = "chat", now: Optional[datetime] = None) -> Optional[dict]:
+    """R-133 am.6: every weight the user tells (or edits) is KEPT for life in the ledger (the chart of change reads it). A repeat of the day's last value is not
+    written twice; an implausible value is ignored (None). Never raises into the caller's flow beyond ValueError for a bad channel."""
+    if channel not in CHANNELS:
+        raise ValueError("CHANNEL_INVALID")
+    try:
+        value = round(float(kg), 1)
+    except (TypeError, ValueError):
+        return None
+    if not (WEIGHT_LIMITS[0] <= value <= WEIGHT_LIMITS[1]):
+        return None
+    day = _local_today(db, user_id, now)
+    last = _rows(db, user_id, LEDGER_WEIGHT, day, day)
+    if last and float(last[-1].get("kg") or 0) == value:
+        return None
+    meta = {"kg": value, "day": day.isoformat()}
+    from backend.app.services.gate4.interaction_event_service import create_interaction_event
+
+    create_interaction_event(db, user_id=int(user_id), event_type=LEDGER_WEIGHT, source=channel, source_type="lifestyle",
+                             source_id=f"weight:{day.isoformat()}", metadata=meta)
+    db.commit()
+    return meta
+
+
+def weight_history(db: Session, user_id: int, first_day: date, last_day: date) -> list[dict]:
+    """[{day, kg}] oldest first (the LAST value of a day wins)."""
+    by_day: dict[date, float] = {}
+    for r in _rows(db, user_id, LEDGER_WEIGHT, first_day, last_day):
+        try:
+            by_day[r["_day"]] = float(r["kg"])
+        except (KeyError, TypeError, ValueError):
+            continue
+    return [{"day": d.isoformat(), "kg": kg} for d, kg in sorted(by_day.items())]
+
+
 def _rows(db: Session, user_id: int, event_type: str, first_day: date, last_day: date) -> list[dict]:
     """The ledger reports whose LOCAL day lies in [first_day, last_day] (the day is stored with the report)."""
     since = datetime.combine(first_day - timedelta(days=2), datetime.min.time())
@@ -297,7 +336,17 @@ def today_state(db: Session, user_id: int, language: Optional[str] = "fa", *, no
         from backend.app.services.i8 import energy_budget as eb  # R-133 P1: the daily calorie range, behind its safety guard
 
         state["energy"] = eb.budget(db, user_id, prof, today)
-        state["energy_line"] = eb.line(state["energy"], lang)
+        from backend.app.services.i8 import burn_options as bo  # R-133 P2a: the energy ACCOUNT (intake range + burn target + the real «how» options)
+        from backend.app.services.i8 import energy_account as ea
+
+        acc = ea.account(state, eb.get_profile(db, user_id))
+        state["energy"] = acc["energy"]
+        state["account"] = {"share": acc["share"], "burn": acc["burn"]}
+        state["energy_line"] = ea.line(acc, lang)
+        left = acc["burn"]["left_kcal"]
+        state["account"]["burn_options"] = [
+            {"activity": o["activity"], "name": bm.name("activity", o["activity"], lang), "minutes": o["minutes"]}
+            for o in bo.options(weight, left, stage, preferred=bo.preferred_activities(db, user_id, today))] if left else []
         return state
     except Exception:  # noqa: BLE001
         logger.exception("[R-126] today state not built")

@@ -390,6 +390,14 @@ def apply_answer(
         profile.updated_at = datetime.utcnow()
         db.commit()
         db.refresh(profile)
+        if field_key == "weight_kg" and profile.weight_kg:  # R-133 am.6: the weight history is kept for life (the progress chart); fail-open
+            try:
+                from backend.app.services.i8.today import log_weight
+
+                log_weight(db, user_id, profile.weight_kg, channel="chat")
+            except Exception:  # noqa: BLE001
+                logger.info("weight_ledger_failed")
+                db.rollback()
         logger.info("kc_apply_answer user_id=%s field_key=%s applied=profile", user_id, field_key)
         return {"applied": "profile"}
 

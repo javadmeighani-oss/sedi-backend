@@ -3158,6 +3158,41 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'ليكون رقم إنقاص الوزن آمناً لك قولي: هل أنتِ حامل؟',
         'en': 'To keep the weight-loss number safe for you, tell me: are you pregnant?',
     },
+    'today.account.lose': {
+        'fa': 'امروز حدود {low} تا {high} کیلوکالری بخور و حدود {burn} کیلوکالری با ورزش بسوزان؛ این اعداد تقریبی هستند و با گزارش‌های تو دقیق‌تر می‌شوند.',
+        'ar': 'تناول اليوم نحو {low} إلى {high} سعرة حرارية واحرق نحو {burn} سعرة بالرياضة؛ الأرقام تقريبية وتصبح أدق مع ما تسجّله.',
+        'en': 'Eat about {low} to {high} kcal today and burn about {burn} kcal with exercise; the numbers are approximate and get more exact as you report.',
+    },
+    'today.account.share_up': {
+        'fa': 'حتماً، سهم ورزش را بیشتر کردم: حدود {pct}% از کاهش با ورزش انجام می‌شود و بقیه با خوردن کمتر.',
+        'ar': 'حسناً، زدت حصة الرياضة: نحو {pct}% من الإنقاص بالرياضة والباقي بتقليل الطعام.',
+        'en': 'Done, I raised the share of exercise: about {pct}% of the reduction comes from exercise and the rest from eating less.',
+    },
+    'today.account.share_down': {
+        'fa': 'حتماً، سهم ورزش را کمتر کردم: حدود {pct}% از کاهش با ورزش انجام می‌شود و بقیه با خوردن کمتر.',
+        'ar': 'حسناً، خفّضت حصة الرياضة: نحو {pct}% من الإنقاص بالرياضة والباقي بتقليل الطعام.',
+        'en': 'Done, I lowered the share of exercise: about {pct}% of the reduction comes from exercise and the rest from eating less.',
+    },
+    'today.account.share_limit': {
+        'fa': 'این سهم بیشتر از این تغییر نمی‌کند؛ در همین حد برایت ایمن است.',
+        'ar': 'لا يمكن تغيير هذه الحصة أكثر من ذلك؛ هذا هو الحد الآمن لك.',
+        'en': 'This share cannot change any further; this is the safe limit for you.',
+    },
+    'today.burn.item': {
+        'fa': '{minutes} دقیقه {name}',
+        'ar': '{minutes} دقيقة {name}',
+        'en': '{minutes} min of {name}',
+    },
+    'today.burn.options': {
+        'fa': 'برای سوزاندن حدود {kcal} کیلوکالری یکی از این‌ها را انتخاب کن: {items}. کدام را امروز انجام می‌دهی؟',
+        'ar': 'لحرق نحو {kcal} سعرة حرارية اختر واحداً من هذه: {items}. أيّها ستفعل اليوم؟',
+        'en': 'To burn about {kcal} kcal, pick one of these: {items}. Which one will you do today?',
+    },
+    'today.burn.none': {
+        'fa': 'برای امروز هدف مشخصی برای سوزاندن ندارم؛ هر حرکتی که انجام بدهی حساب می‌شود. بگو چند کیلوکالری می‌خواهی بسوزانی تا گزینه‌ها را بگویم.',
+        'ar': 'ليس لديّ اليوم هدف محدد للحرق؛ كل حركة تقوم بها تُحسب. قل لي كم سعرة تريد أن تحرق لأذكر لك الخيارات.',
+        'en': 'I have no set burn target for today; every movement you do counts. Tell me how many kcal you want to burn and I will give you the options.',
+    },
     'today.energy.recheck': {
         'fa': 'این عدد درست به نظر نمی\u200cرسد.',
         'ar': 'هذا الرقم لا يبدو صحيحاً.',

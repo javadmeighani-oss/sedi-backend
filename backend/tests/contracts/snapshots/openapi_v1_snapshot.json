@@ -2320,6 +2320,20 @@
         "additionalProperties": false,
         "description": "R-133 P1: the user's own daily-energy choices. ``goal`` = lose | maintain | gain; ``pregnant`` = true | false | null (not answered).\nThe eating-disorder signal is never set here (only Sedi's reading of the chat sets it).",
         "properties": {
+          "burn_share": {
+            "anyOf": [
+              {
+                "maximum": 0.6,
+                "minimum": 0.2,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "R-133 P2a: the part of a reduction done by exercise (default 0.4)",
+            "title": "Burn Share"
+          },
           "day": {
             "anyOf": [
               {
@@ -15274,6 +15288,65 @@
         ]
       }
     },
+    "/lifestyle/burn-options": {
+      "get": {
+        "description": "R-133 P2a: REAL «how» options (activity + minutes) fitted to the user's weight, life stage and own activities. [] when no honest figure is possible.",
+        "operationId": "lifestyle_burn_options_lifestyle_burn_options_get",
+        "parameters": [
+          {
+            "description": "kcal to burn; omitted = what is left of today's burn target",
+            "in": "query",
+            "name": "kcal",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1500,
+                  "minimum": 20,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "kcal to burn; omitted = what is left of today's burn target",
+              "title": "Kcal"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Burn Options",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      }
+    },
     "/lifestyle/context": {
       "get": {
         "description": "Get compact memory context for the authenticated user (SELF only if subject set).",
@@ -15654,6 +15727,59 @@
           }
         ],
         "summary": "Lifestyle Plan Build",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      }
+    },
+    "/lifestyle/progress": {
+      "get": {
+        "description": "R-133 am.6: the charts of change and progress (activity energy, minutes, weight, energy level) read from the user's lifelong ledger.",
+        "operationId": "lifestyle_progress_lifestyle_progress_get",
+        "parameters": [
+          {
+            "description": "7..3660 days; up to 92 = daily points, longer = weekly points",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "description": "7..3660 days; up to 92 = daily points, longer = weekly points",
+              "maximum": 3660,
+              "minimum": 7,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Progress",
         "tags": [
           "Lifestyle Data"
         ]
