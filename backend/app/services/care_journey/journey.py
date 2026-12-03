@@ -170,6 +170,22 @@ def track(db: Any, user_id: int, request_text: str, language: str) -> bool:
         return False
 
 
+_BLANK = chr(10) * 2  # a blank line between paragraphs
+
+
+def _physio_memory_line(db: Any, user_id: int, request_text: str, lang: str) -> str:
+    """R-129: for a physiotherapy request, «یادم هست: …» from the stored reasons (area, cause, onset, doctor referral, pattern); "" otherwise."""
+    try:
+        from backend.app.services.care_journey import preferences as _prefs
+        from backend.app.services.i5 import specialty_lexicon as _sl
+
+        if _sl.find_specialty(request_text) != "فیزیوتراپی":
+            return ""
+        return _prefs.remembered_line("physio", _prefs.known(db, user_id, "physio", lang), lang)
+    except Exception:  # noqa: BLE001 - memory never breaks the chat
+        return ""
+
+
 def results_block(db: Any, user_id: int, request_text: str, language: str, explanations: Optional[list] = None) -> Optional[str]:
     """After the introduction: care until the visit of an OPEN journey (the interview was asked before). R-120 am.2: built from what the user
     explained (no fixed block, no generic «how are you now?»); the catalog block + status question only when nothing personal can be made."""
@@ -188,14 +204,16 @@ def results_block(db: Any, user_id: int, request_text: str, language: str, expla
             return text or None
         if tier_for(request_text, language) is None or not _journey_open(db, user_id):
             return None
+        remembered = _physio_memory_line(db, user_id, request_text, lang)  # R-129: the reasons Sedi already holds are shown and used
         if explanations:
             from backend.app.services.care_journey.personal_care import personal_care_block
             from backend.app.services.i5 import specialty_lexicon as _sl
 
             personal = personal_care_block(explanations, lang, area, _sl.find_specialty(request_text))
             if personal:
-                return personal
-        return sedi_copy.t(_key("care", area), lang)  # R-120 am.3: no generic «how are you now?» after the list
+                return (remembered + _BLANK + personal) if remembered else personal
+        base = sedi_copy.t(_key("care", area), lang)
+        return (remembered + _BLANK + base) if remembered else base  # R-120 am.3: no generic «how are you now?» after the list
     except Exception:  # noqa: BLE001
         return None
 

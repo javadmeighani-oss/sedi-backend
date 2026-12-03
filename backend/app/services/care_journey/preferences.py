@@ -30,6 +30,9 @@ SLOTS: dict[str, tuple[str, ...]] = {
     "massage": ("purpose", "area", "therapist"),
     "nutrition_coach": ("goal", "mode"),
     "beauty": ("service", "salon", "day"),
+    # R-129 (Javad 2026-12-04): WHY the user needs physiotherapy, kept as clear facts - what hurts / is limited, the cause, since when, whether a
+    # doctor prescribed it, how it behaves (movement / rest). Written by the per-turn extractor (the one pipeline), read by CareState + the care block.
+    "physio": ("body_area", "cause", "onset", "referral", "pattern"),
 }
 
 # deterministic understanding of the most common answers (the LLM extractor covers the rest); value labels per language

@@ -193,8 +193,8 @@ def test_the_worth_note_reaches_the_identity_in_the_users_language(monkeypatch):
     monkeypatch.setattr(cn._web_lookup, "web_lookup_enabled", lambda: False)
     monkeypatch.setattr(cn, "_dispatch_governed_search", lambda db, r: [])
     out = cn.query_governed_directory(None, cn.CareNavRequest(entity=cn.CareNavEntity.SPECIALIST, specialty_or_service="قلب", city="تهران", area="تهرانپارس", language="fa"))
-    noted = [i for i in out.identities if i.note]
-    assert len(out.identities) == 5 and len(noted) == 1 and "ارزش ویزیت" in noted[0].note  # R-121 / D-544: always five
+    noted = [i for i in out.identities if i.note and "ارزش ویزیت" in i.note]  # R-129: every located doctor also carries his distance in the note
+    assert len(out.identities) == 5 and len(noted) == 1  # R-121 / D-544: always five
 
 
 def test_an_open_explanation_is_recorded_in_memory(monkeypatch):

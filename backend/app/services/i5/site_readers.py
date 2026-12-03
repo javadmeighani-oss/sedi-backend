@@ -562,6 +562,26 @@ TEHRAN = "تهران"
 WORTH_MARGIN = 0.2  # a farther doctor is added only when his shrunk rating beats the best near one by this much
 WORTH_MIN_REVIEWS = 100
 NEAR_KM = 4.0  # «near»: within this distance of the neighbourhood's centre
+# R-129 (Javad 2026-12-04): a specialty the user visits MANY times (physiotherapy: sessions, often with a painful body) is ordered by NEARNESS to
+# home first (rating only breaks ties within the same kilometre) and carries its distance; no «worth the trip» farther doctor replaces a near one.
+NEARNESS_FIRST = frozenset({"فیزیوتراپی"})
+
+
+def distance_km(p: "SiteProvider", centre: Optional[tuple]) -> Optional[float]:
+    """Kilometres from the user's neighbourhood centre to the provider (one decimal); None when either has no map point."""
+    if not centre or p.lat is None or p.lon is None:
+        return None
+    return round(haversine_km(centre, (p.lat, p.lon)), 1)
+
+
+def nearest_first(ranked: Sequence["SiteProvider"], centre: Optional[tuple]) -> list:
+    """By distance in whole kilometres, then the patients' trust; doctors without a map point come after the located ones."""
+    if not centre:
+        return list(ranked)
+    def key(p: "SiteProvider"):
+        d = distance_km(p, centre)
+        return (1, 0, -trust_score(p)) if d is None else (0, int(d), -trust_score(p))
+    return sorted(ranked, key=key)
 
 
 def is_tehran(city: Optional[str]) -> bool:
@@ -627,6 +647,7 @@ def provider_rows(specialty: Optional[str], city: Optional[str], *, area: Option
             if len(ranked) >= (max(1, number) - 1) * PAGE_SIZE + PAGE_SIZE + SPARE:
                 break
         worth: Optional[SiteProvider] = None
+        centre: Optional[tuple] = origin
         if is_tehran(city) and area:
             # R-120 am.2 (Javad 2026-11-26): in TEHRAN the neighbourhood decides - its own doctors first, then the nearest; one clearly better
             # doctor farther away may be added with why he is worth the trip; «only my neighbourhood» = only there. Other cities: city-wide.
@@ -635,7 +656,7 @@ def provider_rows(specialty: Optional[str], city: Optional[str], *, area: Option
             near = rank(_qualified(local, specialty, city), exclude=exclude)
             near_keys = {p.key for p in near}
             city_rest = [p for p in ranked if p.key not in near_keys]
-            centre = _centre(near) or _centre([p for p in ranked if _mentions_area(p, area)])
+            centre = origin or _centre(near) or _centre([p for p in ranked if _mentions_area(p, area)])
             if only_area:
                 ranked = near
             else:
@@ -655,6 +676,11 @@ def provider_rows(specialty: Optional[str], city: Optional[str], *, area: Option
                     if p.rating_count >= WORTH_MIN_REVIEWS and trust_score(p) >= best_near + WORTH_MARGIN:
                         worth = p  # the best doctor not already shown, and clearly better than the near ones
                     break
+        if centre is None and area:
+            centre = _centre([p for p in providers if _mentions_area(p, area)])  # other cities: the neighbourhood's own doctors give its centre
+        if specialty in NEARNESS_FIRST and centre:
+            ranked = nearest_first(ranked, centre)
+            worth = None
         today = date.today().isoformat()
         chosen: list = []
         checking = verify_enabled()
@@ -685,7 +711,7 @@ def provider_rows(specialty: Optional[str], city: Optional[str], *, area: Option
                          "source_url": encode_url(p.url), "trusted": True, "visit_days": [], "next_turn": p.next_free or None,
                          "rating_avg": p.rating, "rating_count": p.rating_count or None, "phone_status": None, "checked_on": today,
                          "page_read": True, "why": (), "_key": p.key, "link_checked": status == "ok",
-                         "worth_far": bool(worth is not None and p.key == worth.key)})
+                         "worth_far": bool(worth is not None and p.key == worth.key), "distance_km": distance_km(p, centre)})
         return rows
     except Exception:  # noqa: BLE001 - the chat must never break because a site could not be read
         logger.info("site_reader_rows_failed")
