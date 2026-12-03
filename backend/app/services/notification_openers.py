@@ -82,6 +82,8 @@ def _commitment_opener(db: Session, user_id: int, notification: models.Notificat
 def _key_for(notification: models.Notification) -> Optional[str]:
     template = (notification.template_key or "").strip()
     family = (notification.semantic_family or "").strip()
+    if template in ("today_account_morning", "today_account_evening"):
+        return "today_" + template[len("today_account_"):]  # R-133 P3b (BEFORE the plan families: it rides EXERCISE_PLAN_FOLLOW_UP): today_morning / today_evening
     if template == "commitment_follow_up":
         return "commitment"
     if template == "assurance_follow_up":
@@ -123,6 +125,12 @@ def family_opener(
         elif key == "reminder":
             title = _event_title(db, user_id, notification)
             body = sedi_copy.t("session.origin.reminder", lang, title=title) if title else sedi_copy.t("session.origin.reminder_notitle", lang)
+        elif key in ("today_morning", "today_evening"):
+            from backend.app.services.i10.today_account_notifier import opener as today_opener
+
+            body = today_opener(db, user_id, notification, lang)
+            if body is None:
+                return None  # numbers withheld / nothing to say: the generic opener stays
         elif key == "post_event":
             from backend.app.services.i10.event_outcome import opener as post_event_opener
 

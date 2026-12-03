@@ -3264,6 +3264,45 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'لنحو {kcal} سعرة حرارية تناول واحداً من هذه: {items}. أيّها ستتناول اليوم؟',
         'en': 'For about {kcal} kcal, eat one of these: {items}. Which one will you have today?',
     },
+    'today.notify.morning.title': {'fa': 'حساب امروزت', 'ar': 'حساب يومك', 'en': 'Your day\'s account'},
+    'today.notify.morning.body': {
+        'fa': 'حساب امروزت آماده است؛ هر وقت وقت داشتی با هم نگاهش کنیم.',
+        'ar': 'حساب يومك جاهز؛ حين يتسع وقتك نلقي نظرة عليه معاً.',
+        'en': 'Your day\'s account is ready; whenever you have a moment, let us look at it together.',
+    },
+    'today.notify.evening.title': {'fa': 'امروز چطور گذشت؟', 'ar': 'كيف مرّ يومك؟', 'en': 'How did today go?'},
+    'today.notify.evening.body': {
+        'fa': 'یک جمله بگو تا حساب امروزت را کامل کنم.',
+        'ar': 'قل لي جملة واحدة لأكمل حساب يومك.',
+        'en': 'Tell me one sentence and I will complete your day\'s account.',
+    },
+    'today.notify.opener.morning': {
+        'fa': 'امروز حدود {low} تا {high} کیلوکالری بخور و حدود {burn} کیلوکالری با ورزش بسوزان. اول از کدام شروع می‌کنی؟',
+        'ar': 'اليوم تناول نحو {low} إلى {high} سعرة حرارية واحرق نحو {burn} سعرة بالرياضة. بأيّهما تبدأ أولاً؟',
+        'en': 'Today eat about {low} to {high} kcal and burn about {burn} kcal with exercise. Which will you start with?',
+    },
+    'today.notify.opener.morning_intake': {
+        'fa': 'امروز حدود {low} تا {high} کیلوکالری برایت مناسب است. صبحانه چه خوردی؟',
+        'ar': 'يناسبك اليوم نحو {low} إلى {high} سعرة حرارية. ماذا تناولت على الفطور؟',
+        'en': 'About {low} to {high} kcal suits you today. What did you have for breakfast?',
+    },
+    'today.notify.opener.burn_only': {
+        'fa': 'امروز حدود {burn} کیلوکالری باید با حرکت بسوزانی. چه ورزشی را انتخاب می‌کنی؟',
+        'ar': 'عليك اليوم أن تحرق نحو {burn} سعرة حرارية بالحركة. أي رياضة تختار؟',
+        'en': 'Today you need to burn about {burn} kcal with movement. Which exercise will you choose?',
+    },
+    'today.notify.opener.evening_meals': {
+        'fa': 'هنوز چیزی از خوراکی‌های امروزت نگفته‌ای. امروز چه خوردی؟',
+        'ar': 'لم تخبرني بعد بشيء عن طعامك اليوم. ماذا تناولت اليوم؟',
+        'en': 'You have not told me anything about your food today yet. What did you eat today?',
+    },
+    'today.notify.opener.evening_burn': {
+        'fa': 'برای امروز حدود {burn} کیلوکالری ورزش مانده است. امروز چه حرکتی انجام دادی؟',
+        'ar': 'بقي لهذا اليوم نحو {burn} سعرة حرارية من الرياضة. أي حركة قمت بها اليوم؟',
+        'en': 'About {burn} kcal of exercise is still open for today. What movement did you do today?',
+    },
+    'ask.subject.today_morning': {'fa': 'حساب امروز', 'ar': 'حساب اليوم', 'en': 'your day\'s account'},
+    'ask.subject.today_evening': {'fa': 'حساب امروز', 'ar': 'حساب اليوم', 'en': 'your day\'s account'},
     'today.energy.recheck': {
         'fa': 'این عدد درست به نظر نمی\u200cرسد.',
         'ar': 'هذا الرقم لا يبدو صحيحاً.',
