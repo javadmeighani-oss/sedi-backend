@@ -342,4 +342,16 @@ def run_i8_proactive_schedule_scan_job_with_coaching(
                     logger.info("i8_motivation_sent count=%s", count)
         except Exception:
             logger.exception("i8_motivation_tick_failed")
+    from backend.app.services.i10.today_account_notifier import process_today_account, today_notify_enabled
+
+    if today_notify_enabled():  # R-133 P3b: the «حساب امروز» push (the chat + the Lifestyle icon + the notification are one system)
+        from backend.app.database import get_db
+
+        try:
+            with next(get_db()) as db:
+                count = process_today_account(db)
+                if count:
+                    logger.info("i8_today_account_sent count=%s", count)
+        except Exception:
+            logger.exception("i8_today_account_tick_failed")
     return stats
