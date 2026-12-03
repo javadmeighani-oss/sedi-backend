@@ -58,6 +58,20 @@ _ASK_TODAY = re.compile(
 )
 
 
+# «how many calories should I eat today?» (R-133): a question about the daily energy, answered by the budget with its safety guard
+_ASK_CAL = re.compile(
+    r"(?:کالری|کیلوکالری|انرژی\s*غذا|\bcalories?\b|\bkcal\b|\bcaloric\b|سعرات|سعرة)",
+    re.I,
+)
+# a question about ONE FOOD's energy («این غذا چند کالری دارد؟», "how many calories does an apple have") is not the user's own budget
+_FOOD_CAL = re.compile(r"(?:دارد|داره|دارن|دارند|\bhas\b|\bhave\b|\bdoes\b|\bin\s+(?:a|an|the|this|one)\b|یحتوي|تحتوي)", re.I)
+# the user's OWN need: «باید / لازم / نیاز / روزانه / امروز / هدف / من», "should / need / daily / target / my", «يجب / أحتاج / اليومي / هدف / لي»
+_ASK_CAL_QUESTION = re.compile(
+    r"(?:باید|لازم|نیاز|روزانه|امروز|هدف|\bمن\b|\bshould\b|\bneed\b|\bdaily\b|\btarget\b|\bmy\b|يجب|ينبغي|أحتاج|احتاج|اليومي|اليوم|هدف|لي\b)",
+    re.I,
+)
+
+
 def _is_report(text: str) -> bool:
     return (bool(_PAST.search(text)) and not _OTHER.search(text) and not _NOT_REPORT.search(text)
             and "?" not in text and "؟" not in text)
@@ -73,6 +87,13 @@ def handle(db, user_id: Optional[int], message: str, language: Optional[str]) ->
 
         lang = td._lang(language)
         text = " ".join(message.split())
+        from backend.app.services.i8 import energy_budget as eb
+
+        eb.note_eating_disorder_signal(db, int(user_id), text)  # R-133: signs seen in the user's own words stop every calorie number (cheap regex first)
+        if (_ASK_CAL.search(text) and _ASK_CAL_QUESTION.search(text) and not _FOOD_CAL.search(text) and not _REMINDER.search(text)
+                and not _is_report(text)):
+            state = td.today_state(db, int(user_id), lang)
+            return state.get("energy_line") or None
         if _is_report(text):
             parsed = td.parse_report(text)
             if not parsed or not parsed.get("minutes"):

@@ -70,6 +70,8 @@ ALLOWED_KEYS: Dict[str, List[str]] = {
         "proactive_checkin_preference",
         # Pilot V1 screen 6: per-plan reminder days / lead and the weekly-review day (JSON per domain).
         "plan_settings",
+        # R-133: the user's daily-energy goal (lose / maintain / gain), the pregnancy answer and the eating-disorder signal (JSON; machine setting).
+        "energy_profile",
     ],
     "intake": [
         "goal",
@@ -212,6 +214,7 @@ I6_CONTEXT_EXCLUDED_KEYS = frozenset({
     ("preferences", "quiet_hours"),
     ("preferences", "language_preference"),
     ("preferences", "plan_settings"),  # machine settings (reminder days / review day), not something to tell the model
+    ("preferences", "energy_profile"),  # machine setting of the daily-energy guard (R-133), not something to tell the model
 })
 I6_CONTEXT_EXCLUDED_DOMAINS = frozenset({"medical", "vitals", "goals"})
 

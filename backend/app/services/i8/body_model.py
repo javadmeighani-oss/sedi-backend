@@ -6,7 +6,7 @@ What it holds (static, deterministic, no model call, no storage; P1a of the life
   * the MUSCLE GROUPS and, per ACTIVITY (walking, football, martial arts, yoga, swimming, gym…), which groups it works and its approximate MET
     value (rounded, after the 2011 Compendium of Physical Activities) - so a free report such as «یک ساعت فوتبال» becomes an approximate ENERGY
     figure and a MUSCLE-coverage story (the coach speaks of a daily target and coverage, never of a list of moves);
-  * the SAFETY rules: energy is shown for ACTIVITY only, approximate; food stays qualitative; NO calorie target or restriction is ever offered,
+  * the SAFETY rules: activity energy is approximate; a daily calorie RANGE exists only behind the R-133 guard (energy_budget.py), and no restriction is ever offered
     and never to a child, a teenager, an older adult, a pregnant woman or when eating-disorder signs appear (Javad's energy boundary, D-581).
 
 Names come from the copy catalog (body.stage.* / body.muscle.* / body.activity.*, fa / ar / en). Owners: I8 (this module), read by the «امروز» engine

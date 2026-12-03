@@ -3033,6 +3033,96 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'وصلتَ هذا الأسبوع إلى هدف الحركة؛ اليوم تكفي حركة خفيفة وتمارين إطالة.',
         'en': "You have reached this week's movement goal; light movement and stretching are enough today.",
     },
+    'today.energy.range_maintain': {
+        'fa': 'برای حفظ وزن، امروز حدود {low} تا {high} کیلوکالری برایت مناسب است؛ این عدد تقریبی است و با فعالیت\u200cهایی که ثبت می\u200cکنی دقیق\u200cتر می\u200cشود.',
+        'ar': 'للحفاظ على وزنك، يناسبك اليوم نحو {low} إلى {high} سعرة حرارية؛ الرقم تقريبي ويصبح أدق مع الأنشطة التي تسجّلها.',
+        'en': 'To keep your weight, about {low} to {high} kcal suits you today; the number is approximate and gets more exact as you record your activity.',
+    },
+    'today.energy.range_lose': {
+        'fa': 'برای کاهش آرام وزن، امروز حدود {low} تا {high} کیلوکالری کافی است؛ این عدد تقریبی است و با فعالیت\u200cهایی که ثبت می\u200cکنی دقیق\u200cتر می\u200cشود.',
+        'ar': 'لإنقاص الوزن بهدوء، يكفيك اليوم نحو {low} إلى {high} سعرة حرارية؛ الرقم تقريبي ويصبح أدق مع الأنشطة التي تسجّلها.',
+        'en': 'For a gentle weight loss, about {low} to {high} kcal is enough today; the number is approximate and gets more exact as you record your activity.',
+    },
+    'today.energy.range_gain': {
+        'fa': 'برای افزایش سالم وزن، امروز حدود {low} تا {high} کیلوکالری لازم داری؛ این عدد تقریبی است و با فعالیت\u200cهایی که ثبت می\u200cکنی دقیق\u200cتر می\u200cشود.',
+        'ar': 'لزيادة الوزن بشكل صحي، تحتاج اليوم نحو {low} إلى {high} سعرة حرارية؛ الرقم تقريبي ويصبح أدق مع الأنشطة التي تسجّلها.',
+        'en': 'For a healthy weight gain you need about {low} to {high} kcal today; the number is approximate and gets more exact as you record your activity.',
+    },
+    'today.energy.needs': {
+        'fa': 'برای حساب کردن کالری روزانه\u200cات این اطلاعات را لازم دارم: {what}. آن\u200cها را در پروفایلت ثبت کن یا همین\u200cجا به من بگو.',
+        'ar': 'لأحسب سعراتك اليومية أحتاج إلى هذه المعلومات: {what}. سجّلها في ملفك الشخصي أو أخبرني بها هنا.',
+        'en': 'To work out your daily calories I need this: {what}. Add it to your profile or tell me right here.',
+    },
+    'today.energy.check': {
+        'fa': 'اطلاعات سن، قد و وزن در پروفایلت درست به نظر نمی\u200cرسد؛ یک بار آن\u200cها را چک کن تا کالری روزانه\u200cات را حساب کنم.',
+        'ar': 'تبدو معلومات العمر والطول والوزن في ملفك غير صحيحة؛ راجعها مرة لأحسب سعراتك اليومية.',
+        'en': 'Your age, height or weight in the profile does not look right; check them once and I will work out your daily calories.',
+    },
+    'today.energy.need.age': {
+        'fa': 'سن',
+        'ar': 'العمر',
+        'en': 'age',
+    },
+    'today.energy.need.sex': {
+        'fa': 'جنسیت',
+        'ar': 'الجنس',
+        'en': 'sex',
+    },
+    'today.energy.need.height': {
+        'fa': 'قد',
+        'ar': 'الطول',
+        'en': 'height',
+    },
+    'today.energy.need.weight': {
+        'fa': 'وزن',
+        'ar': 'الوزن',
+        'en': 'weight',
+    },
+    'today.energy.withheld.ed': {
+        'fa': 'دربارهٔ غذا و وزن فعلاً عدد و هدف کالری نمی\u200cدهم؛ اول می\u200cخواهم با هم حرف بزنیم. هر چه در دلت است بگو، من کنارت هستم.',
+        'ar': 'بخصوص الطعام والوزن لن أعطيك الآن رقماً أو هدفاً للسعرات؛ أريد أن نتحدث أولاً. قل لي ما في قلبك، أنا معك.',
+        'en': 'About food and weight I will not give you a calorie number or goal for now; I would like us to talk first. Tell me what is on your mind, I am with you.',
+    },
+    'today.energy.withheld.child': {
+        'fa': 'برای کودکان عدد کالری مشخص نمی\u200cکنم؛ رشد کودک را پزشک یا متخصص تغذیه می\u200cسنجد. دربارهٔ بازی و غذاهای سالم با هم حرف می\u200cزنیم.',
+        'ar': 'لا أحدد رقماً للسعرات للأطفال؛ فنمو الطفل يقيّمه الطبيب أو أخصائي التغذية. سنتحدث عن اللعب والأطعمة الصحية.',
+        'en': "I do not set a calorie number for children; a child's growth is assessed by a doctor or a dietitian. We can talk about play and healthy food.",
+    },
+    'today.energy.guard.teen': {
+        'fa': 'در سن رشد هدفم فقط حفظ وزن و سلامت است.',
+        'ar': 'في سن النمو هدفي هو الحفاظ على الوزن والصحة فقط.',
+        'en': 'While you are still growing, my aim is only to keep your weight and health steady.',
+    },
+    'today.energy.guard.senior': {
+        'fa': 'در این سن هدفم حفظ وزن و قدرت عضله است.',
+        'ar': 'في هذا العمر هدفي الحفاظ على الوزن وقوة العضلات.',
+        'en': 'At this age my aim is to keep your weight and muscle strength.',
+    },
+    'today.energy.guard.pregnancy': {
+        'fa': 'در بارداری این عدد فقط برای حفظ وزن است.',
+        'ar': 'أثناء الحمل هذا الرقم للحفاظ على الوزن فقط.',
+        'en': 'During pregnancy this number is only for keeping your weight.',
+    },
+    'today.energy.guard.pregnancy_unknown': {
+        'fa': 'برای کاهش وزن اول باید بدانم باردار نیستی؛ تا آن وقت عدد حفظ وزن را می\u200cگویم.',
+        'ar': 'لإنقاص الوزن يجب أن أعرف أولاً أنك لست حاملاً؛ وإلى ذلك الحين أعطيك رقم الحفاظ على الوزن.',
+        'en': 'Before a weight-loss number I need to know you are not pregnant; until then this is the keep-your-weight number.',
+    },
+    'today.energy.guard.restriction': {
+        'fa': 'فعلاً عدد حفظ وزن را می\u200cگویم.',
+        'ar': 'أعطيك الآن رقم الحفاظ على الوزن.',
+        'en': 'For now this is the keep-your-weight number.',
+    },
+    'today.energy.guard.stage': {
+        'fa': 'فعلاً عدد حفظ وزن را می\u200cگویم.',
+        'ar': 'أعطيك الآن رقم الحفاظ على الوزن.',
+        'en': 'For now this is the keep-your-weight number.',
+    },
+    'today.energy.guard.floor': {
+        'fa': 'این عدد را از حد پایین ایمن کمتر نمی\u200cکنم.',
+        'ar': 'لن أنزل بهذا الرقم عن الحد الأدنى الآمن.',
+        'en': 'I will not take this number below the safe minimum.',
+    },
     'today.coach.done_today': {
         'fa': 'سهم امروزت را انجام داده\u200cای؛ بدنت را با کمی کشش و استراحت همراهی کن.',
         'ar': 'أنجزتَ نصيب اليوم؛ رافق جسمك بقليل من الإطالة والراحة.',

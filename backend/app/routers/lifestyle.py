@@ -182,6 +182,54 @@ def lifestyle_today(
     return APIResponse(ok=True, data=today_state(db, auth_user.id, lang))
 
 
+class EnergyProfileRequest(BaseModel):
+    """R-133 P1: the user's own daily-energy choices. ``goal`` = lose | maintain | gain; ``pregnant`` = true | false | null (not answered).
+    The eating-disorder signal is never set here (only Sedi's reading of the chat sets it)."""
+
+    model_config = ConfigDict(extra="forbid")
+    goal: Optional[str] = Field(None, max_length=16)
+    pregnant: Optional[bool] = None
+
+
+@router.get("/energy", response_model=APIResponse)
+def lifestyle_energy(
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """R-133 P1: the daily energy budget (range, goal, what the guard changed) + the user's stored choices (never the eating-disorder signal)."""
+    from backend.app.services.i8 import energy_budget as eb
+    from backend.app.services.i8.today import today_state
+
+    lang = (getattr(auth_user, "preferred_language", None) or "fa")
+    state = today_state(db, auth_user.id, lang)
+    stored = eb.get_profile(db, auth_user.id)
+    return APIResponse(ok=True, data={"energy": state.get("energy"), "line": state.get("energy_line"),
+                                      "profile": {"goal": stored["goal"], "pregnant": stored["pregnant"]}})
+
+
+@router.put("/energy", response_model=APIResponse)
+def lifestyle_energy_save(
+    payload: EnergyProfileRequest,
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """R-133 P1: save the goal / the pregnancy answer (consent-gated I6 fact), then return the new budget."""
+    from backend.app.services.i8 import energy_budget as eb
+    from backend.app.services.i8.today import today_state
+
+    patch = {k: getattr(payload, k) for k in payload.model_fields_set if k in ("goal", "pregnant")}
+    try:
+        stored = eb.save_profile(db, auth_user.id, patch)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except Exception:  # noqa: BLE001 - e.g. no consent to write
+        raise HTTPException(status_code=409, detail="ENERGY_PROFILE_NOT_SAVED")
+    lang = (getattr(auth_user, "preferred_language", None) or "fa")
+    state = today_state(db, auth_user.id, lang)
+    return APIResponse(ok=True, data={"energy": state.get("energy"), "line": state.get("energy_line"),
+                                      "profile": {"goal": stored["goal"], "pregnant": stored["pregnant"]}})
+
+
 @router.post("/report", response_model=APIResponse)
 def lifestyle_report(
     payload: LifestyleReportRequest,
