@@ -39,6 +39,7 @@ def series(db: Session, user_id: int, days: int = 30, *, now: Optional[datetime]
         step = 1 if days <= DAILY_UP_TO else 7
         reports = td._rows(db, user_id, td.LEDGER_ACTIVITY, first, today)
         energies = td._rows(db, user_id, td.LEDGER_ENERGY, first, today)
+        meals = td._rows(db, user_id, td.LEDGER_MEAL, first, today)
         weights = td.weight_history(db, user_id, first - timedelta(days=3650), today)  # the last weight BEFORE the window is the starting point
         points = []
         prev_end = first - timedelta(days=1)
@@ -52,12 +53,14 @@ def series(db: Session, user_id: int, days: int = 30, *, now: Optional[datetime]
             in_bucket = [w["kg"] for w in weights if start.isoformat() <= w["day"] <= end.isoformat()]
             points.append({"day": end.isoformat(), "burn_kcal": sum(int(r.get("energy_kcal") or 0) for r in rs),
                            "minutes": sum(int(r.get("minutes") or 0) for r in rs), "sessions": len(rs),
+                           "intake_kcal": sum(int(m.get("kcal") or 0) for m in meals if start <= m["_day"] <= end),
                            "weight_kg": in_bucket[-1] if in_bucket else None, "weight_known_kg": known[-1] if known else None,
                            "energy_avg": round(sum(en) / len(en), 1) if en else None})
         in_window = [w for w in weights if w["day"] >= first.isoformat()]
         start_w = next((w["kg"] for w in reversed(weights) if w["day"] < first.isoformat()), in_window[0]["kg"] if in_window else None)
         end_w = in_window[-1]["kg"] if in_window else start_w
         summary = {"burn_kcal": sum(int(r.get("energy_kcal") or 0) for r in reports), "minutes": sum(int(r.get("minutes") or 0) for r in reports),
+                   "intake_kcal": sum(int(m.get("kcal") or 0) for m in meals), "logged_days": len({m["_day"] for m in meals}),
                    "active_days": len({r["_day"] for r in reports}), "sessions": len(reports),
                    "weight_start_kg": start_w, "weight_end_kg": end_w,
                    "weight_change_kg": round(end_w - start_w, 1) if (start_w is not None and end_w is not None) else None,

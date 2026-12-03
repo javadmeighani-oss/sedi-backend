@@ -1,0 +1,279 @@
+"""R-133 P2b (Javad 2026-12-04, am.4/am.7): the FOOD-ENERGY table, real «what should I eat» options, meal reports in chat and the intake side of the energy account.
+A MATRIX over languages x guard cases; time is pinned."""
+from datetime import date, datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from backend.app import sedi_copy
+from backend.app.services.i5 import place_prompt
+from backend.app.services.i8 import energy_account as ea
+from backend.app.services.i8 import energy_budget as eb
+from backend.app.services.i8 import energy_intake as ei
+from backend.app.services.i8 import food_chat as fc
+from backend.app.services.i8 import food_energy as fe
+from backend.app.services.i8 import plan_composer as pc
+from backend.app.services.i8 import progress as pg
+from backend.app.services.i8 import today as td
+from backend.app.services.i8 import today_chat as tc
+
+TODAY = date(2026, 12, 4)
+
+
+# --- the table ---------------------------------------------------------------------------------------------------------------------------------------
+def test_the_table_is_sound():
+    assert len(fe.FOODS) >= 85 and fe.TABLE_VERSION == "food_energy_v1"
+    for f in fe.FOODS.values():
+        assert f["unit"] in fe.UNITS and f["kind"] in fe.KINDS and f["allergens"] <= fe.ALLERGENS
+        assert 10 <= f["kcal"] <= 1000 and 5 <= f["grams"] <= 700
+        assert f["kcal"] / f["grams"] <= 9.0  # nothing denser than pure fat
+        assert all(f["names"][lang] for lang in ("fa", "ar", "en"))
+        assert sedi_copy.has(f"today.food.unit.{f['unit']}")  # every unit word is in the catalog
+    assert len({f["id"] for f in fe.FOODS.values()}) == len(fe.FOODS)
+
+
+def test_the_allergens_are_the_ones_the_plan_composer_understands():
+    assert fe.ALLERGENS == set(pc.catalog()["allergen_aliases"])
+
+
+def test_nuts_are_dense_and_flagged():
+    for fid in ("walnut", "almond", "pistachio"):
+        assert fe.FOODS[fid]["dense"] and "nuts" in fe.FOODS[fid]["allergens"]
+    assert fe.FOODS["cucumber"]["light"] and fe.kcal_of("dates", 3) == 75
+
+
+# --- finding the foods in a sentence (a MATRIX of wordings) ---------------------------------------------------------------------------------
+@pytest.mark.parametrize("text, expected", [
+    ("ناهار قورمه سبزی با برنج خوردم", [("ghormeh_sabzi", 1.0), ("polo", 1.0)]),
+    ("I had two eggs and a banana", [("boiled_egg", 2.0), ("banana", 1.0)]),
+    ("دو تا سیب خوردم", [("apple", 2.0)]),
+    ("یه لیوان شیر و سه تا خرما", [("milk", 1.0), ("dates", 3.0)]),
+    ("أكلت تفاحة", [("apple", 1.0)]),
+    ("ate 2 apples", [("apple", 2.0)]),
+    ("امروز ۲ بشقاب برنج خوردم", [("polo", 2.0)]),
+])
+def test_the_foods_a_sentence_names(text, expected):
+    assert [(i["food"], i["qty"]) for i in fe.find(text)] == expected
+
+
+def test_nothing_in_a_sentence_without_food():
+    assert fe.find("امروز هوا خوب است") == [] and fe.find("") == [] and fe.find(None) == []
+
+
+def test_energy_adds_the_portions():
+    assert fe.energy([{"food": "polo", "qty": 2.0}, {"food": "ghormeh_sabzi", "qty": 1.0}]) == 1170
+    assert fe.energy([]) == 0
+
+
+# --- the options ------------------------------------------------------------------------------------------------------------------------------------
+def test_options_fill_about_the_figure_with_real_portions():
+    for kcal in (100, 200, 300, 500, 800):
+        out = fe.options(kcal)
+        assert out, kcal
+        for o in out:
+            assert abs(fe.FOODS[o["food"]]["kcal"] * o["qty"] - kcal) / kcal <= fe.TOLERANCE + 1e-9 and o["qty"] in fe.QTYS
+
+
+def test_an_allergen_is_never_offered():
+    for blocked in ({"nuts"}, {"dairy", "gluten"}, {"fish", "egg", "soy", "sesame"}):
+        for kcal in (150, 250, 500):
+            assert not any(fe.FOODS[o["food"]]["allergens"] & blocked for o in fe.options(kcal, allergens=blocked))
+
+
+def test_the_users_own_foods_come_first_and_kinds_are_spread():
+    out = fe.options(250, prefer=["yogurt", "almond"], count=4)
+    assert out[0]["food"] in ("yogurt", "almond")
+    kinds = [fe.FOODS[o["food"]]["kind"] for o in fe.options(200, count=4)]
+    assert all(kinds.count(k) <= 2 for k in kinds)
+
+
+def test_a_reduction_is_never_served_sweets_and_never_three_of_a_thing():
+    for kcal in (200, 300, 600):
+        for o in fe.options(kcal, goal="lose"):
+            f = fe.FOODS[o["food"]]
+            assert not (f["kind"] == "snack" and not f["dense"])
+    assert all(o["qty"] <= 2.0 for o in fe.options(600, goal="lose")[:2])
+
+
+@pytest.mark.parametrize("kcal", [None, 0, 5, 9999, "x"])
+def test_no_honest_figure_means_no_options(kcal):
+    assert fe.options(kcal) == []
+
+
+# --- the account: the intake side ---------------------------------------------------------------------------------------------------------------
+def _energy(**kw):
+    base = dict(sex="male", weight_kg=80.0, height_cm=178.0, age=35, stage="adult", goal="maintain", pregnant=None, ed_signal=False, avg_activity_kcal=0.0, day="sit")
+    base.update(kw)
+    return eb.compute(**base)
+
+
+def test_the_intake_status_against_the_range():
+    en = _energy()
+    low, high = en["low"], en["high"]
+    for eaten, status in ((None, "below"), (low - 1, "below"), (low, "within"), (high, "within"), (high + 1, "over")):
+        acc = ea.account({"energy": en, "today": {"eaten_kcal": eaten}}, {"burn_share": 0.4})
+        assert acc["intake"]["status"] == status
+    below = ea.account({"energy": en, "today": {"eaten_kcal": 500}}, {"burn_share": 0.4})["intake"]
+    assert below["left_to_low"] == low - 500 and below["left_to_high"] == high - 500
+
+
+@pytest.mark.parametrize("kw", [dict(ed_signal=True), dict(age=9), dict(sex=None)])
+def test_a_withheld_or_unknown_range_has_no_status(kw):
+    acc = ea.account({"energy": _energy(**kw), "today": {"eaten_kcal": 900}}, {"burn_share": 0.4})
+    assert acc["intake"]["status"] is None and acc["intake"]["left_to_low"] is None
+
+
+@pytest.mark.parametrize("lang", ["fa", "ar", "en"])
+def test_the_progress_sentence_names_the_numbers(lang):
+    en = _energy()
+    for eaten in (400, en["low"] + 10, en["high"] + 200):
+        acc = ea.account({"energy": en, "today": {"eaten_kcal": eaten}}, {"burn_share": 0.4})
+        text = fc.progress_line(acc, lang)
+        assert text and str(eaten) in text
+    assert fc.progress_line(ea.account({"energy": _energy(sex=None), "today": {}}, {}), lang) == ""
+
+
+# --- the chat ---------------------------------------------------------------------------------------------------------------------------------------
+class World:
+    def __init__(self):
+        self.meals = []
+        self.allergies = None
+        self.energy = _energy()
+        self.last_reply = None
+        self.written = []
+
+    def state(self, db, uid, lang="fa", **kw):
+        eaten = sum(m["kcal"] for m in self.meals) or None
+        acc = ea.account({"energy": self.energy, "today": {"eaten_kcal": eaten}}, {"burn_share": 0.4})
+        return {"day": TODAY.isoformat(), "coach": "", "energy": acc["energy"], "account": {"share": 0.4, "burn": acc["burn"], "intake": acc["intake"]}, "energy_line": ""}
+
+
+@pytest.fixture()
+def world(monkeypatch):
+    w = World()
+    monkeypatch.setattr(td, "today_state", w.state)
+    monkeypatch.setattr(td, "log_meal", lambda db, uid, items, kcal, **kw: (w.meals.append({"items": items, "kcal": kcal, "slot": kw.get("slot")}) or {"kcal": kcal}))
+    monkeypatch.setattr(td, "_rows", lambda db, uid, et, a, b: [])
+    monkeypatch.setattr(pc, "read_answers", lambda db, uid: (({"allergies": w.allergies} if w.allergies else {}), None))
+    monkeypatch.setattr(eb, "note_eating_disorder_signal", lambda db, uid, text: False)
+    monkeypatch.setattr(eb, "get_profile", lambda db, uid: {"goal": "maintain", "goal_set": True, "pregnant": None, "ed_signal": False, "day": "sit", "burn_share": 0.4})
+    monkeypatch.setattr(place_prompt, "_recent_rows",
+                        lambda db, uid, since=None: [SimpleNamespace(sedi_response=w.last_reply, created_at=datetime.utcnow())] if w.last_reply else [])
+    from backend.app.services.i8 import plan_builder as pb
+
+    monkeypatch.setattr(pb, "_write", lambda db, uid, key, value: (setattr(w, "allergies", value), w.written.append((key, value))))
+    return w
+
+
+def say(w, text, lang="fa"):
+    out = tc.handle(object(), 7, text, lang)
+    if out:
+        w.last_reply = out
+    return out
+
+
+@pytest.mark.parametrize("lang, text", [("fa", "ناهار قورمه سبزی با برنج خوردم"), ("en", "I had ghormeh sabzi with rice for lunch"), ("ar", "أكلت أرز وطماطم على الغداء")])
+def test_a_meal_report_is_recorded_and_the_day_is_shown(world, lang, text):
+    out = say(world, text, lang)
+    assert world.meals and world.meals[0]["slot"] == "lunch" and world.meals[0]["kcal"] > 0
+    assert str(world.meals[0]["kcal"]) in out and "kcal" in out.lower() or "کیلوکالری" in out or "سعرة" in out
+    assert str(sum(m["kcal"] for m in world.meals)) in out  # where the day stands
+
+
+@pytest.mark.parametrize("text", [
+    "ناهار چی بخورم؟", "قورمه سبزی چند کالری دارد؟", "فردا قورمه سبزی می‌خورم", "دیروز قورمه سبزی خوردم", "قورمه سبزی نخوردم", "پسرم قورمه سبزی خورد",
+    "I did not eat rice", "will I eat rice tomorrow", "what is in an apple?", "یادم بنداز قورمه سبزی بخورم",
+])
+def test_these_are_not_meal_reports(world, text):
+    assert not fc.is_meal_report(text)
+    say(world, text)
+    assert world.meals == []
+
+
+def test_a_message_without_any_known_food_is_left_to_the_normal_conversation(world):
+    assert fc.handle(object(), 7, "امروز یک چیز عجیب خوردم", "fa") is None and world.meals == []
+
+
+@pytest.mark.parametrize("withheld", [dict(ed_signal=True), dict(age=9)])
+def test_a_withheld_state_never_counts_food(world, withheld):
+    world.energy = _energy(**withheld)
+    assert say(world, "ناهار برنج خوردم") is None and world.meals == []
+    world.allergies = "none"
+    out = say(world, "چی بخورم؟")
+    assert out == sedi_copy.t("today.energy.withheld." + ("ed" if withheld.get("ed_signal") else "child"), "fa")
+
+
+def test_the_allergy_question_comes_first_then_the_answer_opens_the_options(world):
+    out = say(world, "چی بخورم؟ ۲۰۰ کالری")
+    assert out == sedi_copy.t("today.energy.ask.allergies", "fa")
+    out2 = say(world, "به بادام و گردو")
+    assert world.written and world.written[0][0] == "allergies" and "بادام" in world.written[0][1]
+    assert sedi_copy.t("today.energy.recorded.allergies", "fa", value="به بادام و گردو")[:12] in out2
+    out3 = say(world, "چی بخورم؟ ۲۰۰ کالری")
+    assert "200" in out3 and "کیلوکالری" in out3
+    assert not any("nuts" in fe.FOODS[o["food"]]["allergens"] for o in fe.options(200, allergens=pc.parse_allergens("بادام و گردو")))
+
+
+@pytest.mark.parametrize("lang, ask, answer, none_word", [("fa", "چی بخورم؟ ۲۰۰ کالری", "نه ندارم", "ندارم"), ("en", "what should I eat? 200 kcal", "no allergies", "none"),
+                                                         ("ar", "ماذا آكل؟ ٢٠٠ سعرة", "لا", "لا يوجد")])
+def test_no_allergy_is_recorded_as_none_and_options_follow(world, lang, ask, answer, none_word):
+    assert say(world, ask, lang) == sedi_copy.t("today.energy.ask.allergies", lang)
+    say(world, answer, lang)
+    assert world.written and world.written[0] == ("allergies", none_word)
+    out = say(world, ask, lang)
+    assert "200" in out
+
+
+def test_without_a_figure_the_room_left_in_the_range_is_used(world):
+    world.allergies = "none"
+    low = world.energy["low"]
+    world.meals.append({"items": [], "kcal": low - 300, "slot": None})
+    out = say(world, "what should I eat?", "en")
+    assert out.startswith("For about 300 kcal") or "300" in out
+
+
+def test_over_the_range_is_said_without_blame_and_no_options(world):
+    world.allergies = "none"
+    world.meals.append({"items": [], "kcal": world.energy["high"] + 500, "slot": None})
+    out = say(world, "چی بخورم؟")
+    assert out == sedi_copy.t("today.food.over", "fa", eaten=world.energy["high"] + 500, high=world.energy["high"])
+
+
+def test_no_range_and_no_figure_asks_for_a_figure(world):
+    world.allergies = "none"
+    world.energy = _energy(sex=None)
+    assert say(world, "چی بخورم؟") == sedi_copy.t("today.food.no_figure", "fa")
+
+
+def test_the_calorie_question_is_still_the_budget_not_the_food_list(world):
+    assert not fc.is_eat_question("امروز چقدر کالری باید بخورم؟")
+    assert fc.is_eat_question("امروز چی بخورم؟") and fc.is_eat_question("what can I eat tonight?") and fc.is_eat_question("ماذا آكل اليوم؟")
+
+
+# --- the ledger and the chart ----------------------------------------------------------------------------------------------------------------------
+def test_log_meal_validates(monkeypatch):
+    import backend.app.services.gate4.interaction_event_service as ies
+
+    written = []
+    monkeypatch.setattr(ies, "create_interaction_event", lambda db, **kw: written.append(kw))
+    monkeypatch.setattr(td, "_local_today", lambda db, uid, now: TODAY)
+    db = type("DB", (), {"commit": lambda self: None})()
+    items = [{"food": "polo", "qty": 1.0}]
+    assert td.log_meal(db, 1, [], 100) is None and td.log_meal(db, 1, items, 0) is None and td.log_meal(db, 1, items, 99999) is None and written == []
+    meta = td.log_meal(db, 1, items, 260, slot="lunch")
+    assert meta["kcal"] == 260 and meta["slot"] == "lunch" and meta["day"] == TODAY.isoformat() and len(written) == 1
+    assert td.log_meal(db, 1, items, 260, slot="brunch")["slot"] is None
+    with pytest.raises(ValueError):
+        td.log_meal(db, 1, items, 260, channel="nope")
+
+
+def test_the_chart_series_carries_the_intake(monkeypatch):
+    rows = {td.LEDGER_ACTIVITY: [], td.LEDGER_ENERGY: [], td.LEDGER_WEIGHT: [],
+            td.LEDGER_MEAL: [{"day": (TODAY - timedelta(days=1)).isoformat(), "kcal": 700}, {"day": (TODAY - timedelta(days=1)).isoformat(), "kcal": 300}, {"day": TODAY.isoformat(), "kcal": 500}]}
+    monkeypatch.setattr(td, "_rows", lambda db, uid, et, a, b: [dict(r, _day=date.fromisoformat(r["day"])) for r in rows[et] if a <= date.fromisoformat(r["day"]) <= b])
+    monkeypatch.setattr(td, "_local_today", lambda db, uid, now: TODAY)
+    out = pg.series(None, 1, 30)
+    assert out["points"][-2]["intake_kcal"] == 1000 and out["points"][-1]["intake_kcal"] == 500
+    assert out["summary"]["intake_kcal"] == 1500 and out["summary"]["logged_days"] == 2
+    weekly = pg.series(None, 1, 365)
+    assert sum(p["intake_kcal"] for p in weekly["points"]) == 1500  # nothing lost by bucketing

@@ -37,13 +37,23 @@ def split(energy: dict, share: float) -> dict:
     return out
 
 
+def _intake(energy: dict, eaten: Optional[int]) -> dict:
+    """{eaten_kcal, left_to_low, left_to_high, status} against the intake RANGE: below (still room to the lower end), within (between the ends), over (past the top)."""
+    if energy.get("state") != "ok" or not energy.get("low"):
+        return {"eaten_kcal": eaten, "left_to_low": None, "left_to_high": None, "status": None}
+    e = int(eaten or 0)
+    low, high = int(energy["low"]), int(energy["high"])
+    status = "below" if e < low else ("within" if e <= high else "over")
+    return {"eaten_kcal": eaten, "left_to_low": max(0, low - e) or None, "left_to_high": max(0, high - e) or None, "status": status}
+
+
 def account(state: dict, stored: dict) -> dict:
     """{energy (split), burn {target_kcal, done_kcal, left_kcal}, share}: the ONE account read by chat, the Lifestyle page and the notifications."""
     share = float((stored or {}).get("burn_share") or eb.SHARE_DEFAULT)
     energy = split(state.get("energy") or {}, share)
     t = state.get("today") or {}
     if energy.get("state") == "withheld":  # an eating-disorder signal / a child: no calorie figure of any kind, burning included
-        return {"energy": energy, "share": share, "burn": {"target_kcal": None, "done_kcal": None, "left_kcal": None}}
+        return {"energy": energy, "share": share, "burn": {"target_kcal": None, "done_kcal": None, "left_kcal": None}, "intake": _intake(energy, None)}
     done = int(t.get("done_activity_kcal") or 0)
     # ``target_activity_kcal`` is what is LEFT of the movement target (the minutes already done are subtracted there), so the whole day's target is left + done
     # (Codex P2, PR 250); the extra burn of a shared reduction is a whole-day figure.
@@ -58,7 +68,8 @@ def account(state: dict, stored: dict) -> dict:
     extra_left = max(0, baseline + extra - done) if extra else 0
     left = max(who_left, extra_left)
     return {"energy": energy, "share": share,
-            "burn": {"target_kcal": target or None, "done_kcal": done or None, "left_kcal": left or None}}
+            "burn": {"target_kcal": target or None, "done_kcal": done or None, "left_kcal": left or None},
+            "intake": _intake(energy, t.get("eaten_kcal"))}
 
 
 def line(acc: dict, language: Optional[str]) -> str:

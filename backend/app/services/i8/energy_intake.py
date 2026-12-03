@@ -24,6 +24,7 @@ from backend.app.services.i8 import energy_budget as eb
 logger = logging.getLogger(__name__)
 
 ASK_ORDER = ("sex", "age", "height", "weight", "day", "goal", "pregnant")
+FOOD_ASKS = ("allergies",)  # R-133 P2b: asked before any food suggestion (R-008), by ``food_chat``; the answer is bound here like every other
 ASK_WINDOW = timedelta(days=1)  # an open question is forgotten a day later
 MAX_WORDS = 9  # a short reply / statement; anything longer is a real conversation
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩٫٬،", "01234567890123456789.,,")
@@ -161,7 +162,21 @@ def parse_yes_no(text: str) -> Optional[bool]:
     return None
 
 
-_PARSERS = {"sex": parse_sex, "age": parse_age, "height": parse_height, "weight": parse_weight, "day": parse_day, "goal": parse_goal, "pregnant": parse_yes_no}
+def parse_allergies(text: str) -> Optional[str]:
+    """The allergy answer: the user's own words when they name an allergen / a food, «none» when they say they have none; None = not an answer."""
+    from backend.app.services.i8 import plan_composer as pc
+
+    t = " ".join((text or "").split())
+    if not t or "?" in t or "؟" in t:
+        return None
+    if pc.parse_allergens(t):
+        return t[:160]
+    if re.search(r"(?:ندارم|نه\b|خیر|هیچ|\bnone\b|\bno\b|\bnothing\b|\bnope\b|لا\s+(?:يوجد|أعاني|اعاني)|\bلا\b)", t, re.I):
+        return "none"
+    return None
+
+
+_PARSERS = {"allergies": parse_allergies, "sex": parse_sex, "age": parse_age, "height": parse_height, "weight": parse_weight, "day": parse_day, "goal": parse_goal, "pregnant": parse_yes_no}
 
 # a short self-contained statement (any wording of «my weight is 70 kg» ...), recorded without having been asked
 _STATEMENTS = (
@@ -222,7 +237,7 @@ def asked_item(reply: Optional[str]) -> Optional[str]:
     body = _squash(reply)
     if not body:
         return None
-    for item in ASK_ORDER:
+    for item in ASK_ORDER + FOOD_ASKS:
         for lang in ("fa", "ar", "en"):
             for variant in sedi_copy.variants(f"today.energy.ask.{item}", lang):
                 head = _squash(variant)[:16]
@@ -246,8 +261,14 @@ def _open_question(db: Any, user_id: int) -> Optional[str]:
 
 
 # ---- recording (through the existing owners) ------------------------------------------------------------------------------------------------------
-def _record(db: Any, user_id: int, item: str, value: Any) -> None:
+def _record(db: Any, user_id: int, item: str, value: Any, lang: str = "fa") -> None:
     from backend.app.services.knowledge.service import apply_answer
+
+    if item == "allergies":  # the ONE owner of the allergy answer: the I6 intake fact the plan composer already reads (consent-gated)
+        from backend.app.services.i8 import plan_builder as pb
+
+        pb._write(db, user_id, "allergies", pb._NO_ALLERGY[lang if lang in pb._NO_ALLERGY else "fa"] if value == "none" else str(value))
+        return
 
     if item == "sex":
         apply_answer(db, user_id, "sex", value)
@@ -266,6 +287,8 @@ def _record(db: Any, user_id: int, item: str, value: Any) -> None:
 
 
 def _shown(item: str, value: Any, lang: str) -> str:
+    if item == "allergies":
+        return sedi_copy.t("today.energy.value.allergies.none", lang) if value == "none" else str(value)
     if item == "weight":
         return f"{value:g}"
     if item in ("sex", "day", "goal"):
@@ -379,7 +402,7 @@ def handle(db: Any, user_id: int, text: str, lang: str) -> Optional[str]:
         statements = [bound] if bound else _statements(text)
         if statements:
             for item, value in statements:
-                _record(db, user_id, item, value)
+                _record(db, user_id, item, value, lang)
             acks = " ".join(_ack(item, value, lang) for item, value in statements)
             if not bound and not is_calorie_question(text):  # a statement outside the energy conversation: recorded and acknowledged, nothing more
                 return acks

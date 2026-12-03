@@ -15402,6 +15402,65 @@
         ]
       }
     },
+    "/lifestyle/eat-options": {
+      "get": {
+        "description": "R-133 P2b: REAL foods + portions that fill the kcal (never an allergen the user named; the allergy answer comes first). ``needs_allergies`` = ask it in chat.",
+        "operationId": "lifestyle_eat_options_lifestyle_eat_options_get",
+        "parameters": [
+          {
+            "description": "kcal to eat; omitted = what is still open of today's intake range",
+            "in": "query",
+            "name": "kcal",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2500,
+                  "minimum": 20,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "kcal to eat; omitted = what is still open of today's intake range",
+              "title": "Kcal"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Eat Options",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      }
+    },
     "/lifestyle/energy": {
       "get": {
         "description": "R-133 P1: the daily energy budget (range, goal, what the guard changed) + the user's stored choices (never the eating-disorder signal).",
