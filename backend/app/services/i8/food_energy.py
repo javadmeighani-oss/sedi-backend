@@ -111,7 +111,7 @@ _ROWS = (
     ("gaz_sohan", "گز|سوهان", "غز", "gaz|sohan", "piece", 20, 90, "sweet", "", "nuts"),
     ("juice", "آب میوه|آبمیوه", "عصير", "fruit juice|juice", "glass", 250, 110, "drink", "", ""),
     ("soda", "نوشابه", "مشروب غازي", "soda|soft drink", "can", 330, 140, "drink", "", ""),
-    ("tea_sweet", "چای شیرین|چای", "شاي بالسكر", "sweet tea|tea", "glass", 200, 40, "drink", "l", ""),
+    ("tea_sweet", "چای شیرین|چای با شکر|چای قند", "شاي بالسكر", "sweet tea|tea with sugar", "glass", 200, 40, "drink", "l", ""),
     ("smoothie_banana_milk", "اسموتی موز و شیر|اسموتی", "سموثي موز وحليب", "banana milk smoothie|smoothie", "glass", 300, 250, "drink", "d", "dairy"),
     ("protein_shake", "شیک پروتئین|پروتئین", "مشروب بروتين", "protein shake", "glass", 300, 200, "drink", "d", "dairy"),
     ("sharbat_sekanjabin", "سکنجبین", "سكنجبين", "sekanjabin|syrup drink", "glass", 250, 90, "drink", "", ""),
@@ -180,6 +180,33 @@ _ROWS = (
     ("milkshake", "میلک شیک", "ميلك شيك", "milkshake", "glass", 300, 320, "drink", "", "dairy"),
     ("hot_chocolate", "شکلات داغ", "شوكولاتة ساخنة", "hot chocolate", "glass", 250, 190, "drink", "", "dairy"),
     ("latte", "شیر قهوه|لاته", "لاتيه", "latte|milk coffee", "glass", 300, 150, "drink", "", "dairy"),
+    # ---- am.9 (Javad): breakfast cheese + egg + milk, afternoon snack cheese + cucumber + tomato + walnut, tea / coffee / traditional teas / herbal distillates ----
+    ("egg_cheese_plate", "تخم مرغ و پنیر|پنیر و تخم مرغ", "بيض وجبنة", "eggs and cheese|cheese and eggs", "serving", 200, 330, "meal", "", "egg|dairy"),
+    ("breakfast_cheese_egg_milk", "صبحانه پنیر و تخم مرغ و شیر|پنیر و تخم مرغ و شیر|پنیر تخم مرغ و شیر", "إفطار جبن وبيض وحليب", "cheese egg and milk breakfast|cheese eggs and milk", "serving", 450, 460, "meal", "", "egg|dairy"),
+    ("cheese_cucumber_tomato_walnut", "پنیر و خیار و گوجه و گردو|پنیر خیار گوجه گردو", "جبنة وخيار وطماطم وجوز", "cheese cucumber tomato and walnut", "serving", 250, 330, "snack", "d", "dairy|nuts"),
+    ("cheese_cucumber_tomato", "پنیر و خیار و گوجه|پنیر خیار گوجه", "جبنة وخيار وطماطم", "cheese cucumber and tomato", "serving", 250, 140, "side", "l", "dairy"),
+    ("cheese_cucumber", "پنیر و خیار", "جبنة وخيار", "cheese and cucumber", "serving", 150, 100, "side", "l", "dairy"),
+    ("cheese_walnut", "پنیر و گردو", "جبنة وجوز", "cheese and walnut", "serving", 60, 275, "snack", "d", "dairy|nuts"),
+    ("tea_plain", "چای ساده|چای بدون شکر|چای", "شاي|شاي بدون سكر", "plain tea|tea", "glass", 200, 10, "drink", "l", ""),
+    ("tea_milk", "چای شیر|چای با شیر", "شاي بالحليب", "milk tea|tea with milk", "glass", 200, 70, "drink", "", "dairy"),
+    ("coffee_black", "قهوه|قهوه تلخ|قهوه ترک|اسپرسو", "قهوة|قهوة تركية|إسبريسو", "black coffee|coffee|espresso|turkish coffee", "cup", 120, 10, "drink", "l", ""),
+    ("coffee_instant", "نسکافه|قهوه فوری", "نسكافيه", "instant coffee|nescafe", "glass", 200, 60, "drink", "", ""),
+    ("cappuccino", "کاپوچینو", "كابتشينو", "cappuccino", "glass", 200, 120, "drink", "", "dairy"),
+    ("green_tea", "چای سبز", "شاي أخضر", "green tea", "glass", 200, 10, "drink", "l", ""),
+    ("sour_tea", "چای ترش", "كركديه", "hibiscus tea|sour tea", "glass", 200, 15, "drink", "l", ""),
+    ("herbal_tea", "دمنوش|چای گیاهی|چای نعنا|چای دارچین|چای هل|چای زعفران|گل گاوزبان", "شاي أعشاب", "herbal tea|herbal infusion|mint tea|cinnamon tea|cardamom tea", "glass", 200, 10, "drink", "l", ""),
+    ("khakshir", "خاکشیر|شربت خاکشیر", "خاكشير", "khakshir|flixweed drink", "glass", 250, 90, "drink", "", ""),
+    ("sharbat_albaloo", "شربت آلبالو", "شراب الكرز الحامض", "sour cherry syrup drink", "glass", 250, 110, "drink", "", ""),
+    ("sharbat_bidmeshk", "شربت بیدمشک", "شراب بيدمشك", "willow syrup drink", "glass", 250, 100, "drink", "", ""),
+    ("araq_nana", "عرق نعنا", "ماء النعناع المقطر", "mint distillate|mint water", "glass", 250, 10, "drink", "l", ""),
+    ("araq_bidmeshk", "عرق بیدمشک", "ماء بيدمشك المقطر", "willow distillate", "glass", 250, 10, "drink", "l", ""),
+    ("araq_shahtareh", "عرق شاه‌تره|عرق شاهتره", "ماء الشاهترج المقطر", "fumitory distillate", "glass", 250, 10, "drink", "l", ""),
+    ("araq_kasni", "عرق کاسنی", "ماء الهندباء المقطر", "chicory distillate", "glass", 250, 10, "drink", "l", ""),
+    ("araq_bahar_narang", "عرق بهارنارنج|عرق بهار نارنج", "ماء زهر البرتقال", "orange blossom distillate|orange blossom water", "glass", 250, 10, "drink", "l", ""),
+    ("araq_gavzaban", "عرق گاوزبان", "ماء لسان الثور المقطر", "borage distillate", "glass", 250, 10, "drink", "l", ""),
+    ("araq_razianeh", "عرق رازیانه", "ماء الشمر المقطر", "fennel distillate", "glass", 250, 10, "drink", "l", ""),
+    ("golab", "عرق گلاب|گلاب", "ماء الورد", "rose water", "glass", 250, 10, "drink", "l", ""),
+    ("araq_herbal", "عرق گیاهی|عرقیات|عرقیجات سنتی|عرقیجات", "مقطرات عشبية", "herbal distillate|herbal distillates", "glass", 250, 10, "drink", "l", ""),
 )
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
@@ -345,7 +372,52 @@ def _fits(food: dict, target: float) -> Optional[float]:
     return best[1] if best else None
 
 
-def options(kcal: Optional[float], *, allergens: Optional[set] = None, prefer: Optional[list] = None, goal: str = "maintain", count: int = 4) -> list[dict]:
+# am.9: the foods that belong to a time of the day (the question «what should I have for breakfast / as an afternoon snack?»)
+_BREAKFAST_IDS = frozenset({
+    "boiled_egg", "omelette", "fried_eggs", "egg_cheese_plate", "breakfast_cheese_egg_milk", "cheese_feta", "yogurt", "milk", "kefir", "oatmeal", "halim", "fereni", "cornflakes", "granola",
+    "whole_bread", "lavash", "sangak", "barbari", "taftoon", "bread_cheese_herbs", "bread_cheese_walnut", "bread_butter_jam", "bread_butter_honey", "bread_tahini_molasses", "tahini_molasses",
+    "honey", "jam", "butter", "kaymak", "cream_cheese", "date_syrup", "grape_molasses", "dates", "walnut", "banana", "tomato", "cucumber", "avocado", "kookoo_sabzi", "salad_lettuce"})
+_BREAKFAST_ONLY = frozenset({"breakfast_cheese_egg_milk", "cornflakes", "oatmeal", "granola", "bread_cheese_herbs", "bread_cheese_walnut", "fereni", "halim", "egg_cheese_plate"})
+_SNACK_IDS = frozenset({"yogurt", "cheese_feta", "cheese_cucumber", "cheese_cucumber_tomato", "cheese_walnut", "salad_lettuce", "boiled_egg", "cucumber", "tomato", "dates"})
+SLOTS = ("breakfast", "lunch", "dinner", "snack")
+# the combinations that ARE that time of the day (Javad am.9): named first when the question names the slot
+_SLOT_FIRST = {"breakfast": ("breakfast_cheese_egg_milk", "egg_cheese_plate", "bread_cheese_herbs", "bread_cheese_walnut"),
+               "snack": ("cheese_cucumber_tomato_walnut", "cheese_cucumber_tomato", "cheese_walnut", "cheese_cucumber")}
+
+
+def in_slot(food: dict, slot: Optional[str]) -> bool:
+    """Does the food belong to the time of the day (breakfast / lunch / dinner / afternoon snack)? Unknown slot = everything."""
+    k = food["kind"]
+    if slot == "breakfast":
+        return food["id"] in _BREAKFAST_IDS
+    if slot in ("lunch", "dinner"):
+        return k in ("meal", "protein", "staple", "side") and food["id"] not in _BREAKFAST_ONLY
+    if slot == "snack":
+        return k in ("snack", "fruit", "sweet") or food["id"] in _SNACK_IDS
+    return True
+
+
+def drink_options(*, allergens: Optional[set] = None, prefer: Optional[list] = None, count: int = 4, day_index: int = 0) -> list[dict]:
+    """[{food, qty, kcal}] - drinks Sedi names when asked «what should I drink?»: the user's own first, then three light ones (tea, coffee, traditional infusions and distillates)
+    and one with energy (milk, juice ...), rotating with the day so the answer is not always the same; never an allergen."""
+    try:
+        blocked = set(allergens or ())
+        pool = [f for f in FOODS.values() if f["kind"] == "drink" and not (f["allergens"] & blocked)]
+        light = sorted((f for f in pool if f["light"]), key=lambda f: f["id"])
+        rich = sorted((f for f in pool if not f["light"]), key=lambda f: f["id"])
+
+        def rot(xs, n):
+            n = n % max(len(xs), 1)
+            return xs[n:] + xs[:n]
+
+        own = [f for f in pool if f["id"] in (prefer or [])][:2]
+        seq = own + [f for f in rot(light, day_index * 3)[:3] + rot(rich, day_index)[:1] if f not in own]
+        return [{"food": f["id"], "qty": 1.0, "kcal": f["kcal"]} for f in seq[:count]]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def options(kcal: Optional[float], *, allergens: Optional[set] = None, prefer: Optional[list] = None, goal: str = "maintain", count: int = 4, slot: Optional[str] = None) -> list[dict]:
     """[{food, qty, kcal}] - real foods whose portion(s) fill about ``kcal``: the user's own foods first (at most two), healthy calorie-dense foods first for gain / fill,
     light ones for a reduction; at most two of a kind; never an allergen the user named. [] when nothing honest fits (e.g. kcal < 20)."""
     try:
@@ -353,6 +425,8 @@ def options(kcal: Optional[float], *, allergens: Optional[set] = None, prefer: O
             return []
         blocked = set(allergens or ())
         pool = [f for f in FOODS.values() if not (f["allergens"] & blocked)]
+        if slot in SLOTS:
+            pool = [f for f in pool if in_slot(f, slot)] or pool  # am.9: the foods of that time of the day; nothing honest there = all
         scored = []
         for f in pool:
             q = _fits(f, float(kcal))
@@ -361,13 +435,14 @@ def options(kcal: Optional[float], *, allergens: Optional[set] = None, prefer: O
             if goal == "lose" and ((f["kind"] == "snack" and not f["dense"]) or f["kind"] in TREATS):
                 continue  # a reduction is never served cake / biscuits / ice cream / jam / butter
             own = 0 if f["id"] in (prefer or []) else 1
+            first = _SLOT_FIRST[slot].index(f["id"]) if slot in _SLOT_FIRST and f["id"] in _SLOT_FIRST[slot] else 99  # the named combinations in the order Javad listed them
             lean = (0 if f["dense"] else 1) if goal == "gain" else (0 if f["light"] else 1) if goal == "lose" else (0 if f["dense"] or f["light"] else 1)
             many = 1 if q > 2 else 0  # three plates of one thing is not a suggestion
-            scored.append((own, many, lean, abs(f["kcal"] * q - kcal), f["id"], q, f))
-        scored.sort(key=lambda r: r[:5])
+            scored.append((own, first, many, lean, abs(f["kcal"] * q - kcal), f["id"], q, f))
+        scored.sort(key=lambda r: r[:6])
         out, per_kind = [], {}
-        for own, _many, _lean, _gap, fid, q, f in scored:
-            if per_kind.get(f["kind"], 0) >= 2:
+        for own, _first, _many, _lean, _gap, fid, q, f in scored:
+            if per_kind.get(f["kind"], 0) >= (3 if slot in SLOTS else 2):  # a time of the day may show three combinations of its own kind
                 continue
             per_kind[f["kind"]] = per_kind.get(f["kind"], 0) + 1
             out.append({"food": fid, "qty": q, "kcal": int(round(f["kcal"] * q, -1 if f["kcal"] * q >= 100 else 0))})
@@ -375,7 +450,7 @@ def options(kcal: Optional[float], *, allergens: Optional[set] = None, prefer: O
                 break
         if goal != "lose" and count >= 3 and not any(FOODS[o["food"]]["kind"] in TREATS for o in out):
             # am.8: Sedi's suggestions are not only meals - one slot goes to a cake / ice cream / jam / honey / tahini ... when one fits (never for a reduction)
-            treat = next(((fid, q, f) for _o, _m, _l, _g, fid, q, f in scored if f["kind"] in TREATS), None)
+            treat = next(((fid, q, f) for _o, _fi, _m, _l, _g, fid, q, f in scored if f["kind"] in TREATS), None)
             if treat:
                 fid, q, f = treat
                 drop = next((i for i in range(len(out) - 1, -1, -1) if FOODS[out[i]["food"]]["id"] not in (prefer or [])), None)
