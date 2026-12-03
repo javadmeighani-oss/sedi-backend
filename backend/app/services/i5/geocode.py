@@ -48,9 +48,9 @@ def _key(address: str, city: Optional[str]) -> str:
     return " ".join(f"{address or ''} {city or ''}".split()).lower()
 
 
-def _default_fetch(url: str) -> Optional[bytes]:
+def _default_fetch(url: str, timeout: float = REQUEST_TIMEOUT) -> Optional[bytes]:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json", "Accept-Language": "fa,en"})
-    with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:  # noqa: S310 - fixed https host
+    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - fixed https host
         return resp.read(200_000) if resp.status == 200 else None
 
 
@@ -90,7 +90,11 @@ def geocode(address: Optional[str], city: Optional[str] = None, *, fetch: Option
             if wait > 0:
                 time.sleep(wait)
             _last_request = time.time()
-        point = _parse((fetch or _default_fetch)(url))
+        # Codex P2 (PR 248): a request never runs past the answer's budget - its timeout is what is LEFT of it
+        timeout = REQUEST_TIMEOUT if deadline is None else min(REQUEST_TIMEOUT, deadline - time.time())
+        if timeout < 0.5:
+            return None
+        point = _parse(fetch(url) if fetch else _default_fetch(url, timeout))
     except Exception:  # noqa: BLE001
         logger.info("geocode_failed")
         return None  # a network problem is not cached: the next answer may succeed

@@ -31,7 +31,7 @@ def _identity(name="استخر آزادی", address=ADDR, note=None):
     return cnd.VerifiedDirectoryIdentity(
         directory_record_id=0, entity_type="HOSPITAL", canonical_name=name, canonical_directory_key=name, specialty_or_service="استخر",
         city="تهران", province=None, source_system_label="web", record_state="ACTIVE", last_verified_at=None, endorsement_disclaimer="",
-        address=address, source_url="https://example.org/" + name, note=note)
+        address=address, source_url="https://www.paziresh24.com/center/pool-1", note=note)
 
 
 def _request(lang="fa", uid=7, entity=cnd.CareNavEntity.SERVICE):
@@ -114,7 +114,7 @@ def test_privacy_only_the_address_is_sent_never_the_home_point():
 @pytest.fixture()
 def home(monkeypatch):
     monkeypatch.setattr(user_places, "user_origin", lambda db, uid, purpose="home": HOME)
-    monkeypatch.setattr(geo, "_default_fetch", lambda url: _reply(35.7600, 51.4100))
+    monkeypatch.setattr(geo, "_default_fetch", lambda url, timeout=4.0: _reply(35.7600, 51.4100))
 
 
 @pytest.mark.parametrize("lang, needle", [("fa", "کیلومتر"), ("ar", "كم"), ("en", "km")])
@@ -132,7 +132,7 @@ def test_a_distance_never_replaces_an_existing_note_and_order_is_kept(home):
 def test_no_home_point_means_no_distance_and_no_lookup(monkeypatch):
     monkeypatch.setattr(user_places, "user_origin", lambda db, uid, purpose="home": None)
     calls = []
-    monkeypatch.setattr(geo, "_default_fetch", lambda url: calls.append(url))
+    monkeypatch.setattr(geo, "_default_fetch", lambda url, timeout=4.0: calls.append(url))
     ident = _identity()
     assert cnd._service_distances(object(), _request(), (ident,)) == (ident,) and calls == []
 
@@ -146,7 +146,7 @@ def test_only_services_and_only_signed_in_users(home):
 
 def test_an_unlocatable_address_leaves_the_place_unchanged(monkeypatch):
     monkeypatch.setattr(user_places, "user_origin", lambda db, uid, purpose="home": HOME)
-    monkeypatch.setattr(geo, "_default_fetch", lambda url: b"[]")
+    monkeypatch.setattr(geo, "_default_fetch", lambda url, timeout=4.0: b"[]")
     ident = _identity()
     assert cnd._service_distances(object(), _request(), (ident,)) == (ident,)
 
@@ -158,3 +158,20 @@ def test_any_failure_is_fail_open(monkeypatch):
     monkeypatch.setattr(user_places, "user_origin", boom)
     ident = _identity()
     assert cnd._service_distances(object(), _request(), (ident,)) == (ident,)
+
+
+def test_a_request_never_outlasts_the_remaining_budget(monkeypatch):
+    seen = []
+    monkeypatch.setattr(geo, "_default_fetch", lambda url, timeout=4.0: seen.append(timeout) or _reply(35.75, 51.41))
+    out = geo.distances_from(HOME, [(ADDR + " یک", "تهران")], budget=2.0)
+    assert out[0] is not None and seen and seen[0] <= 2.0 and seen[0] >= 0.5
+    seen.clear()
+    assert geo.geocode(ADDR + " دو", "تهران", deadline=__import__("time").time() + 0.6) is None and seen == []  # cannot fit: skipped
+
+
+def test_the_distance_reaches_the_service_card(home):
+    from backend.app.services.i5 import provider_links as pl
+
+    out = cnd._service_distances(object(), _request("fa"), (_identity(),))
+    cards = pl.links_for_identities(out, "fa", specialty="استخر", service=True)
+    assert cards and "کیلومتر" in cards[0]["note"]  # the card (rendered by the app under the place) carries it
