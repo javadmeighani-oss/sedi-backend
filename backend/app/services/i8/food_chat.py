@@ -138,7 +138,7 @@ def _report(db: Any, user_id: int, text: str, lang: str) -> Optional[str]:
 
     state = _state(db, user_id, lang)  # re-read: the meal is part of today now
     head = sedi_copy.t("today.food.logged", lang, items=items_text(items, lang), kcal=kcal)
-    line = progress_line(state.get("account") or {}, lang)
+    line = progress_line({**(state.get("account") or {}), "energy": state.get("energy") or {}}, lang)  # the range lives at state["energy"] (Codex P2, PR 251)
     if line:
         return head + "\n\n" + line
     energy = state.get("energy") or {}
@@ -192,11 +192,14 @@ def ei_kcal(text: str) -> Optional[int]:
 def handle(db: Any, user_id: int, text: str, lang: str) -> Optional[str]:
     """Sedi's deterministic answer for a meal report / an eat question, or None."""
     try:
-        if is_meal_report(text):
-            return _report(db, user_id, text, lang)
-        if is_eat_question(text):
-            return _ask_answer(db, user_id, text, lang)
-        return None
+        report, question = is_meal_report(text), is_eat_question(text)
+        if not (report or question):
+            return None
+        from backend.app.services.i8 import body_model as bm
+
+        if bm.eating_disorder_signs(text):  # Codex P1, PR 251: the current message's own signal stops counting even when it could not be stored (no consent to write)
+            return sedi_copy.t("today.energy.withheld.ed", lang) if question else None
+        return _report(db, user_id, text, lang) if report else _ask_answer(db, user_id, text, lang)
     except Exception:  # noqa: BLE001
         logger.info("food_chat_failed")
         try:

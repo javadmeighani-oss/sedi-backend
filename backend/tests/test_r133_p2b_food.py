@@ -277,3 +277,38 @@ def test_the_chart_series_carries_the_intake(monkeypatch):
     assert out["summary"]["intake_kcal"] == 1500 and out["summary"]["logged_days"] == 2
     weekly = pg.series(None, 1, 365)
     assert sum(p["intake_kcal"] for p in weekly["points"]) == 1500  # nothing lost by bucketing
+
+
+# --- Codex round 1 (PR 251) ------------------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("text, food, qty", [
+    ("I had 2 slices of bread", "whole_bread", 2.0),
+    ("I ate 2 slices of pizza", "pizza_slice", 2.0),
+    ("ate two glasses of milk", "milk", 2.0),
+    ("۲ قاشق برنج خوردم", "polo", 0.15),  # two spoons of rice = 30 g of a 200 g plate, never two plates
+    ("۳ لیوان دوغ خوردم", "doogh", 3.0),
+    ("I had 1 spoonful of honey", "honey", 1.0),  # the honey portion IS a spoon
+    ("یک مشت گردو خوردم", "walnut", 1.0),
+    ("2 cups of yogurt", "yogurt", 2.0),  # 2 x 200 g = 2 portions of 200 g
+])
+def test_units_are_converted_and_english_of_is_understood(text, food, qty):
+    found = fe.find(text)
+    assert found and found[0]["food"] == food and found[0]["qty"] == pytest.approx(qty, abs=0.01)
+
+
+def test_a_spoon_of_rice_is_a_few_kcal_not_a_meal():
+    assert fe.energy(fe.find("۲ قاشق برنج خوردم")) < 60
+
+
+def test_the_meal_acknowledgement_carries_the_range_progress(world):
+    out = say(world, "ناهار قورمه سبزی با برنج خوردم")
+    low, high = world.energy["low"], world.energy["high"]
+    assert str(low) in out and str(high) in out  # the day's range sentence, not only the meal itself
+
+
+@pytest.mark.parametrize("text", ["I am afraid of gaining weight, what should I eat for 200 calories?", "من از چاق شدن می‌ترسم، چی بخورم؟"])
+def test_the_current_messages_eating_disorder_signal_withholds_food_even_when_not_stored(world, text):
+    world.allergies = "none"  # the signal could not be stored (the energy state is NOT withheld here)
+    assert world.energy["state"] == "ok"
+    out = say(world, text, "en" if text[0] == "I" else "fa")
+    assert out == sedi_copy.t("today.energy.withheld.ed", "en" if text[0] == "I" else "fa") and "200" not in out
+    assert say(world, "I starve myself, I ate rice today", "en") is None and world.meals == []
