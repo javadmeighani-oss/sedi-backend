@@ -1010,6 +1010,7 @@ class IntelligenceOrchestrator:
             rollout_mode=rollout_mode,
         )
         extra_reason_codes: list[str] = []
+        _place_resumed = False  # R-131 am.1: this turn continues a physiotherapy search after the user saved the home point
 
         # 1) initialize_request
         t0 = time.perf_counter()
@@ -1325,6 +1326,10 @@ class IntelligenceOrchestrator:
             message = self._continue_specialist_offer(ctx, authenticated_user_id, message, lang)
             # J3-c: «which kind of doctor / why?» was asked first; the answer completes THAT doctor request.
             message = self._continue_care_nav_interview(ctx, authenticated_user_id, message, lang)
+            # R-131 am.1: the user was asked to save the home point, did it, and says so -> the precise search is run now.
+            from backend.app.services.i5 import place_prompt as _place_prompt
+
+            message, _place_resumed = _place_prompt.resume(self._db, authenticated_user_id, message, lang)
             # R-114 / R-115: an incomplete doctor request is completed from MEMORY (problem, stored place, insistence) - never re-asked.
             _memory_req = self._memory_first_request(authenticated_user_id, message, lang)
             _memory_notes: tuple = ()
@@ -1811,6 +1816,11 @@ class IntelligenceOrchestrator:
                     extra_reason_codes.append("R109_CARE_JOURNEY")
                 if _memory_notes and directory_message:
                     directory_message = chr(10).join(_memory_notes) + chr(10) * 2 + directory_message  # where the place came from, the other problem
+                from backend.app.services.i5 import place_prompt as _place_prompt
+
+                directory_message = _place_prompt.decorate(
+                    self._db, authenticated_user_id, directory_message,
+                    (_memory_req.tier_text if _memory_req is not None and _memory_req.tier_text else message), lang, resumed=_place_resumed)  # R-131 am.1
                 skip_generator = True
                 clarification_message = None
 

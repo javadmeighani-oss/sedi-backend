@@ -134,3 +134,17 @@ def user_origin(db: Session, user_id: Optional[int], purpose: str = "home") -> O
         if point:
             return float(point["lat"]), float(point["lon"])
     return None
+
+
+def place_set_at(db: Session, user_id: Optional[int], label: str = "home") -> Optional[datetime]:
+    """When the user saved (and confirmed) the ``label`` place, as a naive UTC time; None = not set / no consent."""
+    if not user_id:
+        return None
+    point = _read_all(db, int(user_id)).get(label)
+    try:
+        moment = datetime.fromisoformat(str(point.get("set_at"))) if point else None
+        if moment is None:
+            return None
+        return moment.astimezone(timezone.utc).replace(tzinfo=None) if moment.tzinfo else moment
+    except (TypeError, ValueError):
+        return None
