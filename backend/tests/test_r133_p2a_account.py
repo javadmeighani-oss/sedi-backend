@@ -127,7 +127,16 @@ def test_the_account_counts_what_is_done_and_what_is_left():
     state = {"energy": _lose(), "today": {"target_activity_kcal": 100, "done_activity_kcal": 120, "ahead": False}}
     acc = ea.account(state, {"burn_share": 0.4})
     target = acc["burn"]["target_kcal"]
-    assert target == max(acc["energy"]["burn_extra_kcal"], 100) and acc["burn"]["done_kcal"] == 120 and acc["burn"]["left_kcal"] == target - 120
+    assert target == max(acc["energy"]["burn_extra_kcal"], 100 + 120) and acc["burn"]["done_kcal"] == 120 and acc["burn"]["left_kcal"] == target - 120
+
+
+def test_completed_exercise_is_not_subtracted_twice_from_an_already_remaining_target():
+    """Codex P2 (PR 250): ``target_activity_kcal`` is already the LEFT part - a maintenance user who did 60 kcal and has 100 left has 100 left, not 40."""
+    state = {"energy": _lose(goal="maintain"), "today": {"target_activity_kcal": 100, "done_activity_kcal": 60, "ahead": False}}
+    acc = ea.account(state, {"burn_share": 0.4})
+    assert acc["burn"] == {"target_kcal": 160, "done_kcal": 60, "left_kcal": 100}
+    done_all = {"energy": _lose(goal="maintain"), "today": {"target_activity_kcal": 0, "done_activity_kcal": 160, "ahead": True}}
+    assert ea.account(done_all, {"burn_share": 0.4})["burn"]["left_kcal"] is None
 
 
 @pytest.mark.parametrize("lang", ["fa", "ar", "en"])

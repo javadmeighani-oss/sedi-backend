@@ -44,9 +44,11 @@ def account(state: dict, stored: dict) -> dict:
     t = state.get("today") or {}
     if energy.get("state") == "withheld":  # an eating-disorder signal / a child: no calorie figure of any kind, burning included
         return {"energy": energy, "share": share, "burn": {"target_kcal": None, "done_kcal": None, "left_kcal": None}}
-    target = max(int(energy.get("burn_extra_kcal") or 0), int(t.get("target_activity_kcal") or 0))
     done = int(t.get("done_activity_kcal") or 0)
-    left = 0 if t.get("ahead") and not energy.get("burn_extra_kcal") else max(0, target - done)
+    # ``target_activity_kcal`` is what is LEFT of the movement target (the minutes already done are subtracted there), so the whole day's target is left + done
+    # (Codex P2, PR 250); the extra burn of a shared reduction is a whole-day figure.
+    target = max(int(energy.get("burn_extra_kcal") or 0), int(t.get("target_activity_kcal") or 0) + done)
+    left = max(0, target - done)
     return {"energy": energy, "share": share,
             "burn": {"target_kcal": target or None, "done_kcal": done or None, "left_kcal": left or None}}
 
