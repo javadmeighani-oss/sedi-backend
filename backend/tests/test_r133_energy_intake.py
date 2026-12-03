@@ -319,3 +319,35 @@ def test_a_disclosure_followed_by_a_question_is_remembered(text):
 @pytest.mark.parametrize("text", ["Do I have anorexia?", "What is anorexia? Tell me more.", "My sister has anorexia. What can I do?", "I do not have anorexia. Thanks."])
 def test_questions_negations_and_other_people_are_still_not_disclosures(text):
     assert eb.is_self_disclosure(text) is False
+
+
+# --- Codex round 3 (PR 249) ---------------------------------------------------------------------------------------------------------------------
+def test_each_value_comes_from_its_own_statement(world):
+    out = tc.handle(object(), 7, "I am 30, my weight is 70 kg", "en")
+    assert world.profile["weight_kg"] == 70.0 and world.profile["birth_year"] == YEAR - 30 and out
+
+
+@pytest.mark.parametrize("text, kg", [("I weigh 150 pounds", 68.0), ("I weigh 150 lb", 68.0), ("وزنم ۱۵۰ پوند است", 68.0)])
+def test_pounds_are_converted_to_kilograms(world, text, kg):
+    tc.handle(object(), 7, text, "en")
+    assert world.profile["weight_kg"] == kg
+
+
+@pytest.mark.parametrize("text", ["my height is 6 feet", "my height is 70 inches", "قدم ۷۰ اینچ است"])
+def test_lengths_in_feet_or_inches_are_never_taken_for_centimetres(world, text):
+    tc.handle(object(), 7, text, "en")
+    assert world.profile["height_cm"] is None
+
+
+@pytest.mark.parametrize("text, want", [("I do not want to lose weight", None), ("maintain, not lose", "maintain"), ("I don't want to gain weight", None),
+                                        ("نمی‌خوام لاغر بشم", None), ("حفظ وزن، نه کاهش", "maintain"), ("I want to lose weight", "lose"), ("لا أريد إنقاص الوزن", None)])
+def test_a_refused_goal_is_never_chosen(text, want):
+    assert ei.parse_goal(text) == want
+
+
+def test_a_negated_goal_answer_does_not_reduce_the_budget(world):
+    world.profile.update(sex="male", birth_year=YEAR - 35, height_cm=175, weight_kg=70.0)
+    world.stored.update(day="sit")
+    world.last_reply = sedi_copy.t("today.energy.ask.goal", "en")
+    tc.handle(object(), 7, "I do not want to lose weight", "en")
+    assert world.stored["goal"] == "maintain"

@@ -130,8 +130,17 @@ def parse_day(text: str) -> Optional[str]:
     return None
 
 
+_NEG_GOAL = re.compile(
+    r"(?:\b(?:not|no|never|don['’]t|do\s+not|dont|without)\b[^,.;]{0,25}?(?:lose|slim|cut|diet|gain|bulk|muscle)\w*|"
+    r"(?:نمی\s*[‌ ]?(?:خوام|خواهم)|نه|بدون)[^،,.]{0,25}?(?:لاغر|کاهش|افزایش|چاق|عضله)\S*|"
+    r"(?:لا|لست|لم)\s+(?:أريد|اريد|أرغب)?[^،,.]{0,25}?(?:إنقاص|انقاص|أخسر|اخسر|زيادة|أزيد|ازيد))",
+    re.I,
+)
+
+
 def parse_goal(text: str) -> Optional[str]:
     t = " ".join((text or "").lower().split())
+    t = _NEG_GOAL.sub(" ", t)  # «I do not want to lose weight» / «maintain, not lose» - a refused goal is never chosen (Codex P2, PR 249)
     if re.search(r"(?:لاغر|کاهش\s*وزن|وزن\s*(?:کم|کمتر)|چربی|\blose\b|\bslim\b|\bcut(?:ting)?\b|\bdiet\b|إنقاص|انقاص|أخسر|اخسر|نحافة)", t):
         return "lose"
     if re.search(r"(?:افزایش\s*وزن|چاق\s*شم|وزن\s*بگیرم|عضله|حجم|\bgain\b|\bbulk\b|\bmuscle\b|زيادة\s*الوزن|زيادة|أزيد|ازيد)", t):
@@ -160,18 +169,45 @@ _STATEMENTS = (
 )
 
 
-def _statement(text: str) -> Optional[tuple]:
-    """(item, value) of a short self-contained statement, else None."""
+_POUNDS = re.compile(r"(?:\blbs?\b|\bpounds?\b|پوند|رطل)", re.I)
+_UNSUPPORTED_LENGTH = re.compile(r"(?:\bfeet\b|\bfoot\b|\bft\b|\binch(?:es)?\b|اینچ|فوت|قدم\s+و)", re.I)
+
+
+def _value_of(item: str, match: "re.Match", text: str) -> Optional[Any]:
+    """The value of THIS matched statement (never the first number of the whole message - Codex P2, PR 249), with its unit honoured."""
+    numbers = [g for g in match.groups() if g]
+    if not numbers:
+        return None
+    n = float(numbers[0].replace(",", "."))
+    if item == "weight":
+        if _POUNDS.search(text):
+            n *= 0.45359237  # pounds -> kilograms
+        return round(n, 1) if eb.WEIGHT_LIMITS[0] <= n <= eb.WEIGHT_LIMITS[1] else None
+    if item == "height":
+        if _UNSUPPORTED_LENGTH.search(text):
+            return None  # never a guess: feet / inches are not centimetres
+        if 0.9 <= n <= 2.4:
+            n *= 100.0
+        return float(round(n)) if eb.HEIGHT_LIMITS[0] <= n <= eb.HEIGHT_LIMITS[1] else None
+    if item == "age":
+        return parse_age(numbers[0])
+    return None
+
+
+def _statements(text: str) -> list:
+    """[(item, value), ...] of a short first-person statement («I am 30, my weight is 70 kg» gives both); [] when it is not one."""
     t = " ".join((text or "").split())
     t = re.sub(r"^(?:نه|خیر|no|nope|لا)[\s,،.!]+", "", t, flags=re.I)  # «نه، وزنم ۷۲ است» = a correction, not a negation
     if len(t.split()) > MAX_WORDS or "?" in t or "؟" in t or eb._NOT_SELF.search(t):  # not a question, not a negation, not about another person (Codex P2, PR 249)
-        return None
+        return []
+    out = []
     for item, rx in _STATEMENTS:
-        if rx.search(t.translate(_DIGITS)):
-            value = _PARSERS[item](t)
+        m = rx.search(t.translate(_DIGITS))
+        if m:
+            value = _value_of(item, m, t)
             if value is not None:
-                return item, value
-    return None
+                out.append((item, value))
+    return out
 
 
 # ---- the open question (Sedi's own previous turn) ------------------------------------------------------------------------------------------------
@@ -299,13 +335,14 @@ def handle(db: Any, user_id: int, text: str, lang: str) -> Optional[str]:
                 bound = (open_item, value)
             elif open_item in ("age", "height", "weight") and _num(text) is not None:  # a number that cannot be right: ask again, never record
                 return sedi_copy.t("today.energy.recheck", lang) + " " + _ask(open_item, lang)
-        statement = bound or _statement(text)
-        if statement:
-            item, value = statement
-            _record(db, user_id, item, value)
+        statements = [bound] if bound else _statements(text)
+        if statements:
+            for item, value in statements:
+                _record(db, user_id, item, value)
+            acks = " ".join(_ack(item, value, lang) for item, value in statements)
             if not bound and not is_calorie_question(text):  # a statement outside the energy conversation: recorded and acknowledged, nothing more
-                return _ack(item, value, lang)
-            return _answer(db, user_id, lang, prefix=_ack(item, value, lang) + "\n\n")
+                return acks
+            return _answer(db, user_id, lang, prefix=acks + "\n\n")
         if is_calorie_question(text):
             from backend.app.services.i8 import body_model as bm
 
