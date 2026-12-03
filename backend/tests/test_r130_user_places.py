@@ -41,16 +41,16 @@ def test_a_precise_point_is_saved_rounded_to_five_decimals_and_read_back(store):
 
 @pytest.mark.parametrize("args, code", [(("garden", 35.7, 51.5, 10), "LABEL_INVALID"), (("home", 0.0, 0.0, 10), "COORDS_INVALID"),
                                         (("home", 95.0, 51.5, 10), "COORDS_INVALID"), (("home", "x", 51.5, 10), "COORDS_INVALID"),
-                                        (("home", 35.7, 51.5, 80.0), "ACCURACY_LOW"), (("home", 35.7, 51.5, -1), "ACCURACY_LOW")])
+                                        (("home", 35.7, 51.5, 130.0), "ACCURACY_LOW"), (("home", 35.7, 51.5, -1), "ACCURACY_LOW")])
 def test_bad_points_are_refused(store, args, code):
     with pytest.raises(up.PlaceError, match=code):
         up.set_place(object(), 7, *args)
     assert store == {}
 
 
-def test_an_unknown_accuracy_is_allowed_and_fifty_metres_is_the_limit(store):
+def test_an_unknown_accuracy_is_allowed_and_a_hundred_metres_is_the_limit(store):
     up.set_place(object(), 7, "home", 35.7, 51.5, None)
-    up.set_place(object(), 7, "work", 35.7, 51.5, 50.0)
+    up.set_place(object(), 7, "work", 35.7, 51.5, 100.0)
     assert {p["label"] for p in up.list_places(object(), 7)} == {"home", "work"}
 
 
@@ -149,7 +149,7 @@ def test_set_list_and_delete_a_place_without_ever_returning_the_point(client, db
     r = client.put("/user/places/home", json={"lat": 35.73012, "lon": 51.53011, "accuracy_m": 9.5}, headers=_auth(u.id))
     assert r.status_code == 200 and set(r.json()["data"]) == {"label", "set_at"}
     body = client.get("/user/places", headers=_auth(u.id)).json()["data"]
-    assert [p["label"] for p in body["places"]] == ["home"] and body["max_accuracy_m"] == 50.0
+    assert [p["label"] for p in body["places"]] == ["home"] and body["max_accuracy_m"] == 100.0
     assert "35.73" not in json.dumps(body) and "51.53" not in json.dumps(body)
     assert client.delete("/user/places/home", headers=_auth(u.id)).json()["data"] == {"removed": True}
     assert client.get("/user/places", headers=_auth(u.id)).json()["data"]["places"] == []

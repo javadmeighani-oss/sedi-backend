@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 DOMAIN, KEY = "social", "places"
 LABELS = ("home", "work")
-MAX_ACCURACY_M = 50.0
+MAX_ACCURACY_M = 100.0  # Javad 2026-12-04: 100 m (indoors 50 m was rarely reachable; distances are shown in km)
 _LABEL_TEXT = {"home": "خانه", "work": "محل کار"}
 
 
