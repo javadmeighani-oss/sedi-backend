@@ -447,6 +447,13 @@ async def chat(
         from backend.app.core.conversation.memory import ConversationMemory
 
         override = detect_and_handle_user_settings_command(user.id, message, db, language=response_language)
+        if override is None:  # R-126 P3a: the «امروز» model in the chat - a report is recorded once, «what is my target today?» is answered (no model)
+            from backend.app.services.chat_commands import ChatResponseOverride
+            from backend.app.services.i8.today_chat import handle as _today_chat
+
+            _today_text = _today_chat(db, user.id, message, response_language)
+            if _today_text:
+                override = ChatResponseOverride(assistant_message=_today_text)
         if override is not None:
             mem_obj = None
             try:
