@@ -1595,6 +1595,26 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'لم يبقَ في هذه القوائم طبيب آخر بهذه المواصفات. اذكر اسم مدينة أو حي قريب وسأبحث هناك.',
         'en': 'No other doctor with these details is left in those lists. Tell me a nearby city or neighbourhood and I will search there.',
     },
+    'care_nav.distance': {
+        'fa': 'حدود {km} کیلومتر تا {area}.',
+        'ar': 'حوالي {km} كم من {area}.',
+        'en': 'About {km} km from {area}.',
+    },
+    'care_nav.distance_home': {
+        'fa': 'حدود {km} کیلومتر تا محل سکونتت.',
+        'ar': 'حوالي {km} كم من مكان سكنك.',
+        'en': 'About {km} km from where you live.',
+    },
+    'care_nav.distance_lt1': {
+        'fa': 'کمتر از یک کیلومتر تا {area}.',
+        'ar': 'أقل من كيلومتر واحد من {area}.',
+        'en': 'Less than a kilometre from {area}.',
+    },
+    'care_nav.distance_lt1_home': {
+        'fa': 'کمتر از یک کیلومتر تا محل سکونتت.',
+        'ar': 'أقل من كيلومتر واحد من مكان سكنك.',
+        'en': 'Less than a kilometre from where you live.',
+    },
     'care_nav.worth_far': {
         'fa': 'از محله‌ات دورتر است، ولی با امتیاز {rating} از {count} نظر بیماران، ارزش ویزیت دارد.',
         'ar': 'أبعد عن حيّك، لكنه يستحق الزيارة بتقييم {rating} من {count} رأياً للمرضى.',

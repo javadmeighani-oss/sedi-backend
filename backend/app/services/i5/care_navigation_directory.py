@@ -778,6 +778,30 @@ def _reader_identities(request: "CareNavRequest") -> tuple[VerifiedDirectoryIden
     return _identities_from_rows(rows, request) if rows else ()
 
 
+def _km_text(km: float, lang: str) -> str:
+    """R-129: «حدود ۳٫۵» / «about 3.5» - whole kilometres from 10 km up, a decimal below; the Persian/Arabic decimal sign."""
+    value = f"{km:.0f}" if km >= 10 else f"{km:.1f}".rstrip("0").rstrip(".")
+    return value if lang == "en" else value.replace(".", "٫")
+
+
+def _note_of(r: Mapping[str, Any], request: "CareNavRequest") -> Optional[str]:
+    """R-129: the distance from the user's neighbourhood (never a guess: only when both points are on the map) + the «worth the trip» line."""
+    lang = _lk((request.language or "en").lower())
+    parts = []
+    km = r.get("distance_km")
+    if isinstance(km, (int, float)):
+        area = " ".join(str(request.area or "").split())
+        if km < 1:
+            parts.append(sedi_copy.t("care_nav.distance_lt1", lang, area=area) if area else sedi_copy.t("care_nav.distance_lt1_home", lang))
+        elif area:
+            parts.append(sedi_copy.t("care_nav.distance", lang, km=_km_text(float(km), lang), area=area))
+        else:
+            parts.append(sedi_copy.t("care_nav.distance_home", lang, km=_km_text(float(km), lang)))
+    if r.get("worth_far") and r.get("rating_avg"):
+        parts.append(sedi_copy.t("care_nav.worth_far", lang, rating=f"{float(r['rating_avg']):g}", count=r.get("rating_count") or 0))
+    return " ".join(parts) or None
+
+
 def _identities_from_rows(results: Sequence[Mapping[str, Any]], request: "CareNavRequest") -> tuple[VerifiedDirectoryIdentity, ...]:
     kind = "DOCTOR" if (request.entity is CareNavEntity.SPECIALIST or any(r.get("_key") for r in results)) else (
         "LABORATORY" if request.entity is CareNavEntity.LABORATORY else (
@@ -808,8 +832,7 @@ def _identities_from_rows(results: Sequence[Mapping[str, Any]], request: "CareNa
             next_turn=r.get("next_turn"),
             checked_on=r.get("checked_on"),
             why=tuple(r.get("why") or ()),
-            note=(sedi_copy.t("care_nav.worth_far", _lk((request.language or "en").lower()), rating=f"{float(r['rating_avg']):g}",
-                              count=r.get("rating_count") or 0) if r.get("worth_far") and r.get("rating_avg") else None),
+            note=_note_of(r, request),
         )
         for r in results
     )
