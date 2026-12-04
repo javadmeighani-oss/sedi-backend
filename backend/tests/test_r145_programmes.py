@@ -334,3 +334,10 @@ def test_a_refused_feedback_leaves_no_completion_behind(w):
         pg.record_done(_Db(), 1, p["id"], "i1", feedback="meh")
     assert e.value.code == "RATING_INVALID"
     assert not [m for et, m in w.ledger if et == td.LEDGER_ACTIVITY]
+
+
+def test_the_card_carries_readable_item_names_in_the_users_language(w):
+    walk = pg.create_programme(_Db(), 1, **_walk())
+    card = pg.view(_Db(), 1, walk, lang="en")
+    assert card["items"][0]["name"] and card["items"][0]["name"] == bm.name("activity", "walking", "en")
+    assert pg.view(_Db(), 1, walk, lang="fa")["items"][0]["name"] == bm.name("activity", "walking", "fa")

@@ -472,7 +472,8 @@ def lifestyle_programmes(
 
     if domain is not None and domain not in pg.DOMAINS:
         raise HTTPException(status_code=422, detail="DOMAIN_INVALID")
-    return APIResponse(ok=True, data={"programmes": pg.list_programmes(db, auth_user.id, domain)})
+    lang = (getattr(auth_user, "preferred_language", None) or "fa")
+    return APIResponse(ok=True, data={"programmes": pg.list_programmes(db, auth_user.id, domain, lang=lang)})
 
 
 @router.get("/programmes/{programme_id}/progress", response_model=APIResponse)
