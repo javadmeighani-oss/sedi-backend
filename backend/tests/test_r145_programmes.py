@@ -46,12 +46,12 @@ def w(monkeypatch):
 
     def rows(db, uid, event_type, first, last):
         out = []
-        for et, meta in world.ledger:
+        for seq, (et, meta) in enumerate(world.ledger):
             if et != event_type:
                 continue
             d = date.fromisoformat(meta["day"])
             if first <= d <= last:
-                out.append({**meta, "_day": d})
+                out.append({**meta, "_day": d, "_seq": seq})
         return out
 
     monkeypatch.setattr(td, "_rows", rows)
@@ -318,3 +318,19 @@ def test_every_programme_text_exists_in_three_languages():
                 "programme.feedback.pain", "programme.summary.week", "programme.summary.new"):
         for lang in ("fa", "ar", "en"):
             assert sedi_copy.t(key, lang, title="x", percent=1)
+
+
+def test_the_newest_report_wins_across_programme_and_free_feedback_on_the_same_day(w):
+    p = pg.create_programme(_Db(), 1, **_walk())
+    pg.add_feedback(_Db(), 1, p["id"], "easy")
+    pg.add_feedback(_Db(), 1, p["id"], "easy")
+    _mark(w, TODAY.isoformat(), "pain")  # the free report came LAST, so it decides - not the programme rows that were read second
+    assert bo.feedback_scale(_Db(), 1, TODAY) == bo.SCALE_DOWN
+
+
+def test_a_refused_feedback_leaves_no_completion_behind(w):
+    p = pg.create_programme(_Db(), 1, **_walk())
+    with pytest.raises(pg.ProgrammeError) as e:
+        pg.record_done(_Db(), 1, p["id"], "i1", feedback="meh")
+    assert e.value.code == "RATING_INVALID"
+    assert not [m for et, m in w.ledger if et == td.LEDGER_ACTIVITY]

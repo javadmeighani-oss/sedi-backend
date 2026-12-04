@@ -305,6 +305,8 @@ def record_done(db: Session, user_id: int, programme_id: str, item_key: str, *, 
                 channel: str = "schedule", now: Optional[datetime] = None) -> dict:
     """The user did one item of the programme: ONE ledger row through the same owners as a free report (so the general chart, the
     day's energy account and I7 see it) tagged with the programme, then the optional feedback on the card. Returns ``{"report"}``."""
+    if feedback and feedback not in RATINGS:  # refuse BEFORE the ledger row is written, so a refused call leaves nothing behind
+        raise ProgrammeError("RATING_INVALID")
     programme = find(db, user_id, programme_id)
     if programme is None:
         raise ProgrammeError("PROGRAMME_NOT_FOUND")

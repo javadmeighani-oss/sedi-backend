@@ -78,12 +78,12 @@ def feedback_scale(db, user_id: int, today) -> float:
         from backend.app.services.i8 import today as td
 
         first = today - timedelta(days=13)
-        marks = [(r["_day"], r["feedback"]) for r in td._rows(db, int(user_id), td.LEDGER_ACTIVITY, first, today) if r.get("feedback")]
-        marks += [(r["_day"], r["rating"]) for r in td._rows(db, int(user_id), pg.LEDGER_FEEDBACK, first, today) if r.get("rating") and r.get("domain") == "exercise"]
-        marks.sort(key=lambda m: m[0])
+        marks = [((r["_day"], r.get("_seq", 0)), r["feedback"]) for r in td._rows(db, int(user_id), td.LEDGER_ACTIVITY, first, today) if r.get("feedback")]
+        marks += [((r["_day"], r.get("_seq", 0)), r["rating"]) for r in td._rows(db, int(user_id), pg.LEDGER_FEEDBACK, first, today) if r.get("rating") and r.get("domain") == "exercise"]
+        marks.sort(key=lambda m: m[0])  # (local day, ledger id): the real chronological order across both sources
         if not marks:
             return 1.0
-        last_day, last = marks[-1]
+        (last_day, _), last = marks[-1]
         if last in HARD_FEEDBACK and (today - last_day).days <= 7:
             return SCALE_DOWN
         if len(marks) >= 2 and last == "easy" and marks[-2][1] == "easy":

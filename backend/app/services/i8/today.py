@@ -246,6 +246,7 @@ def _rows(db: Session, user_id: int, event_type: str, first_day: date, last_day:
                 continue
             if first_day <= d <= last_day:
                 meta["_day"] = d
+                meta["_seq"] = int(row.id)  # ledger order inside a day (one table, so comparable across event types)
                 out.append(meta)
     except Exception:  # noqa: BLE001
         logger.info("lifestyle_rows_read_failed")
