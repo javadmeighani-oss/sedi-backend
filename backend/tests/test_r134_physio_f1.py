@@ -225,3 +225,30 @@ def test_journey_text_replaces_routine_care_by_the_red_flag_line(lang):
 def test_journey_text_without_a_flag_is_unchanged():
     assert journey.journey_text("fa", "msk", new_journey=True, request_text="زانوم درد می‌کند") == journey.journey_text("fa", "msk", new_journey=True)
     assert journey.journey_text("fa", "msk", new_journey=False, request_text="کنترل ادرار ندارم") == sedi_copy.t("journey.status_only", "fa")
+
+
+# --- a DENIED symptom is not a red flag (Codex P2, PR 254) ----------------------------------------------------------------------------------------
+DENIED = [
+    "I fell but my arm is not deformed and I can walk",
+    "I have no saddle numbness",
+    "My knee is swollen but I have no fever",
+    "my knee is red and warm but without fever",
+    "I fell and my leg is not deformed",
+    "زانویم ورم کرده و داغ است ولی تب ندارم",
+    "بی‌حسی بین پاها ندارم",
+    "زمین خوردم ولی کج نشده و راه می‌روم",
+    "پایم بی‌حس نیست و ضعف ندارم",
+    "الركبة حمراء وساخنة ولكن لا يوجد حمى",
+    "I have no problem controlling my bladder",
+]
+
+
+@pytest.mark.parametrize("text", DENIED)
+def test_a_denied_symptom_raises_no_flag(text):
+    assert msk_guard.level(text) is None, text
+
+
+def test_a_denial_of_one_symptom_does_not_hide_another():
+    assert msk_guard.level("I have no fever but after the fall my arm looks deformed") == "urgent"
+    assert msk_guard.level("تب ندارم ولی کنترل ادرار ندارم") == "urgent"
+    assert msk_guard.level("my knee is swollen and hot, no cough but I have a fever") == "soon"

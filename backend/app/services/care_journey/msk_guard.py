@@ -35,6 +35,20 @@ def _gap(n: int) -> str:
     return r"(?:\s+\S+){0," + str(n) + r"}\s+"
 
 
+def _n(pattern: str) -> tuple:
+    """A SYMPTOM component: when the user denies it («no fever», «تب ندارم», «not deformed») it does not count (Codex P2, PR 254)."""
+    return (pattern, True)
+
+
+# a denial right BEFORE the symptom word («no saddle numbness», «without fever», «not deformed», «بدون تب», «لا يوجد خدر») or right AFTER it
+# («تب ندارم», «بی‌حسی نیست», «کج نشده»). Loss-of-ability phrases («can't control», «نمی‌توانم»…) are never denials of a symptom.
+_PRE_DENY_WORDS = ("not", "no", "without", "never", "isn't", "isn’t", "isn t", "aren't", "aren’t", "wasn't", "wasn’t", "doesn't", "doesn’t", "don't have",
+                   "don’t have", "dont have", "didn't have", "didn’t have", "neither", "nor", "بدون", "هیچ", "نه", "لا", "لا يوجد", "ليس", "ليست", "بلا", "لم", "ما فيش")
+_POST_DENY_WORDS = ("ندارم", "ندارد", "نیست", "نیستم", "نشده", "نشد", "نبود", "نداشتم", "ندارد", "لا يوجد", "غير موجود", "ليس موجودا")
+_PRE_WINDOW = 18
+_POST_WINDOW = 16
+
+
 def _build() -> dict:
     bladder = _alt(("ادرار", "ادرارم", "مدفوع", "مدفوعم", "مثانه", "مثانم", "روده", "bladder", "bowel", "bowels", "urine", "stool", "البول", "البراز", "المثانة",
                     "الامعاء", "الأمعاء"))
@@ -77,13 +91,14 @@ def _build() -> dict:
     f = re.I
     return {
         "_combos": {
-            "sudden_weakness": [[sudden, weakness, limb]],
+            "sudden_weakness": [[sudden, _n(weakness), limb]],
             "foot_drop": [[foot_drop]],
-            "trauma_deformity": [[trauma, deform_words], [trauma, unable_stand]],
-            "hot_joint_fever": [[fever, joint, hot]],
-            "night_weight_loss": [[night, wloss]],
+            "trauma_deformity": [[trauma, _n(deform_words)], [trauma, unable_stand]],
+            "hot_joint_fever": [[_n(fever), joint, hot]],
+            "night_weight_loss": [[night, _n(wloss)]],
         },
-        "_single": {"bladder_bowel": re.compile(bladder_bowel, f), "saddle": re.compile(saddle, f)},
+        "_single": {"bladder_bowel": (re.compile(bladder_bowel, f), False), "saddle": (re.compile(saddle, f), True)},
+        "_deny": (re.compile(_alt(_PRE_DENY_WORDS) + r"\s*$", f), re.compile(r"^\s*" + _alt(_POST_DENY_WORDS), f)),
     }
 
 
@@ -99,9 +114,21 @@ def _compiled() -> dict:
         built = _build()
         combos = {}
         for name, groups in built["_combos"].items():
-            combos[name] = [[re.compile(p, re.I) for p in group] for group in groups]
-        _RX = {"single": built["_single"], "combos": combos}
+            combos[name] = [[(re.compile(c[0] if isinstance(c, tuple) else c, re.I), isinstance(c, tuple)) for c in group] for group in groups]
+        _RX = {"single": built["_single"], "combos": combos, "deny": built["_deny"]}
     return _RX
+
+
+def _present(pattern: "re.Pattern", negatable: bool, t: str, deny: tuple) -> bool:
+    """Does the (folded) clause report this component? A SYMPTOM component that is denied everywhere it appears does not count."""
+    for m in pattern.finditer(t):
+        if not negatable:
+            return True
+        before = t[max(0, m.start() - _PRE_WINDOW):m.start()]
+        after = t[m.end():m.end() + _POST_WINDOW]
+        if not (deny[0].search(before) or deny[1].search(after)):
+            return True
+    return False
 
 
 def flags(text: Optional[str]) -> tuple[str, ...]:
@@ -118,12 +145,12 @@ def flags(text: Optional[str]) -> tuple[str, ...]:
             t = fold(clause)
             if not t:
                 continue
-            for name, pattern in rx["single"].items():
-                if name not in found and pattern.search(t):
+            for name, (pattern, negatable) in rx["single"].items():
+                if name not in found and _present(pattern, negatable, t, rx["deny"]):
                     found.append(name)
             for name, groups in rx["combos"].items():
                 flag = _ALIAS.get(name, name)
-                if flag not in found and any(all(p.search(t) for p in group) for group in groups):
+                if flag not in found and any(all(_present(p, n, t, rx["deny"]) for p, n in group) for group in groups):
                     found.append(flag)
         return tuple(found)
     except Exception:  # noqa: BLE001
