@@ -365,12 +365,24 @@ def _adherence(db: Session, user_id: int, programme: dict, today: date, days: in
     return {"planned": planned, "done": done, "percent": None if planned <= 0 else min(100, int(round(100.0 * done / planned)))}
 
 
-def view(db: Session, user_id: int, programme: dict, *, today: Optional[date] = None, weight: Optional[float] = None, now: Optional[datetime] = None) -> dict:
-    """The card: the programme with the session kcal of every item and its weekly / monthly progress percent."""
+def _item_name(programme: dict, item: dict, lang: str) -> str:
+    """The words the card shows for one item: the activity name, or the foods of the meal (catalog names in the user's language)."""
+    try:
+        if programme["domain"] == "nutrition":
+            names = [fe.name(f.get("food"), lang) for f in item.get("foods") or [] if isinstance(f, dict)]
+            return ("، " if lang in ("fa", "ar") else ", ").join(n for n in names if n)
+        return bm.name("activity", item.get("activity"), lang)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def view(db: Session, user_id: int, programme: dict, *, today: Optional[date] = None, weight: Optional[float] = None, now: Optional[datetime] = None,
+         lang: str = "fa") -> dict:
+    """The card: the programme with the session kcal + name of every item and its weekly / monthly progress percent."""
     day = today or _today(db, user_id, now)
     if weight is None:
         weight = td._profile(db, user_id, day).get("weight_kg")
-    items = [{**it, "kcal": _item_kcal(programme, it, weight)} for it in programme.get("items") or []]
+    items = [{**it, "kcal": _item_kcal(programme, it, weight), "name": _item_name(programme, it, lang)} for it in programme.get("items") or []]
     week, month = _adherence(db, user_id, programme, day, 7), _adherence(db, user_id, programme, day, 30)
     return {"id": programme["id"], "domain": programme["domain"], "kind": programme["kind"], "title": programme["title"], "label": programme.get("label"),
             "status": programme.get("status", "active"), "source": programme.get("source", "chat"), "note": programme.get("note"),
@@ -378,14 +390,15 @@ def view(db: Session, user_id: int, programme: dict, *, today: Optional[date] = 
             "last_feedback": (programme.get("feedback") or [None])[-1]}
 
 
-def list_programmes(db: Session, user_id: int, domain: Optional[str] = None, *, include_archived: bool = False, now: Optional[datetime] = None) -> list[dict]:
+def list_programmes(db: Session, user_id: int, domain: Optional[str] = None, *, include_archived: bool = False, now: Optional[datetime] = None,
+                    lang: str = "fa") -> list[dict]:
     """All the user's programme cards (newest first); [] on any problem."""
     try:
         day = _today(db, user_id, now)
         weight = td._profile(db, user_id, day).get("weight_kg")
         rows = [p for p in _items(db, user_id) if (domain is None or p.get("domain") == domain) and (include_archived or p.get("status") != "archived")]
         rows.sort(key=lambda p: str(p.get("created_at") or ""), reverse=True)
-        return [view(db, user_id, p, today=day, weight=weight) for p in rows]
+        return [view(db, user_id, p, today=day, weight=weight, lang=lang) for p in rows]
     except Exception:  # noqa: BLE001
         logger.info("programmes_list_failed")
         return []
