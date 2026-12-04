@@ -43,3 +43,47 @@ def test_an_energy_only_report_and_the_refusals(client, db):
     assert ok.status_code == 200 and ok.json()["data"]["today"]["energy_today"] == [{"moment": "before", "level": 2}]
     assert client.post("/lifestyle/report", json={}, headers=_auth(u.id)).status_code == 422
     assert client.post("/lifestyle/report", json={"activity": "flying", "minutes": 10}, headers=_auth(u.id)).status_code == 422
+
+
+# ---- R-133 am.10: the app's food list, time-of-day chips and meal entry -------------------------------------------------------------------------------
+def test_meals_endpoints_need_a_token(client, db):
+    assert client.get("/lifestyle/meals").status_code == 401
+    assert client.post("/lifestyle/meal", json={"text": "omelette"}).status_code == 401
+
+
+def test_a_meal_is_added_listed_and_counted(client, db):
+    u = _user(db, "+18880002611")
+    h = _auth(u.id)
+    assert client.get("/lifestyle/meals", headers=h).json()["data"] == {"meals": [], "eaten_kcal": None, "my_foods": []}
+    foods = client.post("/lifestyle/meal", json={"items": [{"food": "apple", "qty": 1}], "slot": "snack"}, headers=h)
+    assert foods.status_code == 200, foods.text
+    assert foods.json()["data"]["meal"]["kcal"] > 0
+    got = client.get("/lifestyle/meals", headers=h).json()["data"]
+    assert len(got["meals"]) == 1 and got["meals"][0]["slot"] == "snack"
+    assert got["meals"][0]["items"][0]["food"] == "apple" and got["meals"][0]["items"][0]["unit_label"]
+    assert got["eaten_kcal"] == got["meals"][0]["kcal"]
+    assert got["my_foods"] and got["my_foods"][0]["food"] == "apple"
+    assert client.get("/lifestyle/today", headers=h).json()["data"]["today"]["eaten_kcal"] == got["eaten_kcal"]
+
+
+def test_a_meal_by_free_text_and_the_refusals(client, db):
+    u = _user(db, "+18880002612")
+    h = _auth(u.id)
+    assert client.post("/lifestyle/meal", json={"text": "qwerty zzz"}, headers=h).status_code == 422
+    assert client.post("/lifestyle/meal", json={"items": [{"food": "not_a_food", "qty": 1}]}, headers=h).status_code == 422
+    assert client.post("/lifestyle/meal", json={"items": [{"food": "apple", "qty": 99}]}, headers=h).status_code == 422
+    assert client.post("/lifestyle/meal", json={"extra": 1}, headers=h).status_code == 422
+
+
+def test_eat_options_slot_chips_and_drinks(client, db):
+    u = _user(db, "+18880002613")
+    h = _auth(u.id)
+    drinks = client.get("/lifestyle/eat-options?slot=drink", headers=h).json()["data"]
+    assert drinks["needs_allergies"] is True and drinks["options"] == []  # the allergy answer comes first (R-008), also for the chips
+
+
+def test_a_zero_quantity_is_refused_not_turned_into_a_full_portion(client, db):
+    u = _user(db, "+18880002614")
+    r = client.post("/lifestyle/meal", json={"items": [{"food": "apple", "qty": 0}]}, headers=_auth(u.id))
+    assert r.status_code == 422
+    assert client.get("/lifestyle/meals", headers=_auth(u.id)).json()["data"]["meals"] == []

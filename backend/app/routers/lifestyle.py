@@ -267,9 +267,13 @@ def lifestyle_burn_options(
                                       "line": bo.line(opts, target, lang) if energy.get("state") != "withheld" else ""})
 
 
+_SLOT_SHARE = {"breakfast": 0.25, "lunch": 0.35, "dinner": 0.30, "snack": 0.12}  # share of the day's top intake one meal slot may fill (app chips)
+
+
 @router.get("/eat-options", response_model=APIResponse)
 def lifestyle_eat_options(
     kcal: Optional[int] = Query(None, ge=20, le=2500, description="kcal to eat; omitted = what is still open of today's intake range"),
+    slot: Optional[str] = Query(None, max_length=12, description="breakfast | lunch | dinner | snack | drink (the app's time-of-day chips)"),
     auth_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -290,11 +294,97 @@ def lifestyle_eat_options(
         return APIResponse(ok=True, data={"kcal": kcal, "options": [], "needs_allergies": True, "withheld": False})
     intake = (state.get("account") or {}).get("intake") or {}
     target = kcal or intake.get("left_to_low") or intake.get("left_to_high")
+    if not kcal and slot in _SLOT_SHARE and target and energy.get("high"):
+        # Codex P2 (PR 256): a time of the day asks for ITS share of the day, not for everything still open (breakfast must not try to fill 2200 kcal)
+        target = min(int(target), int(round(_SLOT_SHARE[slot] * float(energy["high"]), -1)))
     day = date.fromisoformat(state["day"]) if state.get("day") else date.today()
-    opts = fe.options(target, allergens=allergens, prefer=fc._eaten_foods(db, auth_user.id, day), goal=energy.get("goal_effective") or "maintain")
-    return APIResponse(ok=True, data={"kcal": target, "needs_allergies": False, "withheld": False,
-                                      "options": [{"food": o["food"], "name": fe.name(o["food"], lang), "qty": o["qty"], "unit": fe.FOODS[o["food"]]["unit"], "kcal": o["kcal"]} for o in opts],
+    prefer = fc._eaten_foods(db, auth_user.id, day)
+    if slot == "drink":  # R-133 am.9: drinks are their own chip
+        opts = fe.drink_options(allergens=allergens, prefer=prefer, day_index=day.toordinal())
+    else:
+        opts = fe.options(target, allergens=allergens, prefer=prefer, goal=energy.get("goal_effective") or "maintain", slot=slot if slot in fe.SLOTS else None)
+    return APIResponse(ok=True, data={"kcal": target, "needs_allergies": False, "withheld": False, "slot": slot,
+                                      "options": [_food_row(o, lang) for o in opts],
                                       "line": fc._options_text(opts, lang) if opts else ""})
+
+
+def _food_row(o: dict, lang: str) -> dict:
+    """One food line for the app: key, name, portion, unit (key + word in the user's language) and approximate kcal."""
+    from backend.app import sedi_copy
+    from backend.app.services.i8 import food_energy as fe
+
+    unit = fe.FOODS[o["food"]]["unit"]
+    return {"food": o["food"], "name": fe.name(o["food"], lang), "qty": o.get("qty", 1.0), "unit": unit,
+            "unit_label": sedi_copy.t(f"today.food.unit.{unit}", lang), "kcal": o.get("kcal") if o.get("kcal") is not None else fe.kcal_of(o["food"], o.get("qty", 1.0))}
+
+
+@router.get("/meals", response_model=APIResponse)
+def lifestyle_meals(
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """R-133 am.10 (the app's «حساب امروز»): what the user reported eating TODAY (one row per meal, with its foods) + the foods they eat most (the «put your own food» chips).
+    Read-only; never raises into the page (a failure is an empty list)."""
+    from backend.app.services.i8 import food_chat as fc
+    from backend.app.services.i8 import food_energy as fe
+    from backend.app.services.i8 import today as td
+
+    lang = (getattr(auth_user, "preferred_language", None) or "fa")
+    meals, mine = [], []
+    try:
+        day = td._local_today(db, auth_user.id, None)
+        for r in td._rows(db, auth_user.id, td.LEDGER_MEAL, day, day):
+            items = [i for i in (r.get("items") or []) if i.get("food") in fe.FOODS]
+            if items:
+                meals.append({"slot": r.get("slot"), "kcal": int(r.get("kcal") or 0), "items": [_food_row({**i, "kcal": fe.kcal_of(i["food"], float(i.get("qty") or 1.0))}, lang) for i in items]})
+        mine = [_food_row({"food": f, "qty": 1.0}, lang) for f in fc._eaten_foods(db, auth_user.id, day) if f in fe.FOODS]
+    except Exception:  # noqa: BLE001
+        pass
+    return APIResponse(ok=True, data={"meals": meals, "eaten_kcal": sum(m["kcal"] for m in meals) or None, "my_foods": mine})
+
+
+class MealReportRequest(BaseModel):
+    """R-133 am.10: one meal the user adds in the app - a free sentence («املت و چای»), or foods chosen from the lists ({food, qty}), and an optional time of the day."""
+
+    model_config = ConfigDict(extra="forbid")
+    text: Optional[str] = Field(None, max_length=300)
+    items: Optional[List[Dict[str, Any]]] = Field(None, max_length=12)
+    slot: Optional[str] = Field(None, max_length=12)
+
+
+@router.post("/meal", response_model=APIResponse)
+def lifestyle_meal(
+    payload: MealReportRequest,
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """R-133 am.10: record a meal into the one ledger (same owner as the chat), then return the updated «امروز».
+    422 NOT_RECOGNISED when no known food was found (the app then sends the user to the chat, where Sedi asks the size); 409 WITHHELD when the energy account is withheld."""
+    from backend.app.services.i8 import food_energy as fe
+    from backend.app.services.i8 import today as td
+
+    lang = (getattr(auth_user, "preferred_language", None) or "fa")
+    state = td.today_state(db, auth_user.id, lang)
+    if (state.get("energy") or {}).get("state") == "withheld":
+        raise HTTPException(status_code=409, detail="WITHHELD")
+    items = []
+    for i in payload.items or []:
+        try:
+            food, qty = str(i.get("food")), float(1.0 if i.get("qty") is None else i.get("qty"))  # an explicit 0 stays 0 and is refused below (Codex P2, PR 256)
+        except (TypeError, ValueError):
+            continue
+        if food in fe.FOODS and 0 < qty <= 20:
+            items.append({"food": food, "qty": qty})
+    if not items and payload.text:
+        items = fe.find(payload.text)
+    kcal = fe.energy(items) if items else 0
+    slot = payload.slot if payload.slot in td.SLOTS else None
+    if not items or kcal <= 0:
+        raise HTTPException(status_code=422, detail="NOT_RECOGNISED")
+    meal = td.log_meal(db, auth_user.id, items, kcal, slot=slot, channel="schedule")
+    if meal is None:
+        raise HTTPException(status_code=422, detail="NOT_RECOGNISED")
+    return APIResponse(ok=True, data={"meal": meal, "today": td.today_state(db, auth_user.id, lang)})
 
 
 @router.post("/report", response_model=APIResponse)
