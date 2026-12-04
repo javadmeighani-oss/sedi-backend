@@ -249,7 +249,8 @@ def find(db: Session, user_id: int, programme_id: str) -> Optional[dict]:
     return next((p for p in _items(db, user_id) if p.get("id") == programme_id), None)
 
 
-def set_status(db: Session, user_id: int, programme_id: str, status: str, *, now: Optional[datetime] = None) -> dict:
+def set_status(db: Session, user_id: int, programme_id: str, status: str, *, now: Optional[datetime] = None, lang: str = "fa") -> dict:
+    """Pause / resume / finish / archive. The programme's REAL reminders follow its status (R-149): only an active programme reminds."""
     if status not in STATUSES:
         raise ProgrammeError("STATUS_INVALID")
     programme = find(db, user_id, programme_id)
@@ -258,6 +259,12 @@ def set_status(db: Session, user_id: int, programme_id: str, status: str, *, now
     programme["status"] = status
     programme["updated_at"] = (now or datetime.utcnow()).replace(microsecond=0).isoformat()
     _replace(db, user_id, programme)
+    try:
+        from backend.app.services.i8 import programme_reminders as pr
+
+        pr.sync(db, user_id, programme, lang if lang in ("fa", "ar", "en") else "fa")
+    except Exception:  # noqa: BLE001 - the status is saved; the reminders are a follow-on
+        logger.info("programme_status_reminders_failed")
     return programme
 
 

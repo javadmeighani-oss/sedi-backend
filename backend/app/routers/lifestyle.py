@@ -543,7 +543,7 @@ def lifestyle_programme_status(
 
     lang = (getattr(auth_user, "preferred_language", None) or "fa")
     try:
-        card = pg.set_status(db, auth_user.id, programme_id, payload.status)
+        card = pg.set_status(db, auth_user.id, programme_id, payload.status, lang=lang)
     except Exception as exc:  # noqa: BLE001 - mapped below
         return _programme_error(exc)
     return APIResponse(ok=True, data={"programme": pg.view(db, auth_user.id, card, lang=lang)})

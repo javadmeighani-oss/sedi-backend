@@ -76,6 +76,11 @@ def handle(db, user_id: Optional[int], message: str, language: Optional[str]) ->
         from backend.app.services.i8 import energy_budget as eb
 
         eb.note_eating_disorder_signal(db, int(user_id), text)  # R-133: signs seen in the user's own words stop every calorie number (cheap regex first)
+        from backend.app.services.i8 import programme_interview as pi
+
+        interview = pi.handle(db, int(user_id), text, lang)  # R-149: a programme is built WITH the user, by questions (I6 draft, real reminders, the card on the Lifestyle icon)
+        if interview:
+            return interview
         from backend.app.services.i8 import energy_intake as ei
 
         from backend.app.services.i8 import food_chat as fc
