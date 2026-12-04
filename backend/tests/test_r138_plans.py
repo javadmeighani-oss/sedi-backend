@@ -326,3 +326,38 @@ def test_payment_and_activation_commit_together(db, monkeypatch, tmp_path):
     assert e.value.args[0] == "ACTIVATION_FAILED"
     tx = db.query(models.PaymentTransaction).filter_by(id=r["transaction_id"]).one()
     assert tx.status == "pending" and tx.paid_at is None
+
+
+def test_limit_box_text_per_plan_and_language():
+    """Javad (R-138 am.3): a used-up FREE limit shows «upgrade your plan or wait a day» in all three languages."""
+    d = entitlements.Decision(False, "free", "web_search", 1, 3, 3, 0, "limit_reached")
+    p = entitlements.limit_payload(d)
+    assert p["detail"] == "PLAN_LIMIT_REACHED" and p["message_key"] == "plans.limit.free" and (p["limit"], p["used"]) == (3, 3)
+    assert "ارتقا" in p["messages"]["fa"] and "صبر" in p["messages"]["fa"]
+    assert "ترقية" in p["messages"]["ar"] and "upgrade" in p["messages"]["en"].lower() and "one day" in p["messages"]["en"]
+    assert p["cta"]["upgrade"]["fa"] == "ارتقای پلن"
+    plus = entitlements.limit_payload(entitlements.Decision(False, "plus", "web_search", 1, 10, 10, 0, "limit_reached"))
+    assert plus["message_key"] == "plans.limit.plus"
+
+
+def test_fair_use_payload_hides_numbers_and_cta():
+    p = entitlements.limit_payload(entitlements.Decision(False, "pro", "web_search", 1, None, 100, None, "fair_use"))
+    assert p["detail"] == "FAIR_USE_LIMIT" and p["limit"] is None and p["used"] is None and p["cta"] is None
+    assert "100" not in str(p)
+
+
+def test_429_handler_returns_the_box_body(db, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from backend.app.main import app
+
+    @app.get("/_r138_probe")
+    def _probe():
+        raise entitlements.PlanLimitReached(entitlements.Decision(False, "free", "web_search", 1, 3, 3, 0, "limit_reached"))
+
+    try:
+        r = TestClient(app).get("/_r138_probe")
+        assert r.status_code == 429 and r.json()["messages"]["fa"].startswith("سهمیهٔ امروزت تمام شد")
+    finally:  # keep the shared app (and its OpenAPI contract) untouched for the other tests
+        app.router.routes[:] = [x for x in app.router.routes if getattr(x, "path", None) != "/_r138_probe"]
+        app.openapi_schema = None

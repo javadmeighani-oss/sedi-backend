@@ -59,8 +59,9 @@ from backend.app.services.plans.entitlements import PlanLimitReached  # noqa: E4
 
 @app.exception_handler(PlanLimitReached)
 async def _plan_limit_reached(request: Request, exc: PlanLimitReached):
-    d = exc.decision
-    return JSONResponse(status_code=429, content={"detail": str(exc), "plan": d.plan, "kind": d.kind, "limit": d.limit if d.reason != "fair_use" else None, "used": d.used if d.reason != "fair_use" else None})
+    from backend.app.services.plans.entitlements import limit_payload
+
+    return JSONResponse(status_code=429, content=limit_payload(exc.decision))
 
 
 # ------------------ CORS Configuration ------------------

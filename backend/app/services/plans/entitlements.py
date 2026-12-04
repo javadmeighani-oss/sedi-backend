@@ -161,6 +161,23 @@ class PlanLimitReached(Exception):
         self.decision = decision
 
 
+def limit_payload(d: Decision) -> Dict[str, Any]:
+    """429 body: stable code + the catalog box text in every language (the app shows the box with «upgrade» / «later»)."""
+    from backend.app import sedi_copy as copy
+
+    key = "plans.limit.fair_use" if d.reason == "fair_use" else ("plans.limit.free" if d.plan == "free" else "plans.limit.plus")
+    hidden = d.reason == "fair_use"
+    return {
+        "detail": "FAIR_USE_LIMIT" if hidden else "PLAN_LIMIT_REACHED",
+        "plan": d.plan, "kind": d.kind,
+        "limit": None if hidden else d.limit, "used": None if hidden else d.used,
+        "message_key": key,
+        "messages": {lang: copy.t(key, lang) for lang in ("fa", "ar", "en")},
+        "cta": {"upgrade": {lang: copy.t("plans.limit.cta.upgrade", lang) for lang in ("fa", "ar", "en")},
+                "later": {lang: copy.t("plans.limit.cta.later", lang) for lang in ("fa", "ar", "en")}} if not hidden else None,
+    }
+
+
 def require(db: Session, user_id: int, kind: str) -> Decision:
     """Router helper: raises PlanLimitReached only when enforcement is ON and the decision is a refusal."""
     d = check(db, user_id, kind)
