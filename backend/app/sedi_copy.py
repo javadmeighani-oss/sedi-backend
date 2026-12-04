@@ -3193,6 +3193,41 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'ليس لديّ اليوم هدف محدد للحرق؛ كل حركة تقوم بها تُحسب. قل لي كم سعرة تريد أن تحرق لأذكر لك الخيارات.',
         'en': 'I have no set burn target for today; every movement you do counts. Tell me how many kcal you want to burn and I will give you the options.',
     },
+    'programme.feedback.easy': {
+        'fa': 'عالی؛ قدم‌به‌قدم بیشترش می‌کنیم.',
+        'ar': 'ممتاز؛ سنزيدها قليلًا شيئًا فشيئًا.',
+        'en': 'Great; we will raise it a little at a time.',
+    },
+    'programme.feedback.ok': {
+        'fa': 'خوب است؛ همین‌طور ادامه می‌دهیم.',
+        'ar': 'جيد؛ سنكمل هكذا.',
+        'en': 'Good; we keep going like this.',
+    },
+    'programme.feedback.hard': {
+        'fa': 'ممنون که گفتی؛ دفعهٔ بعد این بخش را سبک‌تر و کوتاه‌تر می‌کنم.',
+        'ar': 'شكرًا لأنك أخبرتني؛ في المرة القادمة سأجعل هذا الجزء أخف وأقصر.',
+        'en': 'Thank you for telling me; next time I will make this part lighter and shorter.',
+    },
+    'programme.feedback.unsuitable': {
+        'fa': 'متوجه شدم؛ این بخش را عوض می‌کنیم. در گفتگو برایم بنویس چه چیزش مناسب نبود.',
+        'ar': 'فهمت؛ سنغيّر هذا الجزء. اكتب لي في المحادثة ما الذي لم يناسبك فيه.',
+        'en': 'Understood; we will change this part. Tell me in chat what did not suit you about it.',
+    },
+    'programme.feedback.pain': {
+        'fa': 'اگر درد یا سرگیجه داری، همین حالا تمرین را متوقف کن و استراحت کن. اگر ادامه پیدا کرد یا شدید بود، حتماً به پزشک مراجعه کن.',
+        'ar': 'إذا شعرت بألم أو دوار، أوقف التمرين الآن واسترح. وإن استمر أو اشتد فراجع الطبيب.',
+        'en': 'If you feel pain or dizziness, stop the exercise right now and rest. If it continues or is severe, see a doctor.',
+    },
+    'programme.summary.week': {
+        'fa': 'برنامهٔ «{title}»: این هفته {percent}٪ انجام شده است.',
+        'ar': 'برنامج «{title}»: أُنجز {percent}٪ هذا الأسبوع.',
+        'en': 'Programme "{title}": {percent}% done this week.',
+    },
+    'programme.summary.new': {
+        'fa': 'برنامهٔ «{title}» تازه شروع شده است.',
+        'ar': 'برنامج «{title}» بدأ للتو.',
+        'en': 'Programme "{title}" has just started.',
+    },
     'today.energy.ask.allergies': {
         'fa': 'قبل از پیشنهاد غذا بگو: به غذا یا خوراکی خاصی آلرژی داری؟',
         'ar': 'قبل أن أقترح عليك طعاماً قل لي: هل لديك حساسية من طعام معين؟',

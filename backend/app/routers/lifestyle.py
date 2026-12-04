@@ -166,6 +166,7 @@ class LifestyleReportRequest(BaseModel):
     minutes: Optional[int] = Field(None, ge=1, le=600)
     energy_before: Optional[int] = Field(None, ge=1, le=5)
     energy_after: Optional[int] = Field(None, ge=1, le=5)
+    feedback: Optional[str] = Field(None, max_length=12, description="R-146: how the move felt - easy | ok | hard | unsuitable | pain")
     channel: str = Field("schedule", description="chat | notification | schedule (the Lifestyle page)")
 
 
@@ -262,7 +263,8 @@ def lifestyle_burn_options(
     day = date.fromisoformat(state["day"]) if state.get("day") else date.today()
     prof = _profile(db, auth_user.id, day)
     target = kcal or ((state.get("account") or {}).get("burn") or {}).get("left_kcal")
-    opts = [] if energy.get("state") == "withheld" else bo.options(prof.get("weight_kg"), target, prof.get("stage"), preferred=bo.preferred_activities(db, auth_user.id, day))
+    opts = [] if energy.get("state") == "withheld" else bo.options(prof.get("weight_kg"), target, prof.get("stage"), preferred=bo.preferred_activities(db, auth_user.id, day),
+                                                                   scale=bo.feedback_scale(db, auth_user.id, day))
     return APIResponse(ok=True, data={"kcal": target, "options": [{"activity": o["activity"], "name": bm.name("activity", o["activity"], lang), "minutes": o["minutes"]} for o in opts],
                                       "line": bo.line(opts, target, lang) if energy.get("state") != "withheld" else ""})
 
@@ -406,7 +408,7 @@ def lifestyle_report(
         report = None
         if activity:
             report = td.log_activity(db, auth_user.id, activity, minutes, channel=payload.channel,
-                                     energy_before=payload.energy_before, energy_after=payload.energy_after)
+                                     energy_before=payload.energy_before, energy_after=payload.energy_after, feedback=payload.feedback)
         else:
             for moment, level in (("before", payload.energy_before), ("after", payload.energy_after)):
                 if level is not None:
@@ -416,6 +418,133 @@ def lifestyle_report(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     return APIResponse(ok=True, data={"report": report, "today": td.today_state(db, auth_user.id, lang)})
+
+
+# ---- R-145..R-148: durable programmes (made by Sedi in conversation - there is NO create endpoint here) --------------------------------------------
+class ProgrammeFeedbackRequest(BaseModel):
+    """The user's feedback on a programme (or one of its items): easy | ok | hard | unsuitable | pain, optionally with a sentence."""
+
+    model_config = ConfigDict(extra="forbid")
+    rating: str = Field(..., max_length=12)
+    text: Optional[str] = Field(None, max_length=300)
+    item: Optional[str] = Field(None, max_length=16)
+    channel: str = Field("schedule", description="chat | notification | schedule")
+
+
+class ProgrammeDoneRequest(BaseModel):
+    """«I did this item of the programme» - one tap; recorded in the same ledger as a free report, tagged with the programme."""
+
+    model_config = ConfigDict(extra="forbid")
+    item: str = Field(..., max_length=16)
+    minutes: Optional[int] = Field(None, ge=1, le=600)
+    energy_before: Optional[int] = Field(None, ge=1, le=5)
+    energy_after: Optional[int] = Field(None, ge=1, le=5)
+    feedback: Optional[str] = Field(None, max_length=12)
+    channel: str = Field("schedule", description="chat | notification | schedule")
+
+
+class ProgrammeStatusRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: str = Field(..., max_length=12, description="active | paused | done | archived")
+
+
+def _programme_error(exc: Exception):
+    """ProgrammeError -> 404 (unknown programme / item) or 422; consent / memory errors keep the APIResponse shape of the other lifestyle writes."""
+    from backend.app.services.i8.programmes import ProgrammeError
+
+    if isinstance(exc, ProgrammeError):
+        raise HTTPException(status_code=404 if exc.code.endswith("_NOT_FOUND") else 422, detail=exc.code)
+    if isinstance(exc, ConsentDenied):
+        return APIResponse(ok=False, error=ErrorInfo(code="CONSENT_DENIED", message="Memory consent required."))
+    if isinstance(exc, MemoryWriteError):
+        return APIResponse(ok=False, error=ErrorInfo(code="MEMORY_WRITE_ERROR", message=str(exc)))
+    raise exc
+
+
+@router.get("/programmes", response_model=APIResponse)
+def lifestyle_programmes(
+    domain: Optional[str] = Query(None, description="nutrition | exercise; omitted = both"),
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """R-145 / R-147: every programme card Sedi prepared with the user - items with the session kcal, weekly / monthly progress percent, last feedback."""
+    from backend.app.services.i8 import programmes as pg
+
+    if domain is not None and domain not in pg.DOMAINS:
+        raise HTTPException(status_code=422, detail="DOMAIN_INVALID")
+    return APIResponse(ok=True, data={"programmes": pg.list_programmes(db, auth_user.id, domain)})
+
+
+@router.get("/programmes/{programme_id}/progress", response_model=APIResponse)
+def lifestyle_programme_progress(
+    programme_id: str,
+    days: int = Query(30, ge=7, le=3660),
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """R-148: the chart OF THIS programme (done vs planned sessions, energy / minutes or intake, weekly + monthly percent, feedback counts)."""
+    from backend.app.services.i8 import programmes as pg
+
+    data = pg.progress(db, auth_user.id, programme_id, days)
+    if data is None:
+        raise HTTPException(status_code=404, detail="PROGRAMME_NOT_FOUND")
+    return APIResponse(ok=True, data=data)
+
+
+@router.post("/programmes/{programme_id}/feedback", response_model=APIResponse)
+def lifestyle_programme_feedback(
+    programme_id: str,
+    payload: ProgrammeFeedbackRequest,
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """R-146 / R-147: the user's feedback on a programme card - kept on the card AND in the ledger Sedi reads in chat, notifications and the load of tomorrow's moves."""
+    from backend.app.services.i8 import programmes as pg
+
+    lang = (getattr(auth_user, "preferred_language", None) or "fa")
+    try:
+        result = pg.add_feedback(db, auth_user.id, programme_id, payload.rating, payload.text, item_key=payload.item, channel=payload.channel, lang=lang)
+    except Exception as exc:  # noqa: BLE001 - mapped below
+        return _programme_error(exc)
+    return APIResponse(ok=True, data={"line": result["line"], "programme": pg.view(db, auth_user.id, result["programme"])})
+
+
+@router.post("/programmes/{programme_id}/done", response_model=APIResponse)
+def lifestyle_programme_done(
+    programme_id: str,
+    payload: ProgrammeDoneRequest,
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """The user did one item of the programme: one ledger row (same owners as a free report), then the optional feedback."""
+    from backend.app.services.i8 import programmes as pg
+
+    lang = (getattr(auth_user, "preferred_language", None) or "fa")
+    try:
+        result = pg.record_done(db, auth_user.id, programme_id, payload.item, minutes=payload.minutes, energy_before=payload.energy_before,
+                                energy_after=payload.energy_after, feedback=payload.feedback, channel=payload.channel)
+    except Exception as exc:  # noqa: BLE001 - mapped below
+        return _programme_error(exc)
+    card = pg.find(db, auth_user.id, programme_id)
+    return APIResponse(ok=True, data={"report": result.get("report"), "line": pg.feedback_line(payload.feedback, lang) if payload.feedback else "",
+                                      "programme": pg.view(db, auth_user.id, card) if card else None})
+
+
+@router.patch("/programmes/{programme_id}", response_model=APIResponse)
+def lifestyle_programme_status(
+    programme_id: str,
+    payload: ProgrammeStatusRequest,
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Pause / resume / finish / archive a programme (the user can always take it back - R-021)."""
+    from backend.app.services.i8 import programmes as pg
+
+    try:
+        card = pg.set_status(db, auth_user.id, programme_id, payload.status)
+    except Exception as exc:  # noqa: BLE001 - mapped below
+        return _programme_error(exc)
+    return APIResponse(ok=True, data={"programme": pg.view(db, auth_user.id, card)})
 
 
 @router.post("/plan/build", response_model=APIResponse)

@@ -72,6 +72,8 @@ ALLOWED_KEYS: Dict[str, List[str]] = {
         "plan_settings",
         # R-133: the user's daily-energy goal (lose / maintain / gain), the pregnancy answer and the eating-disorder signal (JSON; machine setting).
         "energy_profile",
+        # R-145..R-148: the durable exercise / nutrition programmes Sedi prepares with the user (JSON; chat reads a compact summary line, not the blob).
+        "programmes",
     ],
     "intake": [
         "goal",
@@ -215,6 +217,7 @@ I6_CONTEXT_EXCLUDED_KEYS = frozenset({
     ("preferences", "language_preference"),
     ("preferences", "plan_settings"),  # machine settings (reminder days / review day), not something to tell the model
     ("preferences", "energy_profile"),  # machine setting of the daily-energy guard (R-133), not something to tell the model
+    ("preferences", "programmes"),  # R-145: the structured programme blob; chat gets programmes.summary_lines instead
 })
 I6_CONTEXT_EXCLUDED_DOMAINS = frozenset({"medical", "vitals", "goals"})
 

@@ -366,7 +366,8 @@ def _burn_answer(db: Any, user_id: int, text: str, lang: str) -> Optional[str]:
     if not prof.get("weight_kg"):
         return _ask("weight", lang)
     kcal = bo.kcal_in(text) or ((state.get("account") or {}).get("burn") or {}).get("left_kcal")
-    opts = bo.options(prof["weight_kg"], kcal, prof.get("stage"), preferred=bo.preferred_activities(db, int(user_id), day))
+    opts = bo.options(prof["weight_kg"], kcal, prof.get("stage"), preferred=bo.preferred_activities(db, int(user_id), day),
+                      scale=bo.feedback_scale(db, int(user_id), day))
     return bo.line(opts, kcal, lang)
 
 
