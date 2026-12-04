@@ -113,11 +113,18 @@ def _local_today(db: Session, user_id: int, now: Optional[datetime]) -> date:
     return local_today_for_user(db, int(user_id), now_utc=now)[1]
 
 
+FEEDBACKS = frozenset({"easy", "ok", "hard", "unsuitable", "pain"})  # R-146: how a move felt - kept with the report so Sedi can raise / lower the load
+
+
 def log_activity(db: Session, user_id: int, activity: str, minutes: Optional[int] = None, *, channel: str = "schedule",
-                 energy_before: Optional[int] = None, energy_after: Optional[int] = None, now: Optional[datetime] = None) -> dict:
-    """Record ONE activity report (and the energy around it) in the ledger; returns what was understood. Raises ValueError on bad input."""
+                 energy_before: Optional[int] = None, energy_after: Optional[int] = None, now: Optional[datetime] = None,
+                 feedback: Optional[str] = None, extra: Optional[dict] = None) -> dict:
+    """Record ONE activity report (and the energy around it, and how it felt) in the ledger; returns what was understood. Raises ValueError on bad input.
+    ``extra`` carries the programme tag (``programme_id`` / ``item``) so the per-programme chart reads the same row (R-148)."""
     if activity not in bm.ACTIVITIES:
         raise ValueError("ACTIVITY_UNKNOWN")
+    if feedback is not None and feedback not in FEEDBACKS:
+        raise ValueError("FEEDBACK_INVALID")
     if channel not in CHANNELS:
         raise ValueError("CHANNEL_INVALID")
     if minutes is not None and not (isinstance(minutes, int) and 1 <= minutes <= MAX_MINUTES):
@@ -133,6 +140,10 @@ def log_activity(db: Session, user_id: int, activity: str, minutes: Optional[int
         "energy_kcal": bm.energy_kcal(activity, minutes, prof["weight_kg"]), "muscles": list(bm.muscles(activity)),
         "energy_before": energy_before, "energy_after": energy_after,
     }
+    if feedback is not None:
+        report["feedback"] = feedback
+    if extra:
+        report.update({k: v for k, v in extra.items() if k in ("programme_id", "item")})
     from backend.app.services.gate4.interaction_event_service import create_interaction_event
 
     create_interaction_event(db, user_id=int(user_id), event_type=LEDGER_ACTIVITY, source=channel, source_type="lifestyle",
@@ -187,7 +198,8 @@ def log_weight(db: Session, user_id: int, kg: float, *, channel: str = "chat", n
     return meta
 
 
-def log_meal(db: Session, user_id: int, items: list, kcal: int, *, slot: Optional[str] = None, channel: str = "chat", now: Optional[datetime] = None) -> Optional[dict]:
+def log_meal(db: Session, user_id: int, items: list, kcal: int, *, slot: Optional[str] = None, channel: str = "chat", now: Optional[datetime] = None,
+             extra: Optional[dict] = None) -> Optional[dict]:
     """R-133 P2b: one reported meal [{food, qty}] with its approximate kcal, kept for life in the ledger (the intake side of the energy account and the chart)."""
     if channel not in CHANNELS:
         raise ValueError("CHANNEL_INVALID")
@@ -196,6 +208,8 @@ def log_meal(db: Session, user_id: int, items: list, kcal: int, *, slot: Optiona
     day = _local_today(db, user_id, now)
     meta = {"items": [{"food": str(i["food"]), "qty": float(i.get("qty") or 1.0)} for i in items][:12], "kcal": int(kcal), "day": day.isoformat(),
             "slot": slot if slot in SLOTS else None}
+    if extra:
+        meta.update({k: v for k, v in extra.items() if k in ("programme_id", "item")})
     from backend.app.services.gate4.interaction_event_service import create_interaction_event
 
     create_interaction_event(db, user_id=int(user_id), event_type=LEDGER_MEAL, source=channel, source_type="lifestyle",
@@ -367,7 +381,7 @@ def today_state(db: Session, user_id: int, language: Optional[str] = "fa", *, no
         left = acc["burn"]["left_kcal"]
         state["account"]["burn_options"] = [
             {"activity": o["activity"], "name": bm.name("activity", o["activity"], lang), "minutes": o["minutes"]}
-            for o in bo.options(weight, left, stage, preferred=bo.preferred_activities(db, user_id, today))] if left else []
+            for o in bo.options(weight, left, stage, preferred=bo.preferred_activities(db, user_id, today), scale=bo.feedback_scale(db, user_id, today))] if left else []
         return state
     except Exception:  # noqa: BLE001
         logger.exception("[R-126] today state not built")

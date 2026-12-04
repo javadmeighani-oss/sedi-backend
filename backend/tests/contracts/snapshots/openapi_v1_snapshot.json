@@ -5266,6 +5266,19 @@
             ],
             "title": "Energy Before"
           },
+          "feedback": {
+            "anyOf": [
+              {
+                "maxLength": 12,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "R-146: how the move felt - easy | ok | hard | unsuitable | pain",
+            "title": "Feedback"
+          },
           "minutes": {
             "anyOf": [
               {
@@ -7020,6 +7033,141 @@
           }
         },
         "title": "ProfileFactUpdateIn",
+        "type": "object"
+      },
+      "ProgrammeDoneRequest": {
+        "additionalProperties": false,
+        "description": "«I did this item of the programme» - one tap; recorded in the same ledger as a free report, tagged with the programme.",
+        "properties": {
+          "channel": {
+            "default": "schedule",
+            "description": "chat | notification | schedule",
+            "title": "Channel",
+            "type": "string"
+          },
+          "energy_after": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy After"
+          },
+          "energy_before": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy Before"
+          },
+          "feedback": {
+            "anyOf": [
+              {
+                "maxLength": 12,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feedback"
+          },
+          "item": {
+            "maxLength": 16,
+            "title": "Item",
+            "type": "string"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "maximum": 600.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          }
+        },
+        "required": [
+          "item"
+        ],
+        "title": "ProgrammeDoneRequest",
+        "type": "object"
+      },
+      "ProgrammeFeedbackRequest": {
+        "additionalProperties": false,
+        "description": "The user's feedback on a programme (or one of its items): easy | ok | hard | unsuitable | pain, optionally with a sentence.",
+        "properties": {
+          "channel": {
+            "default": "schedule",
+            "description": "chat | notification | schedule",
+            "title": "Channel",
+            "type": "string"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item"
+          },
+          "rating": {
+            "maxLength": 12,
+            "title": "Rating",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "rating"
+        ],
+        "title": "ProgrammeFeedbackRequest",
+        "type": "object"
+      },
+      "ProgrammeStatusRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "description": "active | paused | done | archived",
+            "maxLength": 12,
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "ProgrammeStatusRequest",
         "type": "object"
       },
       "PushRegisterRequest": {
@@ -15945,6 +16093,297 @@
           }
         ],
         "summary": "Lifestyle Plan Build",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      }
+    },
+    "/lifestyle/programmes": {
+      "get": {
+        "description": "R-145 / R-147: every programme card Sedi prepared with the user - items with the session kcal, weekly / monthly progress percent, last feedback.",
+        "operationId": "lifestyle_programmes_lifestyle_programmes_get",
+        "parameters": [
+          {
+            "description": "nutrition | exercise; omitted = both",
+            "in": "query",
+            "name": "domain",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "description": "nutrition | exercise; omitted = both",
+              "title": "Domain"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Programmes",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      }
+    },
+    "/lifestyle/programmes/{programme_id}": {
+      "patch": {
+        "description": "Pause / resume / finish / archive a programme (the user can always take it back - R-021).",
+        "operationId": "lifestyle_programme_status_lifestyle_programmes__programme_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "programme_id",
+            "required": true,
+            "schema": {
+              "title": "Programme Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgrammeStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Programme Status",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      }
+    },
+    "/lifestyle/programmes/{programme_id}/done": {
+      "post": {
+        "description": "The user did one item of the programme: one ledger row (same owners as a free report), then the optional feedback.",
+        "operationId": "lifestyle_programme_done_lifestyle_programmes__programme_id__done_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "programme_id",
+            "required": true,
+            "schema": {
+              "title": "Programme Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgrammeDoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Programme Done",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      }
+    },
+    "/lifestyle/programmes/{programme_id}/feedback": {
+      "post": {
+        "description": "R-146 / R-147: the user's feedback on a programme card - kept on the card AND in the ledger Sedi reads in chat, notifications and the load of tomorrow's moves.",
+        "operationId": "lifestyle_programme_feedback_lifestyle_programmes__programme_id__feedback_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "programme_id",
+            "required": true,
+            "schema": {
+              "title": "Programme Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgrammeFeedbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Programme Feedback",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      }
+    },
+    "/lifestyle/programmes/{programme_id}/progress": {
+      "get": {
+        "description": "R-148: the chart OF THIS programme (done vs planned sessions, energy / minutes or intake, weekly + monthly percent, feedback counts).",
+        "operationId": "lifestyle_programme_progress_lifestyle_programmes__programme_id__progress_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "programme_id",
+            "required": true,
+            "schema": {
+              "title": "Programme Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 3660,
+              "minimum": 7,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Programme Progress",
         "tags": [
           "Lifestyle Data"
         ]

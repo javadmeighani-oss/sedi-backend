@@ -63,18 +63,56 @@ def minutes_for(activity: str, kcal: float, weight_kg: float) -> Optional[int]:
     return minutes
 
 
-def options(weight_kg: Optional[float], kcal: Optional[float], stage: Optional[str], *, preferred: Optional[list] = None, count: int = COUNT) -> list[dict]:
-    """[{activity, minutes, kcal}] - the user's own activities first (at most two), then the gentle-first pool; [] when the inputs do not allow a real figure."""
+HARD_FEEDBACK = frozenset({"hard", "pain", "unsuitable"})
+SCALE_DOWN, SCALE_UP = 0.75, 1.15
+
+
+def feedback_scale(db, user_id: int, today) -> float:
+    """R-146: what the user said about the last moves decides the load - the latest feedback «hard / pain / unsuitable» within a week = 0.75
+    (shorter and gentler first), two «easy» in a row = 1.15 (a little more), otherwise 1.0. Reads the one ledger (daily moves and exercise
+    programmes alike); 1.0 on any problem."""
+    try:
+        from datetime import timedelta
+
+        from backend.app.services.i8 import programmes as pg
+        from backend.app.services.i8 import today as td
+
+        first = today - timedelta(days=13)
+        marks = [(r["_day"], r["feedback"]) for r in td._rows(db, int(user_id), td.LEDGER_ACTIVITY, first, today) if r.get("feedback")]
+        marks += [(r["_day"], r["rating"]) for r in td._rows(db, int(user_id), pg.LEDGER_FEEDBACK, first, today) if r.get("rating") and r.get("domain") == "exercise"]
+        marks.sort(key=lambda m: m[0])
+        if not marks:
+            return 1.0
+        last_day, last = marks[-1]
+        if last in HARD_FEEDBACK and (today - last_day).days <= 7:
+            return SCALE_DOWN
+        if len(marks) >= 2 and last == "easy" and marks[-2][1] == "easy":
+            return SCALE_UP
+        return 1.0
+    except Exception:  # noqa: BLE001
+        return 1.0
+
+
+def options(weight_kg: Optional[float], kcal: Optional[float], stage: Optional[str], *, preferred: Optional[list] = None, count: int = COUNT,
+            scale: float = 1.0) -> list[dict]:
+    """[{activity, minutes, kcal}] - the user's own activities first (at most two), then the gentle-first pool; [] when the inputs do not allow a real figure.
+    ``scale`` (R-146, from :func:`feedback_scale`) shortens / lengthens the minutes; the kcal of an option is then the REAL energy of those minutes."""
     try:
         if not weight_kg or not kcal or not (MIN_KCAL <= float(kcal) <= MAX_KCAL) or stage == "child" or not (25 <= float(weight_kg) <= 300):
             return []
         avoid = SENIOR_AVOID if stage == "senior" else frozenset()
         order = [a for a in dict.fromkeys(list(preferred or [])[:2] + list(POOL)) if a in bm.ACTIVITIES and a not in avoid]
+        if scale < 1.0:
+            order.sort(key=lambda a: a not in GENTLE)  # «this was hard for me»: the gentle choices come first
         out: list[dict] = []
         for activity in order:
             minutes = minutes_for(activity, float(kcal), float(weight_kg))
+            shown = int(round(float(kcal), -1)) if kcal >= 100 else int(kcal)
+            if minutes is not None and scale != 1.0:
+                minutes = min(MAX_MINUTES, max(MIN_MINUTES, int(round(minutes * scale / 5.0)) * 5))
+                shown = bm.energy_kcal(activity, minutes, float(weight_kg)) or shown
             if minutes is not None:
-                out.append({"activity": activity, "minutes": minutes, "kcal": int(round(float(kcal), -1)) if kcal >= 100 else int(kcal)})
+                out.append({"activity": activity, "minutes": minutes, "kcal": shown})
             if len(out) >= count:
                 break
         if out and not any(o["activity"] in GENTLE for o in out):  # always one gentle choice
@@ -118,4 +156,5 @@ def line(opts: list[dict], kcal: Optional[float], lang: str) -> str:
     lang = lang if lang in ("fa", "ar", "en") else "fa"
     if not opts or not kcal:
         return sedi_copy.t("today.burn.none", lang)
-    return sedi_copy.t("today.burn.options", lang, kcal=int(round(float(kcal), -1)) if kcal >= 100 else int(kcal), items=items_text(opts, lang))
+    shown = opts[0].get("kcal") or (int(round(float(kcal), -1)) if kcal >= 100 else int(kcal))  # the real energy of the (possibly feedback-scaled) first option
+    return sedi_copy.t("today.burn.options", lang, kcal=shown, items=items_text(opts, lang))
