@@ -4155,4 +4155,29 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'هذه العلامة تعني أنك تحتاج إلى فحص اليوم: راجع طبيباً أو مركزاً طبياً اليوم أو غداً على الأكثر ولا تنتظر زوال الأعراض من تلقاء نفسها. وإذا ارتفعت الحرارة أو اشتد الألم فاذهب إلى الطوارئ.',
         'en': 'This sign means you need to be seen today: go to a doctor or a medical centre today or tomorrow at the latest and do not wait for it to pass on its own. If the fever rises or the pain gets worse, go to the emergency room.',
     },
+    'plans.limit.free': {
+        'fa': 'سهمیهٔ امروزت تمام شد؛ پلن کاری خودت را ارتقا بده یا یک روز صبر کن.',
+        'ar': 'يرجى ترقية خطتك أو الانتظار يومًا واحدًا.',
+        'en': 'Please upgrade your plan or wait one day.',
+    },
+    'plans.limit.plus': {
+        'fa': 'سهمیهٔ امروز پلن پلاس تمام شد؛ می‌توانی به پلن پرو بروی یا یک روز صبر کنی.',
+        'ar': 'انتهت حصة اليوم في خطة بلس؛ يمكنك الانتقال إلى خطة برو أو الانتظار يومًا واحدًا.',
+        'en': 'The Plus allowance for today is used up; you can move to Pro or wait one day.',
+    },
+    'plans.limit.fair_use': {
+        'fa': 'امروز سهمیهٔ استفادهٔ منصفانه تمام شد؛ فردا ادامه می‌دهیم.',
+        'ar': 'انتهت حصة الاستخدام العادل لهذا اليوم؛ نواصل غدًا.',
+        'en': 'The fair-use allowance for today is used up; we continue tomorrow.',
+    },
+    'plans.limit.cta.upgrade': {
+        'fa': 'ارتقای پلن',
+        'ar': 'ترقية الخطة',
+        'en': 'Upgrade plan',
+    },
+    'plans.limit.cta.later': {
+        'fa': 'بعداً',
+        'ar': 'لاحقًا',
+        'en': 'Maybe later',
+    },
 }

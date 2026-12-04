@@ -1,0 +1,41 @@
+# R-138 / D-658: ALL plan numbers, prices and metering weights live here (change a value = no code change).
+# Day boundary = Asia/Tehran midnight. Prices are in RIAL and stay null until Javad sets them (checkout answers PRICE_NOT_SET).
+day_timezone: Asia/Tehran
+plans:
+  free:
+    name: {fa: "رایگان", ar: "مجاني", en: "Free"}
+    daily_limit: 3
+    internal_abuse_cap: null
+    price_rial: {monthly: 0, yearly: 0}
+  plus:
+    name: {fa: "پلن پلاس", ar: "خطة بلس", en: "Plus"}
+    daily_limit: 10          # Javad 2026-12-05: «سوال 1، 10 باشد»
+    internal_abuse_cap: null
+    price_rial: {monthly: null, yearly: null}
+  pro:
+    name: {fa: "پلن پرو", ar: "خطة برو", en: "Pro"}
+    daily_limit: null        # unlimited for the user
+    internal_abuse_cap: 100  # Javad: «سوال 2، 100»; never shown to the user
+    price_rial: {monthly: null, yearly: null}
+# Never counted, on every plan (R-138 am.1).
+free_kinds: [chat, notification, voice_message, gadget_connect, gadget_data]
+# Counted «start of a task» kinds; weight 0 = recorded but not counted (library motion graphics, Q2).
+kinds:
+  voice_assistant:   {weight: 1}
+  doc_analysis:      {weight: 1}
+  visual_chat:       {weight: 1}
+  image_gen:         {weight: 2, fixed_micro: 60000}
+  motion_gen:        {weight: 1}
+  motion_library:    {weight: 0}
+  nutrition_program: {weight: 1}
+  exercise_program:  {weight: 1}
+  physio_program:    {weight: 1}
+  physio_link:       {weight: 1}
+  status_report:     {weight: 1}
+  provider_search:   {weight: 1, fixed_micro: 10000}
+  parent_gadget_link: {weight: 1}
+  web_search:        {weight: 1, fixed_micro: 10000}
+  other_heavy:       {weight: 1}
+# Cost model for the estimate (USD per 1M tokens; D-394 figures, to be replaced by measured values).
+models:
+  gpt-6-luna: {in_usd_per_m: 0.10, out_usd_per_m: 0.50}

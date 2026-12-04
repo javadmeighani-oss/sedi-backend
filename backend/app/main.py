@@ -19,6 +19,7 @@ from backend.app.routers import (
     user_knowledge,
     user_medications,
     user_places,
+    plans as plans_router,
     user_profile_facts,
     user_caregivers,
     user_dependents,
@@ -50,6 +51,18 @@ app = FastAPI(
     # Pilot hardening: the API documentation is off unless SEDI_EXPOSE_DOCS is true (app.openapi() still works).
     **api_surface.docs_urls(os.environ),
 )
+
+# R-138: a refused heavy task (only when SEDI_ENTITLEMENT_ENFORCE_ENABLED) answers 429 with a stable code; the internal fair-use cap is never exposed.
+from fastapi.responses import JSONResponse  # noqa: E402
+from backend.app.services.plans.entitlements import PlanLimitReached  # noqa: E402
+
+
+@app.exception_handler(PlanLimitReached)
+async def _plan_limit_reached(request: Request, exc: PlanLimitReached):
+    from backend.app.services.plans.entitlements import limit_payload
+
+    return JSONResponse(status_code=429, content=limit_payload(exc.decision))
+
 
 # ------------------ CORS Configuration ------------------
 # Pilot hardening: the native app needs no CORS; browsers only for origins listed in CORS_ALLOW_ORIGINS.
@@ -106,6 +119,7 @@ app.include_router(user_medications.router, prefix="/user", tags=["User"])
 app.include_router(schedule_done.router, prefix="/user", tags=["User"])  # R-031: user-done actions -> I7
 app.include_router(user_profile_facts.router, prefix="/user", tags=["User"])
 app.include_router(user_places.router, prefix="/user", tags=["User"])
+app.include_router(plans_router.router, prefix="/plans", tags=["Plans"])  # R-138
 app.include_router(user_caregivers.router, prefix="/user", tags=["User"])
 app.include_router(user_dependents.router, prefix="/user", tags=["User"])
 app.include_router(user_gate2.router, prefix="/user", tags=["User"])

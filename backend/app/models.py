@@ -4773,3 +4773,62 @@ class UserAttachment(Base):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
     processed_at = Column(DateTime, nullable=True)
+
+
+class UsageLedger(Base):
+    """R-138: one row per STARTED heavy task (weight may be 0 for library items); day = Asia/Tehran date. Cost is an estimate in micro-USD."""
+
+    __tablename__ = "usage_ledger"
+    __table_args__ = (Index("ix_usage_ledger_user_day", "user_id", "day"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    kind = Column(String(32), nullable=False)
+    weight = Column(Integer, nullable=False, default=1, server_default="1")
+    day = Column(Date, nullable=False)
+    tokens_in = Column(Integer, nullable=True)
+    tokens_out = Column(Integer, nullable=True)
+    cost_micro = Column(Integer, nullable=True)
+    model = Column(String(48), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class PlanSubscription(Base):
+    """R-138: a user's paid plan period. No active row = the free plan."""
+
+    __tablename__ = "plan_subscriptions"
+    __table_args__ = (Index("ix_plan_subscriptions_user_status", "user_id", "status"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    plan = Column(String(16), nullable=False)  # plus | pro
+    status = Column(String(16), nullable=False, default="active", server_default="active")  # pending|active|expired|canceled
+    period_start = Column(DateTime, nullable=False, default=datetime.utcnow)
+    period_end = Column(DateTime, nullable=True)
+    provider = Column(String(24), nullable=False, default="manual", server_default="manual")
+    provider_ref = Column(String(96), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class PaymentTransaction(Base):
+    """R-138: provider-agnostic payment attempt; idempotency_key is unique so a callback can never be applied twice."""
+
+    __tablename__ = "payment_transactions"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_payment_transactions_idem"),
+        Index("ix_payment_transactions_user_created", "user_id", "created_at"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    plan = Column(String(16), nullable=False)
+    period = Column(String(16), nullable=False)  # monthly | yearly
+    amount_rial = Column(BigInteger, nullable=False)
+    currency = Column(String(8), nullable=False, default="IRR", server_default="IRR")
+    provider = Column(String(24), nullable=False)
+    provider_ref = Column(String(96), nullable=True)
+    idempotency_key = Column(String(64), nullable=False)
+    status = Column(String(16), nullable=False, default="created", server_default="created")  # created|pending|paid|failed|refunded
+    meta_json = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    paid_at = Column(DateTime, nullable=True)

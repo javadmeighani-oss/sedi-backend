@@ -38,10 +38,13 @@ def status_report(
 ):
     """The report as titled sections of short lines with stable ids (state: ready | empty | no_consent). Read-only, consent-gated."""
     _guard()
+    from backend.app.services.plans import entitlements as _plans
     from backend.app.services.status_report import builder
 
+    _plans.require(db, auth_user.id, "status_report")  # R-138: one counted task per report built (refusal only when enforcement is ON)
     try:
         data = builder.build_status_report(db, auth_user.id, kind, getattr(auth_user, "preferred_language", None))
     except ValueError:
         raise HTTPException(status_code=422, detail="unknown report kind")
+    _plans.record(db, auth_user.id, "status_report")
     return APIResponse(ok=True, data=data)
