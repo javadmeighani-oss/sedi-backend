@@ -40,6 +40,9 @@ ALLOWED_KEYS: Dict[str, List[str]] = {
         "stress_level",
         "food_habits",
         "diet_notes",
+        # R-149: what the programme interview learned, as ONE readable sentence in the user's language (chat reads it as ordinary I6 memory).
+        "training_profile",
+        "nutrition_profile",
     ],
     "medical": [
         "conditions",
@@ -74,6 +77,8 @@ ALLOWED_KEYS: Dict[str, List[str]] = {
         "energy_profile",
         # R-145..R-148: the durable exercise / nutrition programmes Sedi prepares with the user (JSON; chat reads a compact summary line, not the blob).
         "programmes",
+        # R-149: the open programme interview (draft answers + the question Sedi is waiting for); machine state, never shown to the model.
+        "programme_draft",
     ],
     "intake": [
         "goal",
@@ -218,6 +223,7 @@ I6_CONTEXT_EXCLUDED_KEYS = frozenset({
     ("preferences", "plan_settings"),  # machine settings (reminder days / review day), not something to tell the model
     ("preferences", "energy_profile"),  # machine setting of the daily-energy guard (R-133), not something to tell the model
     ("preferences", "programmes"),  # R-145: the structured programme blob; chat gets programmes.summary_lines instead
+    ("preferences", "programme_draft"),  # R-149: the open interview state (machine state)
 })
 I6_CONTEXT_EXCLUDED_DOMAINS = frozenset({"medical", "vitals", "goals"})
 

@@ -478,6 +478,30 @@ class LifestyleContextAdapter:
                 )
             )
 
+        # R-149: the programmes Sedi built with the user (name + this week / this month progress) - the chat knows them like any memory.
+        try:
+            from backend.app.services.i8 import programmes as _programmes
+
+            for line in _programmes.summary_lines(db, authenticated_user_id)[:3]:
+                items.append(
+                    _item(
+                        canonical_key="lifestyle.programme",
+                        section="lifestyle",
+                        source=ContextSource.LIFESTYLE,
+                        value=line[:200],
+                        display_text=f"programme={line[:160]}",
+                        owner_user_id=authenticated_user_id,
+                        query_label="I8.programmes.summary_lines",
+                        observed_at=None,
+                        sensitivity="medium",
+                        may_send_to_llm=True,
+                    )
+                )
+        except Exception:  # noqa: BLE001 - fail-open: the chat just does not mention programmes
+            import logging as _logging
+
+            _logging.getLogger(__name__).info("programme_context_failed")
+
         # CR-01: bounded consent-aware projection of additional I6 understanding domains.
         items.extend(
             self._load_i6_user_understanding_facts(

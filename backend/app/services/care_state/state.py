@@ -64,6 +64,7 @@ class CareState:
     home_area: Optional[str] = None
     preferences: tuple = ()  # R-124: ((field, ((slot, text), …)), …) - what the user told Sedi about pool / gym / salon …
     household: Optional[str] = None  # R-124: «مجرد است», «فرزند ندارد», «با همسرم زندگی می‌کند» (I6 social.household_context)
+    programmes: tuple = ()  # R-149: the titles of the user's ACTIVE exercise / nutrition programmes (I8 store) - every consumer can continue them
 
     @property
     def has_open_journey(self) -> bool:
@@ -219,6 +220,15 @@ def _household(db: Any, user_id: int) -> Optional[str]:
         return None
 
 
+def _programmes(db: Any, user_id: int) -> tuple:
+    try:
+        from backend.app.services.i8 import programmes as pg
+
+        return tuple(_clip(c["title"], 60) for c in pg.list_programmes(db, user_id)[:3] if c.get("status") == "active")
+    except Exception:  # noqa: BLE001
+        return ()
+
+
 def get_care_state(db: Any, user_id: int, *, now: Optional[datetime] = None) -> Optional[CareState]:
     """The user's care state through its owners; an empty state without memory-read consent; None when ``db`` is missing or on error."""
     if db is None:
@@ -234,6 +244,7 @@ def get_care_state(db: Any, user_id: int, *, now: Optional[datetime] = None) -> 
         return CareState(
             preferences=prefs,
             household=_household(db, user_id),
+            programmes=_programmes(db, user_id),
             user_id=user_id,
             consent=True,
             home_area=area,
@@ -264,4 +275,6 @@ def summary_line(state: Optional[CareState], language: Optional[str] = None) -> 
         parts.append(sedi_copy.t("care_state.event", lang, title=event.title))
     if state.resolved_recent:
         parts.append(sedi_copy.t("care_state.resolved", lang, n=state.resolved_recent))
+    for title in state.programmes[:1]:
+        parts.append(sedi_copy.t("care_state.programme", lang, title=title))
     return " · ".join(parts)
