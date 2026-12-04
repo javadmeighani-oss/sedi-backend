@@ -45,6 +45,13 @@ def tehran_day(now_utc: Optional[datetime] = None) -> date:
     return now.astimezone(ZoneInfo(catalog.load().get("day_timezone", "Asia/Tehran"))).date()
 
 
+def _safe_rollback(db: Session) -> None:
+    try:
+        db.rollback()
+    except Exception:
+        pass
+
+
 def current_plan(db: Session, user_id: int, now_utc: Optional[datetime] = None) -> str:
     now = now_utc or datetime.utcnow()
     try:
@@ -57,6 +64,7 @@ def current_plan(db: Session, user_id: int, now_utc: Optional[datetime] = None) 
         )
         return catalog.normalize_plan(row.plan) if row else "free"
     except Exception:
+        _safe_rollback(db)
         log.warning("plans.current_plan failed; using free", exc_info=False)
         return "free"
 
@@ -84,8 +92,11 @@ class Decision:
 
 
 def check(db: Session, user_id: int, kind: str, now_utc: Optional[datetime] = None) -> Decision:
-    """Pure decision (does not write). Always allowed when the kind is free or the lookup fails."""
+    """Pure decision (does not write). Always allowed when the kind is free, both flags are OFF (no query at all, so a
+    database still on revision 090 is never touched) or the lookup fails."""
     plan_id = "free"
+    if not (metering_enabled() or enforcement_enabled()):
+        return Decision(True, plan_id, kind, 0, None, 0, None, "unmetered")
     try:
         if catalog.is_free_kind(kind):
             return Decision(True, current_plan(db, user_id, now_utc), kind, 0, None, 0, None, "free_kind")
@@ -104,6 +115,7 @@ def check(db: Session, user_id: int, kind: str, now_utc: Optional[datetime] = No
             return Decision(False, plan_id, kind, weight, limit, used, max(0, limit - used), "limit_reached")
         return Decision(True, plan_id, kind, weight, limit, used, max(0, limit - used), "ok")
     except Exception:
+        _safe_rollback(db)  # a failed statement must not poison the caller's PostgreSQL transaction
         log.warning("plans.check failed; allowing (fail-open)", exc_info=False)
         return Decision(True, plan_id, kind, 0, None, 0, None, "unmetered")
 
@@ -162,14 +174,18 @@ def usage_view(db: Session, user_id: int, language: str = "fa") -> Dict[str, Any
     day = tehran_day()
     plan_id = current_plan(db, user_id)
     p = catalog.plan(plan_id)
-    used = used_today(db, user_id, day)
     limit = p.get("daily_limit")
     month_start = day.replace(day=1)
-    month_total = (
-        db.query(func.coalesce(func.sum(models.UsageLedger.weight), 0))
-        .filter(models.UsageLedger.user_id == user_id, models.UsageLedger.day >= month_start)
-        .scalar()
-    )
+    try:
+        used = used_today(db, user_id, day)
+        month_total = (
+            db.query(func.coalesce(func.sum(models.UsageLedger.weight), 0))
+            .filter(models.UsageLedger.user_id == user_id, models.UsageLedger.day >= month_start)
+            .scalar()
+        )
+    except Exception:  # tables not migrated yet (revision 090): show zero usage instead of failing
+        _safe_rollback(db)
+        used, month_total = 0, 0
     return {
         "plan": plan_id,
         "plan_name": (p.get("name") or {}).get(language if language in ("fa", "ar", "en") else "fa") or plan_id,
@@ -184,7 +200,8 @@ def usage_view(db: Session, user_id: int, language: str = "fa") -> Dict[str, Any
     }
 
 
-def grant(db: Session, user_id: int, plan_id: str, days: int = 30, *, provider: str = "manual", provider_ref: Optional[str] = None) -> models.PlanSubscription:
+def grant(db: Session, user_id: int, plan_id: str, days: int = 30, *, provider: str = "manual", provider_ref: Optional[str] = None,
+          commit: bool = True) -> models.PlanSubscription:
     """Activate a paid plan period (used by the payment layer after a verified payment, or manually). Replaces older active rows."""
     plan_id = catalog.normalize_plan(plan_id)
     now = datetime.utcnow()
@@ -193,6 +210,9 @@ def grant(db: Session, user_id: int, plan_id: str, days: int = 30, *, provider: 
     sub = models.PlanSubscription(user_id=user_id, plan=plan_id, status="active", period_start=now,
                                   period_end=now + timedelta(days=days), provider=provider, provider_ref=provider_ref)
     db.add(sub)
-    db.commit()
-    db.refresh(sub)
+    if commit:
+        db.commit()
+        db.refresh(sub)
+    else:
+        db.flush()  # the caller commits payment + activation together
     return sub

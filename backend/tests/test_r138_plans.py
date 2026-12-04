@@ -270,3 +270,59 @@ def test_router_registered_and_flags_in_allowlist():
     wf = (root / ".github/workflows/db-prod-i5-directory-web-flag.yml").read_text(encoding="utf-8")
     for flag in ("SEDI_USAGE_METERING_ENABLED", "SEDI_ENTITLEMENT_ENFORCE_ENABLED", "SEDI_PAYMENTS_ENABLED"):
         assert flag in script and flag in wf
+
+
+def test_flags_off_check_never_touches_the_database(monkeypatch):
+    """Codex P1: on a database still at revision 090 (no 091 tables) a flag-off request must not run any query."""
+    monkeypatch.delenv("SEDI_USAGE_METERING_ENABLED")
+    monkeypatch.delenv("SEDI_ENTITLEMENT_ENFORCE_ENABLED", raising=False)
+
+    class Untouchable:
+        def __getattr__(self, name):
+            raise AssertionError("database touched while flags are OFF: " + name)
+
+    d = entitlements.require(Untouchable(), 1, "doc_analysis")
+    assert d.allowed is True and d.reason == "unmetered"
+    assert entitlements.record(Untouchable(), 1, "doc_analysis") is False
+
+
+def test_failed_query_rolls_back_the_session(monkeypatch):
+    calls = []
+
+    class Broken:
+        def query(self, *a, **k):
+            raise RuntimeError("relation does not exist")
+
+        def rollback(self):
+            calls.append("rollback")
+
+    assert entitlements.check(Broken(), 1, "web_search").allowed is True
+    assert "rollback" in calls
+
+
+def test_usage_view_survives_missing_tables():
+    class Broken:
+        def query(self, *a, **k):
+            raise RuntimeError("relation does not exist")
+
+        def rollback(self):
+            pass
+
+    v = entitlements.usage_view(Broken(), 1, "fa")
+    assert v["plan"] == "free" and v["used_today"] == 0
+
+
+def test_payment_and_activation_commit_together(db, monkeypatch, tmp_path):
+    """Codex P1: if activation fails, the transaction is NOT left marked paid."""
+    _priced(monkeypatch, tmp_path)
+    r = payments.start_checkout(db, 30, "plus", "monthly")
+
+    def boom(*a, **k):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(entitlements, "grant", boom)
+    with pytest.raises(payments.PaymentError) as e:
+        payments.confirm(db, r["transaction_id"], {"operator_confirmed": "1"})
+    assert e.value.args[0] == "ACTIVATION_FAILED"
+    tx = db.query(models.PaymentTransaction).filter_by(id=r["transaction_id"]).one()
+    assert tx.status == "pending" and tx.paid_at is None

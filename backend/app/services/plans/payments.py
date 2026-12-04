@@ -98,7 +98,14 @@ def confirm(db: Session, transaction_id: int, payload: Dict[str, str]) -> Dict[s
         tx.meta_json = json.dumps({"verify": "failed"})
         db.commit()
         raise PaymentError("VERIFY_FAILED")
-    tx.status, tx.paid_at = "paid", datetime.utcnow()
-    db.commit()
-    sub = entitlements.grant(db, tx.user_id, tx.plan, PERIOD_DAYS.get(tx.period, 30), provider=tx.provider, provider_ref=tx.provider_ref)
+    # ONE transaction: «paid» and the plan activation are committed together, so a crash can never leave a paid
+    # transaction without a plan (and a repeated callback then finds «paid» only when the plan really exists).
+    try:
+        tx.status, tx.paid_at = "paid", datetime.utcnow()
+        sub = entitlements.grant(db, tx.user_id, tx.plan, PERIOD_DAYS.get(tx.period, 30), provider=tx.provider,
+                                 provider_ref=tx.provider_ref, commit=False)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        raise PaymentError("ACTIVATION_FAILED") from exc
     return {"transaction_id": tx.id, "status": "paid", "already": False, "plan": sub.plan, "period_end": sub.period_end.isoformat()}
