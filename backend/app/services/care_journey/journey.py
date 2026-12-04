@@ -77,12 +77,26 @@ def is_service_area(area: str) -> bool:
     return area in _sl.SERVICE_FIELDS
 
 
-def journey_text(language: str, area: str, *, new_journey: bool) -> str:
+def msk_guard_text(area: str, language: str, *texts: Optional[str]) -> Optional[str]:
+    """R-134 F1: for the musculoskeletal field, the fixed red-flag line (urgent / see a doctor soon) when the user's own words carry a red flag
+    (loss of bladder / bowel control, saddle numbness, sudden limb weakness, a deformed limb after a fall, a hot swollen joint with fever...);
+    it REPLACES the routine «cold pack / take the load off» advice. None = no red flag (or not this field, or any error): routine care."""
+    try:
+        if area != "msk":
+            return None
+        from backend.app.services.care_journey import msk_guard
+
+        return msk_guard.care_text(msk_guard.level(*texts), language)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def journey_text(language: str, area: str, *, new_journey: bool, request_text: str = "") -> str:
     """The compact journey block: stabilising care + the grouped interview (new journey) or just the status question."""
     lang = language if language in ("fa", "ar", "en") else "en"
     if not new_journey:
         return sedi_copy.t("journey.status_only", lang)
-    care = sedi_copy.t(_key("care", area), lang)
+    care = msk_guard_text(area, lang, request_text) or sedi_copy.t(_key("care", area), lang)
     interview = sedi_copy.t(_key("interview", area), lang)
     return care + "\n\n" + interview
 
@@ -205,6 +219,9 @@ def results_block(db: Any, user_id: int, request_text: str, language: str, expla
         if tier_for(request_text, language) is None or not _journey_open(db, user_id):
             return None
         remembered = _physio_memory_line(db, user_id, request_text, lang)  # R-129: the reasons Sedi already holds are shown and used
+        guard = msk_guard_text(area, lang, request_text, *(explanations or []))  # R-134 F1: a red flag replaces the routine care text
+        if guard:
+            return (remembered + _BLANK + guard) if remembered else guard
         if explanations:
             from backend.app.services.care_journey.personal_care import personal_care_block
             from backend.app.services.i5 import specialty_lexicon as _sl
@@ -235,7 +252,7 @@ def start(db: Any, user_id: int, request_text: str, language: str) -> Optional[s
         if cf.create_journey_followup(db, user_id, step, tier) is None:
             return None  # no memory-write consent: nothing is tracked, so nothing is promised
         db.commit()
-        return journey_text(language, area_of(request_text), new_journey=True)
+        return journey_text(language, area_of(request_text), new_journey=True, request_text=request_text)
     except Exception:  # noqa: BLE001
         logger.exception("[R-109] care journey start skipped")
         try:

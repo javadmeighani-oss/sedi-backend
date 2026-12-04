@@ -4022,4 +4022,137 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'لم أستطع',
         'en': "I couldn't",
     },
+    # R-134 F1 (D-648/D-651): anatomy of the musculoskeletal regions (i8/anatomy.py) + the red-flag lines of the msk care journey (care_journey/msk_guard.py)
+    'anatomy.region.knee': {'fa': 'زانو', 'ar': 'الركبة', 'en': 'Knee'},
+    'anatomy.region.low_back': {'fa': 'کمر', 'ar': 'أسفل الظهر', 'en': 'Lower back'},
+    'anatomy.region.neck': {'fa': 'گردن', 'ar': 'الرقبة', 'en': 'Neck'},
+    'anatomy.region.shoulder': {'fa': 'شانه', 'ar': 'الكتف', 'en': 'Shoulder'},
+    'anatomy.overview.knee': {
+        'fa': 'زانو بزرگ‌ترین مفصل بدن است و مثل لولا کار می‌کند: ران، ساق و کشکک را به هم وصل می‌کند و رباط‌ها و منیسک‌ها آن را پایدار و ضربه‌گیر نگه می‌دارند.',
+        'ar': 'الركبة أكبر مفصل في الجسم وتعمل مثل المفصلة: تربط الفخذ والساق والرضفة، وتبقيها الأربطة والغضاريف الهلالية ثابتة وماصة للصدمات.',
+        'en': "The knee is the body's largest joint and works like a hinge: it joins the thigh, the shin and the kneecap, and its ligaments and menisci keep it stable and cushioned.",
+    },
+    'anatomy.overview.low_back': {
+        'fa': 'کمر پنج مهرهٔ بزرگ دارد که روی استخوان خاجی نشسته‌اند؛ دیسک‌های بین مهره‌ها ضربه‌گیرند و عضلات عمقی و شکمی تنه را پایدار نگه می‌دارند.',
+        'ar': 'في أسفل الظهر خمس فقرات كبيرة تستند إلى العجز؛ والأقراص بين الفقرات تمتص الصدمات، والعضلات العميقة وعضلات البطن تثبّت الجذع.',
+        'en': 'The lower back has five large vertebrae resting on the sacrum; the discs between them absorb shock, and the deep and abdominal muscles keep the trunk steady.',
+    },
+    'anatomy.overview.neck': {
+        'fa': 'گردن هفت مهرهٔ سبک دارد که سر را نگه می‌دارند و در همهٔ جهت‌ها می‌چرخانند؛ دیسک‌ها بین مهره‌ها هستند و عضلات عمقی جلو و پشت گردن آن را پایدار می‌کنند.',
+        'ar': 'في الرقبة سبع فقرات خفيفة تحمل الرأس وتحركه في كل الاتجاهات؛ بينها أقراص، وتثبّتها عضلات عميقة في الأمام والخلف.',
+        'en': 'The neck has seven light vertebrae that carry the head and turn it in every direction; discs sit between them and deep muscles at the front and back keep it steady.',
+    },
+    'anatomy.overview.shoulder': {
+        'fa': 'شانه متحرک‌ترین مفصل بدن است: سر استخوان بازو در کاسهٔ کم‌عمق کتف می‌نشیند و عضلات روتاتور کاف آن را مهار می‌کنند، پس پایداری شانه به عضلات وابسته است.',
+        'ar': 'الكتف أكثر مفاصل الجسم حركة: رأس عظم العضد يستقر في تجويف ضحل من لوح الكتف وتثبّته عضلات الكفة المدورة، لذلك يعتمد ثباته على العضلات.',
+        'en': 'The shoulder is the most mobile joint of the body: the head of the upper arm bone sits in a shallow socket of the shoulder blade and the rotator cuff holds it, so its stability depends on muscles.',
+    },
+    'anatomy.kind.bones': {'fa': 'استخوان‌ها: {items}.', 'ar': 'العظام: {items}.', 'en': 'Bones: {items}.'},
+    'anatomy.kind.joints': {'fa': 'مفصل‌ها: {items}.', 'ar': 'المفاصل: {items}.', 'en': 'Joints: {items}.'},
+    'anatomy.kind.soft': {
+        'fa': 'بافت‌های نرم (رباط، غضروف، دیسک): {items}.',
+        'ar': 'الأنسجة الرخوة (أربطة وغضاريف وأقراص): {items}.',
+        'en': 'Soft tissues (ligaments, cartilage, discs): {items}.',
+    },
+    'anatomy.kind.muscles': {'fa': 'عضله‌ها: {items}.', 'ar': 'العضلات: {items}.', 'en': 'Muscles: {items}.'},
+    'anatomy.structure.femur': {'fa': 'استخوان ران', 'ar': 'عظم الفخذ', 'en': 'thigh bone (femur)'},
+    'anatomy.structure.tibia': {'fa': 'استخوان درشت‌نی', 'ar': 'عظم الظنبوب', 'en': 'shin bone (tibia)'},
+    'anatomy.structure.patella': {'fa': 'کشکک زانو', 'ar': 'الرضفة', 'en': 'kneecap (patella)'},
+    'anatomy.structure.fibula': {'fa': 'استخوان نازک‌نی', 'ar': 'عظم الشظية', 'en': 'calf bone (fibula)'},
+    'anatomy.structure.tibiofemoral_joint': {
+        'fa': 'مفصل اصلی زانو (بین ران و ساق)', 'ar': 'المفصل الرئيسي للركبة (بين الفخذ والساق)', 'en': 'main knee joint (thigh to shin)',
+    },
+    'anatomy.structure.patellofemoral_joint': {
+        'fa': 'مفصل کشکک با ران', 'ar': 'مفصل الرضفة مع الفخذ', 'en': 'kneecap joint (kneecap to thigh bone)',
+    },
+    'anatomy.structure.acl': {'fa': 'رباط صلیبی قدامی', 'ar': 'الرباط الصليبي الأمامي', 'en': 'front cruciate ligament (ACL)'},
+    'anatomy.structure.pcl': {'fa': 'رباط صلیبی خلفی', 'ar': 'الرباط الصليبي الخلفي', 'en': 'back cruciate ligament (PCL)'},
+    'anatomy.structure.mcl': {'fa': 'رباط جانبی داخلی', 'ar': 'الرباط الجانبي الإنسي', 'en': 'inner side ligament (MCL)'},
+    'anatomy.structure.lcl': {'fa': 'رباط جانبی خارجی', 'ar': 'الرباط الجانبي الوحشي', 'en': 'outer side ligament (LCL)'},
+    'anatomy.structure.meniscus': {
+        'fa': 'منیسک (غضروف ضربه‌گیر)', 'ar': 'الغضروف الهلالي (ماص للصدمات)', 'en': 'meniscus (shock-absorbing cartilage)',
+    },
+    'anatomy.structure.lumbar_vertebrae': {
+        'fa': 'مهره‌های کمر (پنج مهرهٔ کمری)', 'ar': 'الفقرات القطنية (خمس فقرات)', 'en': 'lower back vertebrae (five lumbar bones)',
+    },
+    'anatomy.structure.sacrum': {'fa': 'استخوان خاجی (پایهٔ ستون فقرات)', 'ar': 'العجز (قاعدة العمود الفقري)', 'en': 'sacrum (base of the spine)'},
+    'anatomy.structure.facet_joints': {
+        'fa': 'مفصل‌های کوچک بین مهره‌ها', 'ar': 'المفاصل الصغيرة بين الفقرات', 'en': 'small joints between the vertebrae',
+    },
+    'anatomy.structure.intervertebral_disc': {
+        'fa': 'دیسک بین مهره‌ها (بالشتک ضربه‌گیر)', 'ar': 'القرص بين الفقرات (وسادة ماصة للصدمات)', 'en': 'spinal discs (shock-absorbing cushions)',
+    },
+    'anatomy.structure.erector_spinae': {
+        'fa': 'عضلات راست‌کنندهٔ ستون فقرات', 'ar': 'العضلات الناصبة للعمود الفقري', 'en': 'spine-extending muscles (erector spinae)',
+    },
+    'anatomy.structure.multifidus': {
+        'fa': 'عضلات عمقی و کوچک مهره‌ها (مولتی‌فیدوس)', 'ar': 'العضلات العميقة الصغيرة المثبتة للفقرات', 'en': 'small deep spine stabilisers (multifidus)',
+    },
+    'anatomy.structure.cervical_vertebrae': {
+        'fa': 'مهره‌های گردن (هفت مهرهٔ گردنی)', 'ar': 'الفقرات العنقية (سبع فقرات)', 'en': 'neck vertebrae (seven cervical bones)',
+    },
+    'anatomy.structure.upper_trapezius': {
+        'fa': 'عضلهٔ ذوزنقه‌ای بالایی (بالای شانه و گردن)', 'ar': 'العضلة شبه المنحرفة العلوية', 'en': 'upper trapezius (top of shoulder and neck)',
+    },
+    'anatomy.structure.sternocleidomastoid': {
+        'fa': 'عضلهٔ کناری گردن (جناغی‌چنبری‌پستانی)', 'ar': 'العضلة القصية الترقوية الخشائية (جانب الرقبة)', 'en': 'side neck muscle (sternocleidomastoid)',
+    },
+    'anatomy.structure.deep_neck_flexors': {
+        'fa': 'عضلات عمقی جلوی گردن', 'ar': 'العضلات العميقة في مقدمة الرقبة', 'en': 'deep front neck muscles',
+    },
+    'anatomy.structure.humerus': {'fa': 'استخوان بازو', 'ar': 'عظم العضد', 'en': 'upper arm bone (humerus)'},
+    'anatomy.structure.scapula': {'fa': 'کتف (استخوان تیغهٔ پشت)', 'ar': 'لوح الكتف', 'en': 'shoulder blade (scapula)'},
+    'anatomy.structure.clavicle': {'fa': 'ترقوه', 'ar': 'الترقوة', 'en': 'collarbone (clavicle)'},
+    'anatomy.structure.glenohumeral_joint': {
+        'fa': 'مفصل اصلی شانه (کاسه و گوی)', 'ar': 'مفصل الكتف الرئيسي (الكرة والتجويف)', 'en': 'main shoulder joint (ball and socket)',
+    },
+    'anatomy.structure.ac_joint': {
+        'fa': 'مفصل بالای شانه (آکرومیوکلاویکولار)', 'ar': 'المفصل الأخرمي الترقوي (أعلى الكتف)', 'en': 'top-of-shoulder joint (AC joint)',
+    },
+    'anatomy.structure.rotator_cuff': {
+        'fa': 'روتاتور کاف (چهار عضله و تاندونی که شانه را مهار می‌کنند)',
+        'ar': 'الكفة المدورة (أربع عضلات وأوتار تثبّت الكتف)',
+        'en': 'rotator cuff (four muscles and tendons that steady the shoulder)',
+    },
+    'anatomy.structure.deltoid': {'fa': 'عضلهٔ دلتوئید (گرد شانه)', 'ar': 'العضلة الدالية (حول الكتف)', 'en': 'deltoid (the round shoulder muscle)'},
+    'anatomy.note.growth_plates': {
+        'fa': 'در کودکی و نوجوانی صفحه‌های رشد استخوان هنوز باز هستند؛ هر درد یا ضربه نزدیک مفصل را باید پزشک ببیند.',
+        'ar': 'في الطفولة والمراهقة تكون صفائح النمو في العظام مفتوحة، لذلك يجب أن يفحص الطبيب أي ألم أو ضربة قرب المفصل.',
+        'en': "In childhood and the teen years the growth plates of the bones are still open, so any pain or blow near a joint needs a doctor's look.",
+    },
+    'anatomy.note.female_alignment': {
+        'fa': 'در بدن زنان لگن پهن‌تر است و زانو کمی بیشتر به داخل متمایل می‌شود؛ تقویت عضلات باسن و پشت ران خطر آسیب رباط زانو را کم می‌کند.',
+        'ar': 'في جسم المرأة يكون الحوض أعرض وتميل الركبة قليلاً إلى الداخل؛ وتقوية عضلات الأرداف وخلف الفخذ تقلل خطر إصابة أربطة الركبة.',
+        'en': 'In women the pelvis is wider and the knees tilt slightly inward; strengthening the hips and the back of the thighs lowers the risk of knee-ligament injury.',
+    },
+    'anatomy.note.peak_bone': {
+        'fa': 'در جوانی استخوان‌ها به بیشترین تراکم خود می‌رسند؛ ورزش با تحمل وزن در این سن ذخیرهٔ استخوانی سال‌های بعد را می‌سازد.',
+        'ar': 'في سن الشباب تصل العظام إلى أعلى كثافة لها؛ والتمارين التي تحمّل الجسم وزنه في هذا السن تبني مخزون العظام للسنوات اللاحقة.',
+        'en': 'Bones reach their peak density in young adulthood; weight-bearing exercise at this age builds the bone reserve for later years.',
+    },
+    'anatomy.note.cartilage_wear': {
+        'fa': 'با بالا رفتن سن غضروف‌ها و دیسک‌ها آب بیشتری از دست می‌دهند و نازک‌تر می‌شوند؛ حرکت منظم و کم‌فشار آن‌ها را سالم‌تر نگه می‌دارد.',
+        'ar': 'مع التقدم في العمر تفقد الغضاريف والأقراص جزءاً من مائها وتصبح أرق؛ والحركة المنتظمة قليلة الضغط تبقيها أسلم.',
+        'en': 'With age cartilage and discs lose water and thin out; regular low-impact movement keeps them healthier.',
+    },
+    'anatomy.note.menopause_bone': {
+        'fa': 'بعد از یائسگی افت هورمون استروژن تراکم استخوان را سریع‌تر کم می‌کند؛ ورزش با تحمل وزن و بررسی تراکم استخوان با پزشک مهم است.',
+        'ar': 'بعد انقطاع الطمث يؤدي انخفاض هرمون الإستروجين إلى فقدان أسرع لكثافة العظام؛ ومن المهم ممارسة التمارين الحاملة للوزن وفحص كثافة العظام عند الطبيب.',
+        'en': 'After menopause the drop in oestrogen thins the bones faster; weight-bearing exercise and a bone-density check with the doctor matter.',
+    },
+    'anatomy.note.muscle_loss_balance': {
+        'fa': 'در سالمندی توده و قدرت عضله کم می‌شود و تعادل ضعیف‌تر می‌گردد؛ تقویت پاها و تمرین تعادل مهم‌ترین مراقبت است.',
+        'ar': 'في الشيخوخة تقل كتلة العضلات وقوتها ويضعف التوازن؛ وتقوية الساقين وتمارين التوازن أهم أنواع الرعاية.',
+        'en': 'In older age muscle mass and strength fall and balance weakens; strengthening the legs and practising balance is the most important care.',
+    },
+    'journey.care.redflag.msk.urgent': {
+        'fa': 'این نشانه‌ای است که نباید صبر کنی: همین حالا به اورژانس برو یا با ۱۱۵ تماس بگیر. تا رسیدن کمک آن قسمت را حرکت نده و رویش فشار نیاور.',
+        'ar': 'هذه علامة لا تحتمل الانتظار: اذهب الآن إلى الطوارئ أو اتصل بالإسعاف (115). لا تحرّك المكان ولا تضغط عليه حتى تصل المساعدة.',
+        'en': 'This is a sign you must not wait on: go to the emergency room now or call 115. Do not move the area or put weight on it until help arrives.',
+    },
+    'journey.care.redflag.msk.soon': {
+        'fa': 'این نشانه یعنی باید امروز دیده شوی: امروز یا حداکثر تا فردا به پزشک یا مرکز درمانی برو و منتظر خوب شدن خودبه‌خودی نمان. اگر تب بالاتر رفت یا درد شدیدتر شد، به اورژانس برو.',
+        'ar': 'هذه العلامة تعني أنك تحتاج إلى فحص اليوم: راجع طبيباً أو مركزاً طبياً اليوم أو غداً على الأكثر ولا تنتظر زوال الأعراض من تلقاء نفسها. وإذا ارتفعت الحرارة أو اشتد الألم فاذهب إلى الطوارئ.',
+        'en': 'This sign means you need to be seen today: go to a doctor or a medical centre today or tomorrow at the latest and do not wait for it to pass on its own. If the fever rises or the pain gets worse, go to the emergency room.',
+    },
 }
