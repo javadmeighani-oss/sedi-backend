@@ -507,7 +507,7 @@ def lifestyle_programme_feedback(
         result = pg.add_feedback(db, auth_user.id, programme_id, payload.rating, payload.text, item_key=payload.item, channel=payload.channel, lang=lang)
     except Exception as exc:  # noqa: BLE001 - mapped below
         return _programme_error(exc)
-    return APIResponse(ok=True, data={"line": result["line"], "programme": pg.view(db, auth_user.id, result["programme"])})
+    return APIResponse(ok=True, data={"line": result["line"], "programme": pg.view(db, auth_user.id, result["programme"], lang=lang)})
 
 
 @router.post("/programmes/{programme_id}/done", response_model=APIResponse)
@@ -528,7 +528,7 @@ def lifestyle_programme_done(
         return _programme_error(exc)
     card = pg.find(db, auth_user.id, programme_id)
     return APIResponse(ok=True, data={"report": result.get("report"), "line": pg.feedback_line(payload.feedback, lang) if payload.feedback else "",
-                                      "programme": pg.view(db, auth_user.id, card) if card else None})
+                                      "programme": pg.view(db, auth_user.id, card, lang=lang) if card else None})
 
 
 @router.patch("/programmes/{programme_id}", response_model=APIResponse)
@@ -541,11 +541,12 @@ def lifestyle_programme_status(
     """Pause / resume / finish / archive a programme (the user can always take it back - R-021)."""
     from backend.app.services.i8 import programmes as pg
 
+    lang = (getattr(auth_user, "preferred_language", None) or "fa")
     try:
         card = pg.set_status(db, auth_user.id, programme_id, payload.status)
     except Exception as exc:  # noqa: BLE001 - mapped below
         return _programme_error(exc)
-    return APIResponse(ok=True, data={"programme": pg.view(db, auth_user.id, card)})
+    return APIResponse(ok=True, data={"programme": pg.view(db, auth_user.id, card, lang=lang)})
 
 
 @router.post("/plan/build", response_model=APIResponse)

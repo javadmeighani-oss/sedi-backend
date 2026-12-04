@@ -102,3 +102,15 @@ def test_without_memory_consent_the_programme_cannot_be_made(db):
     db.commit()
     with pytest.raises(Exception):
         pg.create_programme(db, u.id, domain="exercise", kind="walking", title="x", items=[{"activity": "walking", "minutes": 10}])
+
+
+def test_mutation_responses_carry_item_names_in_the_users_language(client, db):
+    from backend.app.services.i8 import burn_options as bm
+
+    u = _user(db, "+18880004507")  # preferred_language = en
+    p = _walk(db, u)
+    want = bm.name("activity", "walking", "en")
+    fb = client.post(f"/lifestyle/programmes/{p['id']}/feedback", json={"rating": "ok"}, headers=_auth(u.id)).json()["data"]["programme"]
+    done = client.post(f"/lifestyle/programmes/{p['id']}/done", json={"item": "i1"}, headers=_auth(u.id)).json()["data"]["programme"]
+    status = client.patch(f"/lifestyle/programmes/{p['id']}", json={"status": "paused"}, headers=_auth(u.id)).json()["data"]["programme"]
+    assert fb["items"][0]["name"] == done["items"][0]["name"] == status["items"][0]["name"] == want
