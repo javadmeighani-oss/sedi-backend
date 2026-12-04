@@ -267,6 +267,9 @@ def lifestyle_burn_options(
                                       "line": bo.line(opts, target, lang) if energy.get("state") != "withheld" else ""})
 
 
+_SLOT_SHARE = {"breakfast": 0.25, "lunch": 0.35, "dinner": 0.30, "snack": 0.12}  # share of the day's top intake one meal slot may fill (app chips)
+
+
 @router.get("/eat-options", response_model=APIResponse)
 def lifestyle_eat_options(
     kcal: Optional[int] = Query(None, ge=20, le=2500, description="kcal to eat; omitted = what is still open of today's intake range"),
@@ -291,6 +294,9 @@ def lifestyle_eat_options(
         return APIResponse(ok=True, data={"kcal": kcal, "options": [], "needs_allergies": True, "withheld": False})
     intake = (state.get("account") or {}).get("intake") or {}
     target = kcal or intake.get("left_to_low") or intake.get("left_to_high")
+    if not kcal and slot in _SLOT_SHARE and target and energy.get("high"):
+        # Codex P2 (PR 256): a time of the day asks for ITS share of the day, not for everything still open (breakfast must not try to fill 2200 kcal)
+        target = min(int(target), int(round(_SLOT_SHARE[slot] * float(energy["high"]), -1)))
     day = date.fromisoformat(state["day"]) if state.get("day") else date.today()
     prefer = fc._eaten_foods(db, auth_user.id, day)
     if slot == "drink":  # R-133 am.9: drinks are their own chip
@@ -364,7 +370,7 @@ def lifestyle_meal(
     items = []
     for i in payload.items or []:
         try:
-            food, qty = str(i.get("food")), float(i.get("qty") or 1.0)
+            food, qty = str(i.get("food")), float(1.0 if i.get("qty") is None else i.get("qty"))  # an explicit 0 stays 0 and is refused below (Codex P2, PR 256)
         except (TypeError, ValueError):
             continue
         if food in fe.FOODS and 0 < qty <= 20:

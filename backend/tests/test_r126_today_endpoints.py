@@ -80,3 +80,10 @@ def test_eat_options_slot_chips_and_drinks(client, db):
     h = _auth(u.id)
     drinks = client.get("/lifestyle/eat-options?slot=drink", headers=h).json()["data"]
     assert drinks["needs_allergies"] is True and drinks["options"] == []  # the allergy answer comes first (R-008), also for the chips
+
+
+def test_a_zero_quantity_is_refused_not_turned_into_a_full_portion(client, db):
+    u = _user(db, "+18880002614")
+    r = client.post("/lifestyle/meal", json={"items": [{"food": "apple", "qty": 0}]}, headers=_auth(u.id))
+    assert r.status_code == 422
+    assert client.get("/lifestyle/meals", headers=_auth(u.id)).json()["data"]["meals"] == []
