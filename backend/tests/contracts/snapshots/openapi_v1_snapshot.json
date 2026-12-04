@@ -5541,6 +5541,54 @@
         "title": "MeUpdateIn",
         "type": "object"
       },
+      "MealReportRequest": {
+        "additionalProperties": false,
+        "description": "R-133 am.10: one meal the user adds in the app - a free sentence («املت و چای»), or foods chosen from the lists ({food, qty}), and an optional time of the day.",
+        "properties": {
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "maxItems": 12,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          },
+          "slot": {
+            "anyOf": [
+              {
+                "maxLength": 12,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "title": "MealReportRequest",
+        "type": "object"
+      },
       "MemoryFactEditRequest": {
         "additionalProperties": false,
         "description": "The user's own correction of one remembered fact. A string is split into a list for list-like facts.",
@@ -15426,6 +15474,25 @@
         "operationId": "lifestyle_eat_options_lifestyle_eat_options_get",
         "parameters": [
           {
+            "description": "breakfast | lunch | dinner | snack | drink (the app's time-of-day chips)",
+            "in": "query",
+            "name": "slot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 12,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "breakfast | lunch | dinner | snack | drink (the app's time-of-day chips)",
+              "title": "Slot"
+            }
+          },
+          {
             "description": "kcal to eat; omitted = what is still open of today's intake range",
             "in": "query",
             "name": "kcal",
@@ -15597,6 +15664,80 @@
           }
         ],
         "summary": "Lifestyle Health Hr",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      }
+    },
+    "/lifestyle/meal": {
+      "post": {
+        "description": "R-133 am.10: record a meal into the one ledger (same owner as the chat), then return the updated «امروز».\n422 NOT_RECOGNISED when no known food was found (the app then sends the user to the chat, where Sedi asks the size); 409 WITHHELD when the energy account is withheld.",
+        "operationId": "lifestyle_meal_lifestyle_meal_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MealReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Meal",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      }
+    },
+    "/lifestyle/meals": {
+      "get": {
+        "description": "R-133 am.10 (the app's «حساب امروز»): what the user reported eating TODAY (one row per meal, with its foods) + the foods they eat most (the «put your own food» chips).\nRead-only; never raises into the page (a failure is an empty list).",
+        "operationId": "lifestyle_meals_lifestyle_meals_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Meals",
         "tags": [
           "Lifestyle Data"
         ]
