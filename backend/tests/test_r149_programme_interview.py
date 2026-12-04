@@ -318,13 +318,13 @@ def test_recurrence_shapes_match_the_schedule_owner():
 def test_first_reminder_is_the_next_chosen_weekday_at_the_local_time():
     # 2026-12-07 is a Monday 09:00 UTC = 12:30 Tehran (+03:30); a Monday 18:00 Tehran is still ahead, a Monday 07:00 is not
     now = datetime(2026, 12, 7, 9, 0)
-    same_day = pr.first_start_utc([1], "18:00", "Asia/Tehran", now)
-    assert same_day == datetime(2026, 12, 7, 14, 30)
-    next_week = pr.first_start_utc([1], "07:00", "Asia/Tehran", now)
-    assert next_week == datetime(2026, 12, 14, 3, 30)
-    saturday = pr.first_start_utc([6], "07:00", "Asia/Tehran", now)
-    assert saturday == datetime(2026, 12, 12, 3, 30)
-    assert pr.first_start_utc([], "bad", "Asia/Tehran", now) is None
+    same_day = pr.first_start_local([1], "18:00", "Asia/Tehran", now)
+    assert same_day == datetime(2026, 12, 7, 18, 0)  # local wall-clock, as UserEvent.starts_at stores it (Codex P1)
+    next_week = pr.first_start_local([1], "07:00", "Asia/Tehran", now)
+    assert next_week == datetime(2026, 12, 14, 7, 0)
+    saturday = pr.first_start_local([6], "07:00", "Asia/Tehran", now)
+    assert saturday == datetime(2026, 12, 12, 7, 0)
+    assert pr.first_start_local([], "bad", "Asia/Tehran", now) is None
 
 
 def test_every_new_catalog_text_exists_in_three_languages():
@@ -367,7 +367,7 @@ def test_reminder_sync_never_raises_and_makes_one_event_per_timed_step(monkeypat
 
     made, cancelled = [], []
     monkeypatch.undo()
-    monkeypatch.setattr(g2, "create_event", lambda db, uid, body: made.append((body.title, body.recurrence_rule, body.notes)))
+    monkeypatch.setattr(g2, "create_event", lambda db, uid, body: made.append((body.title, body.recurrence_rule, body.notes, body.starts_at, body.timezone)))
     monkeypatch.setattr(g2, "delete_event", lambda db, uid, eid: cancelled.append(eid))
     monkeypatch.setattr(ucr, "_load_timezone", lambda db, uid: "Asia/Tehran")
 
@@ -385,6 +385,7 @@ def test_reminder_sync_never_raises_and_makes_one_event_per_timed_step(monkeypat
     programme = {"id": "p1", "title": "برنامهٔ ورزشی من", "status": "active",
                  "items": [{"key": "i1", "activity": "swimming", "days": [6, 1], "minutes": 45, "time": "07:00"}, {"key": "i2", "activity": "yoga", "days": [2], "minutes": 30}]}
     assert pr.sync(_Session(), 1, programme, "fa", now_utc=datetime(2026, 12, 7, 9, 0)) == 1  # the step without a time makes no reminder
+    assert made[0][3] == datetime(2026, 12, 12, 7, 0) and made[0][4] == "Asia/Tehran"  # stored as the local 07:00, not shifted by the UTC offset
     assert made[0][1] == "FREQ=WEEKLY;BYDAY=MO,SA" and made[0][2] == "programme:p1:i1" and "برنامهٔ ورزشی من" in made[0][0]
     assert pr.sync(_Session(), 1, {**programme, "status": "paused"}, "fa") == 0 and len(made) == 1
 
@@ -393,3 +394,24 @@ def test_reminder_sync_never_raises_and_makes_one_event_per_timed_step(monkeypat
 
     monkeypatch.setattr(g2, "create_event", boom)
     assert pr.sync(_Session(), 1, programme, "fa", now_utc=datetime(2026, 12, 7, 9, 0)) == 0  # a broken owner degrades, never raises
+
+
+def test_the_nutrition_proposal_shows_the_portion_not_only_the_food(w):
+    _say(w, NU_ASK)
+    for answer in ("حفظ وزن", "سه وعده", "ندارم", "صبحانه ۷، ناهار ۱۳، شام ۲۰"):
+        proposal = _say(w, answer)
+    items = w.draft["proposal"]["items"]
+    for it in items:
+        for f in it["foods"]:
+            assert sedi_copy.t("today.food.unit." + fe.FOODS[f["food"]]["unit"], "fa") in proposal  # every line carries the unit of the portion
+
+
+def test_a_meal_that_cannot_be_filled_is_never_offered_as_a_complete_day(w, monkeypatch):
+    real = fe.options
+    monkeypatch.setattr(fe, "options", lambda kcal, **kw: [] if kw.get("slot") == "breakfast" else real(kcal, **kw))
+    _say(w, NU_ASK)
+    for answer in ("حفظ وزن", "سه وعده", "ندارم"):
+        _say(w, answer)
+    reply = _say(w, "صبحانه ۷، ناهار ۱۳، شام ۲۰")
+    assert not reply or "«" + _fa("programme.name.nutrition") + "»" not in reply
+    assert not w.blob

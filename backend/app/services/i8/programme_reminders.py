@@ -31,12 +31,11 @@ def rule_for(days: list) -> Optional[str]:
     return "FREQ=WEEKLY;BYDAY=" + ",".join(_BYDAY[d] for d in ordered)
 
 
-def first_start_utc(days: list, hhmm: str, tz_name: str, now_utc: Optional[datetime] = None) -> Optional[datetime]:
-    """The next local occurrence (a chosen weekday at ``hhmm``) strictly after now, as a naive UTC datetime; None when the inputs are unusable."""
+def first_start_local(days: list, hhmm: str, tz_name: str, now_utc: Optional[datetime] = None) -> Optional[datetime]:
+    """The next local occurrence (a chosen weekday at ``hhmm``) strictly after now, as the naive LOCAL wall-clock time the schedule owner stores
+    (``UserEvent.starts_at`` is local wall-clock and is localized with ``UserEvent.timezone``); None when the inputs are unusable."""
     try:
         import pytz
-
-        from backend.app.services.gate4.user_chat_reminder import _local_to_utc
 
         hour, minute = (int(x) for x in hhmm.split(":"))
         try:
@@ -48,7 +47,7 @@ def first_start_utc(days: list, hhmm: str, tz_name: str, now_utc: Optional[datet
         for offset in range(0, 8):
             day = (now + timedelta(days=offset)).replace(hour=hour, minute=minute, second=0, microsecond=0, tzinfo=None)
             if day.isoweekday() in wanted and tz.localize(day) > now:
-                return _local_to_utc(day, tz_name).replace(tzinfo=None)
+                return day
     except Exception:  # noqa: BLE001
         logger.info("programme_reminder_start_failed")
     return None
@@ -104,7 +103,7 @@ def sync(db, user_id: int, programme: dict, lang: str = "fa", *, now_utc: Option
             time = item.get("time")
             days = item.get("days") or []
             rule = rule_for(days)
-            start = first_start_utc(days, time, tz_name, now_utc) if time else None
+            start = first_start_local(days, time, tz_name, now_utc) if time else None
             if not (time and rule and start):
                 continue
             create_event(db, int(user_id), EventCreateIn(

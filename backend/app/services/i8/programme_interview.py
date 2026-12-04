@@ -374,10 +374,14 @@ def build_nutrition(db: Any, user_id: int, a: dict, lang: str, energy: dict) -> 
     items, used = [], set()
     for slot in slots:
         kcal = round(target * share[slot] / total, -1)
-        rows = fe.options(kcal, allergens=allergens, goal=effective, count=8, slot=slot) or []
-        pick = next((r for r in rows if r.get("food") not in avoid and r.get("food") not in used), None) or next((r for r in rows if r.get("food") not in avoid), None)
+        pick = None
+        for width in (8, 40):  # the avoided foods may empty the short list: look wider before giving up
+            rows = fe.options(kcal, allergens=allergens, goal=effective, count=width, slot=slot) or []
+            pick = next((r for r in rows if r.get("food") not in avoid and r.get("food") not in used), None) or next((r for r in rows if r.get("food") not in avoid), None)
+            if pick is not None:
+                break
         if pick is None:
-            continue
+            return kind, []  # a day with a missing meal is never offered (the caller falls back to the normal conversation)
         used.add(pick["food"])
         items.append({"slot": slot, "days": [1, 2, 3, 4, 5, 6, 7], "time": clock[slot], "foods": [{"food": pick["food"], "qty": pick.get("qty", 1.0)}]})
     return kind, items
@@ -417,7 +421,9 @@ def _proposal_lines(domain: str, items: list, lang: str) -> str:
             lines.append(sedi_copy.t("programme.ix.line.exercise", lang, activity=bm.name("activity", it["activity"], lang), days=_day_text(it["days"], lang),
                                      minutes=_digits(str(it["minutes"]), lang), time=_digits(it.get("time") or "", lang)))
         else:
-            foods = ("، " if lang in ("fa", "ar") else ", ").join(fe.name(f["food"], lang) for f in it["foods"] if fe.name(f["food"], lang))
+            foods = ("، " if lang in ("fa", "ar") else ", ").join(
+                sedi_copy.t("today.food.item", lang, qty=_digits(f"{float(f.get('qty') or 1.0):g}", lang), unit=sedi_copy.t(f"today.food.unit.{fe.FOODS[f['food']]['unit']}", lang), name=fe.name(f["food"], lang))
+                for f in it["foods"] if fe.name(f["food"], lang))  # the portion the user approves is shown (Codex P2)
             lines.append(sedi_copy.t("programme.ix.line.nutrition", lang, slot=sedi_copy.t(f"programme.slot.{it['slot']}", lang), time=_digits(it.get("time") or "", lang),
                                      foods=foods, kcal=_digits(str(fe.energy(it["foods"])), lang)))
     return "\n".join(lines)
