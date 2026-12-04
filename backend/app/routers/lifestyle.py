@@ -341,6 +341,11 @@ def lifestyle_plan_build(
     _plan_domain(payload.domain)
     if payload.mode not in ("simple", "pro"):
         raise HTTPException(status_code=422, detail="MODE_INVALID")
+    # R-138: starting a nutrition/exercise programme is a counted task (refusal only when enforcement is ON).
+    from backend.app.services.plans import entitlements as _plans
+
+    _plan_kind = "nutrition_program" if payload.domain == "nutrition" else "exercise_program"
+    _plans.require(db, auth_user.id, _plan_kind)
     setup = payload.model_dump(exclude_unset=True, exclude={"domain", "settings", "mode"})
     setup["settings"] = payload.settings.model_dump(exclude_unset=True) if payload.settings else {}
     try:
@@ -356,6 +361,7 @@ def lifestyle_plan_build(
         return APIResponse(ok=False, error=ErrorInfo(code="CONSENT_DENIED", message="Memory consent required."))
     except MemoryWriteError as exc:
         return APIResponse(ok=False, error=ErrorInfo(code="MEMORY_WRITE_ERROR", message=str(exc)))
+    _plans.record(db, auth_user.id, _plan_kind)  # R-138
     return APIResponse(ok=True, data=data)
 
 

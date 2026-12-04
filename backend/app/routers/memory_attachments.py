@@ -70,8 +70,16 @@ def process_my_attachment(
 ):
     """Documents/images: read into a bounded summary. Voice: transcribe (the app then sends the transcript as the message)."""
     _guard()
+    # R-138: reading a document/image is a counted «doc_analysis» task; voice transcription is the free «voice_message».
+    from backend.app.services.plans import entitlements as _plans
+
+    _row = db.query(models.UserAttachment.kind).filter(models.UserAttachment.id == attachment_id, models.UserAttachment.user_id == auth_user.id).first()
+    _kind = "voice_message" if (_row and _row[0] == "audio") else "doc_analysis"
+    _plans.require(db, auth_user.id, _kind)
     try:
-        return APIResponse(ok=True, data=att.process_attachment(db, auth_user.id, attachment_id, language=_lang(auth_user)))
+        _out = APIResponse(ok=True, data=att.process_attachment(db, auth_user.id, attachment_id, language=_lang(auth_user)))
+        _plans.record(db, auth_user.id, _kind)
+        return _out
     except att.AttachmentError as exc:
         raise _http(exc)
 

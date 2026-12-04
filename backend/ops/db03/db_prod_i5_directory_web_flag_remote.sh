@@ -15,14 +15,15 @@ case "${FLAG}" in
   SEDI_EVENT_REMINDER_SCHEDULER_ENABLED) ;;
   SEDI_I8_WEEKLY_REVIEW_ENABLED|SEDI_I8_MOTIVATION_ENABLED|SEDI_I8_TODAY_NOTIFY_ENABLED) ;;  # R-133 P3b: the «حساب امروز» push
   SEDI_I5_LINK_DISCOVERY_ENABLED|SEDI_PUBLIC_WEB_LOOKUP_ENABLED) ;;
-  SEDI_I7_PERIOD_SUMMARY_JOBS_ENABLED|SEDI_EVENT_CARE_NOTIFS_ENABLED|SEDI_CARE_NAV_MEMORY_FIRST_ENABLED|SEDI_SITE_READERS_ENABLED) ;;  # R-021: I7 daily/weekly/monthly/yearly memory summaries (deterministic compression, consent-gated)
+  SEDI_I7_PERIOD_SUMMARY_JOBS_ENABLED|SEDI_EVENT_CARE_NOTIFS_ENABLED|SEDI_CARE_NAV_MEMORY_FIRST_ENABLED|SEDI_SITE_READERS_ENABLED|SEDI_USAGE_METERING_ENABLED|SEDI_ENTITLEMENT_ENFORCE_ENABLED|SEDI_PAYMENTS_ENABLED) ;;  # R-138 plans (default OFF); R-021: I7 daily/weekly/monthly/yearly memory summaries (deterministic compression, consent-gated)
   *) echo "FLAG_NOT_ALLOWED"; exit 2 ;;
 esac
 s "flag_name" "${FLAG}"
 # R-021: the attachments flag needs the user_attachments table (migration 090); the other flags work on 089 or 090.
 case "${FLAG}" in
-  SEDI_ATTACHMENTS_ENABLED) ALLOWED_HEADS="090_i7_user_attachments" ;;
-  *) ALLOWED_HEADS="089_i5_directory_doctor_feedback 090_i7_user_attachments" ;;
+  SEDI_ATTACHMENTS_ENABLED) ALLOWED_HEADS="090_i7_user_attachments 091_r138_plans_usage_payments" ;;
+  SEDI_USAGE_METERING_ENABLED|SEDI_ENTITLEMENT_ENFORCE_ENABLED|SEDI_PAYMENTS_ENABLED) ALLOWED_HEADS="091_r138_plans_usage_payments" ;;  # R-138: needs the 091 tables
+  *) ALLOWED_HEADS="089_i5_directory_doctor_feedback 090_i7_user_attachments 091_r138_plans_usage_payments" ;;
 esac
 
 psql_prod() {
