@@ -341,6 +341,12 @@ def research_turn(db: Any, user_id: Optional[int], user_message: str, language: 
         results = search(req, client)
         if results is None:
             return None, []
+        try:  # R-153 2b-2: keep what was found as a CANDIDATE in the library (flag-gated, own savepoint, never disturbs the answer)
+            from backend.app.services.i5.health_research_store import store_findings
+
+            store_findings(db, req.topic, req.language, results)
+        except Exception:  # noqa: BLE001
+            pass
         links = []
         try:
             links = links_for(results, language or req.language)

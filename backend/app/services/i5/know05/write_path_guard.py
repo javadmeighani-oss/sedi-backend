@@ -50,6 +50,7 @@ ALLOWED_WRITER_FILES = frozenset(
         "know04/change_intelligence.py",
         "know04/observability.py",
         "know04/seed_profiles.py",
+        "health_research_store.py",
         "governed_weekly_runtime.py",
         "weekly_orchestrator.py",
         # SCIS indexing is downstream of KU; path is under services/scis not i5 —
