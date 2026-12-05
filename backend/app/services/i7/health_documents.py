@@ -279,7 +279,15 @@ def record_into_picture(db: Session, user_id: int, parsed: dict[str, Any], *, at
 
 def forget_from_picture(db: Session, user_id: int) -> dict[str, bool]:
     """After a document is deleted: the picture is rebuilt from the documents that remain (or forgotten when none do)."""
-    return _sync_picture(db, user_id, _previous_docs(db, user_id, None))
+    remaining = _previous_docs(db, user_id, None)
+    done = _sync_picture(db, user_id, remaining)
+    try:  # R-153 (Codex P2): a forgotten document no longer supports a condition
+        from backend.app.services.care_state import conditions as _conditions
+
+        _conditions.refresh_document_support(db, user_id, [f for d in remaining for f in d["findings"] if f.get("flag") in ("low", "high")])
+    except Exception:
+        pass
+    return done
 
 
 def _clock(value: Any) -> Optional[str]:

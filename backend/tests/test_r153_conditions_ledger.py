@@ -11,6 +11,7 @@ from backend.app.services.care_state import conditions as c
 from backend.app.services.intelligence.grounding_guard import strip_known_diagnosis_questions
 
 NOW = datetime(2026, 12, 5, 10, 0, 0)
+ASKED = "خوشحالم که گفتی. آیا پزشک دیابت را تشخیص داده است؟"
 
 
 class _Row:
@@ -66,14 +67,14 @@ def test_hint_asks_once_then_binds_the_answer(store):
     hint2, _ = c.turn_hint(_Db(), 1, "خوبم", "fa", NOW + timedelta(hours=2))
     assert "[ASK_ONCE]" not in hint2
     # the short answer is bound to the condition asked about
-    hint3, _ = c.turn_hint(_Db(), 1, "بله دکتر گفته", "fa", NOW + timedelta(hours=3))
+    hint3, _ = c.turn_hint(_Db(), 1, "بله دکتر گفته", "fa", NOW + timedelta(hours=3), last_assistant=ASKED)
     assert "Confirmed" in hint3 and "دیابت" in hint3.split("Confirmed")[1].split("Stated")[0]
     assert {x.name: x.status for x in c.load(_Db(), 1)}["دیابت"] == "doctor_confirmed"
 
 
 def test_negative_answer_declines_for_two_weeks_without_confirming(store):
     c.turn_hint(_Db(), 1, "سلام", "fa", NOW)
-    c.turn_hint(_Db(), 1, "نه خودم حدس زدم", "fa", NOW + timedelta(hours=1))
+    c.turn_hint(_Db(), 1, "نه خودم حدس زدم", "fa", NOW + timedelta(hours=1), last_assistant=ASKED)
     assert not any(x.confirmed for x in c.load(_Db(), 1))
     # a day later the second condition is asked, the declined one is not
     hint, _ = c.turn_hint(_Db(), 1, "سلام", "fa", NOW + timedelta(days=1, hours=2))
@@ -82,7 +83,7 @@ def test_negative_answer_declines_for_two_weeks_without_confirming(store):
 
 def test_answer_after_the_window_is_not_bound(store):
     c.turn_hint(_Db(), 1, "سلام", "fa", NOW)
-    assert c.apply_answer(_Db(), 1, "بله", NOW + timedelta(hours=60)) is None
+    assert c.apply_answer(_Db(), 1, "بله", NOW + timedelta(hours=60), ASKED) is None
     assert not any(x.confirmed for x in c.load(_Db(), 1))
 
 
@@ -159,3 +160,51 @@ def test_the_verification_question_and_other_questions_survive():
     assert strip_known_diagnosis_questions(mixed) == mixed
     only = "چه بیماری‌هایی داری؟"
     assert strip_known_diagnosis_questions(only) == only  # never empties
+
+
+# ---- Codex round 1 on PR 263 ----
+def test_p1_an_unrelated_yes_does_not_confirm(store):
+    c.turn_hint(_Db(), 1, "سلام", "fa", NOW)
+    # the user moved on: Sedi's previous message is about exercise, not the verification question
+    c.turn_hint(_Db(), 1, "yes please show me the workout", "en", NOW + timedelta(hours=1), last_assistant="Do you want a short workout for today?")
+    assert not any(x.confirmed for x in c.load(_Db(), 1))
+    # no previous assistant message at all -> never bound
+    assert c.apply_answer(_Db(), 1, "بله", NOW + timedelta(hours=1), "") is None
+    # a previous question about ANOTHER condition does not bind either
+    assert c.apply_answer(_Db(), 1, "بله", NOW + timedelta(hours=1), "آیا پزشک آسم را تشخیص داده است؟") is None
+
+
+@pytest.mark.parametrize(
+    "msg",
+    ["my doctor said I do not have diabetes", "the doctor said no", "doctor told me I don't have it", "دکتر گفته ندارم", "yes but I do not have it", "الطبيب قال ليس لدي"],
+)
+def test_p1_a_denial_is_never_a_confirmation(msg):
+    assert c.classify_answer(msg) is not True
+
+
+def test_p1_denial_in_chat_does_not_confirm_even_with_pending_question(store):
+    c.turn_hint(_Db(), 1, "سلام", "fa", NOW)
+    c.turn_hint(_Db(), 1, "my doctor said I do not have it", "en", NOW + timedelta(hours=1), last_assistant=ASKED)
+    assert not any(x.confirmed for x in c.load(_Db(), 1))
+
+
+def test_p2_deleting_the_document_revokes_its_support(store):
+    store["health_concerns"] = ["diabetes", "کم‌خونی"]
+    c.document_support(_Db(), 1, FLAGS, NOW)
+    assert {x.name: x.status for x in c.load(_Db(), 1)} == {"diabetes": "document_supported", "کم‌خونی": "document_supported"}
+    # the remaining documents still flag hemoglobin but not HbA1c
+    changed = c.refresh_document_support(_Db(), 1, [{"name": "Hemoglobin", "flag": "low"}])
+    assert changed == ["diabetes"]
+    assert {x.name: x.status for x in c.load(_Db(), 1)} == {"diabetes": "stated", "کم‌خونی": "document_supported"}
+    assert c.refresh_document_support(_Db(), 1, []) == ["کم‌خونی"]
+
+
+def test_a_doctor_confirmed_status_is_never_downgraded_by_documents(store):
+    store["health_concerns"] = ["diabetes"]
+    c.turn_hint(_Db(), 1, "hi", "en", NOW)
+    c.turn_hint(_Db(), 1, "yes the doctor diagnosed it", "en", NOW + timedelta(hours=1), last_assistant="Has a doctor diagnosed diabetes?")
+    assert c.load(_Db(), 1)[0].status == "doctor_confirmed"
+    c.document_support(_Db(), 1, FLAGS, NOW)
+    assert c.load(_Db(), 1)[0].status == "doctor_confirmed"
+    assert c.refresh_document_support(_Db(), 1, []) == []
+    assert c.load(_Db(), 1)[0].status == "doctor_confirmed"

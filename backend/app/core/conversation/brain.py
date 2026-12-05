@@ -938,7 +938,8 @@ class ConversationBrain:
             try:
                 from backend.app.services.care_state.conditions import turn_hint as _conditions_hint
 
-                _cond_hint, _known_conditions = _conditions_hint(self.db, user_id, user_message, lang)
+                _last_assistant = next((str(m.get("content") or "") for m in reversed(messages) if m.get("role") == "assistant"), "")
+                _cond_hint, _known_conditions = _conditions_hint(self.db, user_id, user_message, lang, last_assistant=_last_assistant)
                 if _cond_hint:
                     messages.append({"role": "system", "content": _cond_hint})
             except Exception as _cond_err:
