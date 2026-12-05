@@ -3828,6 +3828,26 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': '• {slot}، الساعة {time}: {foods} (نحو {kcal} سعرة)',
         'en': '• {slot}, at {time}: {foods} (about {kcal} kcal)',
     },
+    'programme.ix.clearance': {
+        'fa': 'پزشکت دربارهٔ ورزش کردن با این مشکل نظری داده است؟ اگر هنوز نپرسیده‌ای بگو نه.',
+        'ar': 'هل أعطاك طبيبك رأيًا في ممارسة الرياضة مع هذه المشكلة؟ إن لم تسأله بعد فقل لا.',
+        'en': 'Has your doctor said anything about exercising with this? If you have not asked yet, just say no.',
+    },
+    'programme.ix.known': {
+        'fa': 'از گفتگوهای قبلی می‌دانم: {facts}. همین را در نظر می‌گیرم و دوباره نمی‌پرسم.',
+        'ar': 'أعرف من حديثنا السابق: {facts}. سآخذ هذا في الحسبان ولن أسأل عنه مرة أخرى.',
+        'en': 'From our earlier talks I know: {facts}. I will use that and not ask again.',
+    },
+    'programme.ix.note.clearance': {
+        'fa': 'چون هنوز نظر پزشکت را نداری، فقط حرکت‌های خیلی ملایم گذاشتم؛ اگر پزشک اجازه داد، آن را به‌تدریج سنگین‌تر می‌کنیم. اگر هنگام حرکت درد تیز، سرگیجه یا تنگی نفس داشتی همان لحظه متوقف شو.\n\n',
+        'ar': 'لأنك لم تأخذ رأي طبيبك بعد وضعت حركات لطيفة جدًا فقط؛ وإن سمح الطبيب نزيدها تدريجيًا. وإن شعرت أثناء الحركة بألم حاد أو دوار أو ضيق نفس فتوقف في الحال.\n\n',
+        'en': 'Because you do not have your doctor\'s view yet, I kept only very gentle movements; if the doctor agrees we raise it step by step. If you feel sharp pain, dizziness or shortness of breath while moving, stop at once.\n\n',
+    },
+    'programme.ix.note.age': {
+        'fa': 'با توجه به سنت، حرکت‌ها را ملایم و کوتاه انتخاب کردم؛ اگر هنگام حرکت درد تیز، سرگیجه یا تنگی نفس داشتی همان لحظه متوقف شو.\n\n',
+        'ar': 'بحسب عمرك اخترت حركات لطيفة وقصيرة؛ وإن شعرت أثناء الحركة بألم حاد أو دوار أو ضيق نفس فتوقف في الحال.\n\n',
+        'en': 'Given your age I chose gentle, short movements; if you feel sharp pain, dizziness or shortness of breath while moving, stop at once.\n\n',
+    },
     'programme.ix.note.limit': {
         'fa': 'چون محدودیتی گفتی، حرکت‌ها را ملایم انتخاب کردم؛ اگر هنگام حرکت درد تیز، سرگیجه یا تنگی نفس داشتی همان لحظه متوقف شو.\n\n',
         'ar': 'لأنك ذكرت قيدًا اخترت حركات لطيفة؛ وإن شعرت أثناء الحركة بألم حاد أو دوار أو ضيق نفس فتوقف في الحال.\n\n',
