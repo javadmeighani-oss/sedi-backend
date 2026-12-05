@@ -541,3 +541,30 @@ def cap_brief(reply: str, max_sentences: int = 3, max_chars: int = 360) -> str:
             keep.add(i)
             break
     return " ".join(sentences[i] for i in sorted(keep))
+
+
+# R-153 / R-115: when Sedi already holds the user's conditions she never asks the OPEN question «what were you diagnosed with / what did the
+# doctors say about your illness»; the one allowed question is the yes/no verification («has a doctor diagnosed X?»), which this does not match.
+_OPEN_DIAGNOSIS_Q = re.compile(
+    r"(?:(?:چه|چی|کدام)\s+(?:بیماری|مشکل|تشخیص)\S{0,8}\s+(?:\S+\s+){0,4}?(?:داری|داشتی|داده\s*اند|دادند|گذاشته|تشخیص)"
+    r"|(?:دکتر|پزشک)\S{0,3}\s+(?:\S+\s+){0,3}?(?:چه|چی)\s+(?:گفت|گفته|تشخیص|فرمود)"
+    r"|(?:بیماری|مشکل)\s+(?:زمینه|قبلی|پزشکی)\S{0,3}\s+(?:\S+\s+){0,2}?(?:داری|دارید)"
+    r"|(?:what|which)\s+(?:(?:medical\s+)?(?:conditions?|illness(?:es)?|diseases?|diagnos[ei]s)).{0,40}?(?:have\s+you|do\s+you\s+have|were\s+you|been)"
+    r"|what\s+(?:did|has|have)\s+(?:the\s+|your\s+)?(?:doctors?|physicians?)\s+(?:say|said|tell|told|diagnos)"
+    r"|ما\s+(?:هي|هو)\s+(?:الأمراض|المشاكل|التشخيص)\S*.{0,30}?(?:لديك|عندك|شخص)"
+    r"|ماذا\s+قال\s+(?:لك\s+)?(?:الطبيب|الأطباء))",
+    re.I,
+)
+
+
+def strip_known_diagnosis_questions(reply: str) -> str:
+    """Remove the open «what are you diagnosed with» question sentences (Sedi already knows the user's conditions). Statements and every other
+    question stay; never empties a reply."""
+    text = (reply or "").strip()
+    if not text:
+        return text
+    parts = [p for p in _SENTENCE_SPLIT.split(text) if p and p.strip()]
+    kept = [p.strip() for p in parts if not (_is_question(p) and _OPEN_DIAGNOSIS_Q.search(p))]
+    if not kept or len(kept) == len(parts):
+        return text
+    return " ".join(kept)

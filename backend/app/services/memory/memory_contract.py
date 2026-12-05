@@ -56,6 +56,8 @@ ALLOWED_KEYS: Dict[str, List[str]] = {
         # R-074 step 4: what the user's own CONFIRMED documents say (lab values, prescribed medicines).
         "lab_results",
         "prescribed_medications",
+        # R-153: verification status of each stated condition (stated / doctor_confirmed / document_supported) - vocabulary only.
+        "condition_verification",
     ],
     "preferences": [
         "communication_style",
@@ -188,6 +190,7 @@ KEY_OWNERSHIP_OVERRIDES: Dict[tuple, str] = {
     ("medical", "family_history"): CANONICAL_I6,
     ("medical", "lab_results"): CANONICAL_I6,
     ("medical", "prescribed_medications"): CANONICAL_I6,
+    ("medical", "condition_verification"): CANONICAL_I6,
 }
 
 # R-014 "second memory": user-STATED health facts that Sedi may use when answering (consent-gated reads).

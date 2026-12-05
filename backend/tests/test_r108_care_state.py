@@ -134,6 +134,8 @@ APPROVED_READERS = {
     "backend/app/services/interview/guide.py",
     "backend/app/services/status_report/builder.py",
     "backend/app/services/intelligence/orchestrator.py",  # R-120: the stored residence answers the place question (never asked twice)
+    "backend/app/core/conversation/brain.py",  # R-153: the condition ledger hint (what the user stated + how it is verified) enters every chat turn
+    "backend/app/services/i7/health_documents.py",  # R-153: a confirmed lab sheet marks a stated condition document_supported
 }
 
 

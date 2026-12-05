@@ -932,6 +932,19 @@ class ConversationBrain:
             except Exception as _style_err:
                 print(f"[BRAIN WARNING] style preference skipped: {_style_err}")
 
+            # R-153: the user's stated conditions + how each is verified (stated / doctor-confirmed / document-supported); a short answer to
+            # Sedi's last verification question is bound here; at most one verification question per day is requested.
+            _known_conditions: tuple = ()
+            try:
+                from backend.app.services.care_state.conditions import turn_hint as _conditions_hint
+
+                _last_assistant = next((str(m.get("content") or "") for m in reversed(messages) if m.get("role") == "assistant"), "")
+                _cond_hint, _known_conditions = _conditions_hint(self.db, user_id, user_message, lang, last_assistant=_last_assistant)
+                if _cond_hint:
+                    messages.append({"role": "system", "content": _cond_hint})
+            except Exception as _cond_err:
+                print(f"[BRAIN WARNING] conditions hint skipped: {_cond_err}")
+
             # Always append current user message
             messages.append({"role": "user", "content": user_message})
             
@@ -1070,6 +1083,10 @@ class ConversationBrain:
                         ]
                         sedi_response = strip_repeated_advice(sedi_response, _prev_assistant, user_message, lang)
                         sedi_response = strip_over_apology(sedi_response, _prev_assistant, lang)
+                        if _known_conditions:  # R-153 / R-115: never ask the user what they were diagnosed with when Sedi already knows
+                            from backend.app.services.intelligence.grounding_guard import strip_known_diagnosis_questions
+
+                            sedi_response = strip_known_diagnosis_questions(sedi_response)
                         sedi_response = limit_questions(sedi_response, MAX_QUESTIONS_PER_REPLY)
                         if _length_pref == "brief":
                             sedi_response = cap_brief(sedi_response)
