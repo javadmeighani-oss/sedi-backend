@@ -375,3 +375,169 @@ def collapse_repetitions(reply: str) -> str:
     out = "\n".join(kept_lines).strip()
     return out or text
 
+
+# ---------------------------------------------------------------------------------------------------------------------
+# R-152 brick 1 (D-711, pilot chat review): cross-turn guards. The model only sees its own last replies, so it restated the same
+# safety block five times, apologised in every turn and ignored «answer briefly». These deterministic, fail-open filters work
+# on the reply AFTER the model, with the previous assistant replies as context (voice-guard layer B4 of the brain spine).
+# ---------------------------------------------------------------------------------------------------------------------
+_WORD = re.compile(r"[\w؀-ۿ]+")
+_ESCALATION = re.compile(
+    r"(?:بدتر|شدیدتر|شدید\s*شد|ناگهان|تنگی\s*نفس|نفس\s*تنگی|غش|قفسه|خونریزی|"
+    r"\bworse\b|\bworsen|\bsevere\b|\bsudden|\bfaint|\bchest\b|\bbleeding\b|أسوأ|اسوأ|شديد|فجأة|إغماء|نزيف)",
+    re.I,
+)
+_EMERGENCY_MARK = re.compile(r"(?:اورژانس|۱۱۵|115|emergency|urgent care|ambulance|طوارئ|إسعاف)", re.I)
+_APOLOGY = re.compile(
+    r"(?:ببخش|عذر\s*می[‌ ]?خواهم|معذرت|طعنه[‌ ]?ات|حق\s*(?:با\s*توست|داری|دارید)|"
+    r"\bsorry\b|\bapolog|you(?:'re| are) right|أعتذر|آسف|معك\s*حق)",
+    re.I,
+)
+_SELF_BLAME = re.compile(
+    r"(?:چند\s*بار\s*(?:ازت|از\s*تو|همان|همین)|تکرار\s*کردم|خشک\s*شد|نامناسب\s*گفتم|یادم\s*نیاورده|بد\s*گفتم|"
+    r"\bi\s+repeated\b|\bmy\s+answers?\s+(?:were|got)\b|كررت)",
+    re.I,
+)
+
+
+def _sig(sentence: str) -> frozenset:
+    return frozenset(t for t in _WORD.findall(_norm(sentence)) if len(t) > 2)
+
+
+def _similar(a: frozenset, b: frozenset) -> bool:
+    if len(a) < 4 or len(b) < 4:
+        return False
+    common = len(a & b)
+    return common / len(a | b) >= 0.5 or common / min(len(a), len(b)) >= 0.5
+
+
+def _is_question(sentence: str) -> bool:
+    return sentence.rstrip().endswith(("؟", "?"))
+
+
+_NEGATION = re.compile(
+    r"(?:نکن|نکنی|نکنید|نباید|نیست|نه\s|ممنوع|پرهیز|دوری\s*کن|"
+    r"\bdo\s*not\b|\bdon'?t\b|\bnever\b|\bnot\b|\bavoid\b|\bstop\b|\bwithout\b|لا\s|تجنب|ممنوع)",
+    re.I,
+)
+_DIGITS = re.compile(r"[0-9\u06F0-\u06F9\u0660-\u0669]+")
+
+
+def _polarity(sentence: str) -> bool:
+    return bool(_NEGATION.search(_norm(sentence)))
+
+
+def _numbers(sentence: str) -> frozenset:
+    return frozenset(_DIGITS.findall(sentence or ""))
+
+
+def strip_repeated_advice(reply: str, previous: Iterable[str], user_message: str = "", language: str = "fa", lookback: int = 3) -> str:
+    """R-152 / D-711 F1: a statement (not a question) that Sedi already said in one of her last ``lookback`` replies is not said again,
+    unless the user's new message reports an escalation (worse / sudden / severe / chest ...) - then the warning stays. A CORRECTION is never
+    a repetition (Codex P1, PR 262): a sentence whose polarity (do / do not) or numbers differ from the similar earlier sentence is kept.
+    Never empties a reply: when everything would go, the first question (else the original) is kept."""
+    text = (reply or "").strip()
+    prev = [p for p in list(previous or [])[-lookback:] if p and p.strip()]
+    if not text or not prev or _ESCALATION.search(user_message or ""):
+        return text
+    seen = []
+    for p in prev:
+        for s_ in _SENTENCE_SPLIT.split(p):
+            if s_ and s_.strip() and not _is_question(s_):
+                sig = _sig(s_)
+                if len(sig) >= 4:
+                    seen.append((sig, _polarity(s_), _numbers(s_)))
+    if not seen:
+        return text
+    out_lines: list = []
+    first_question = ""
+    for line in text.split("\n"):
+        kept = []
+        for s_ in [p for p in _SENTENCE_SPLIT.split(line) if p and p.strip()]:
+            if _is_question(s_):
+                first_question = first_question or s_.strip()
+                kept.append(s_.strip())
+                continue
+            sig, pol, nums = _sig(s_), _polarity(s_), _numbers(s_)
+            if any(_similar(sig, old) and pol == old_pol and nums == old_nums for old, old_pol, old_nums in seen):
+                continue
+            kept.append(s_.strip())
+        out_lines.append(" ".join(kept))
+    out = "\n".join(out_lines)
+    while "\n\n\n" in out:
+        out = out.replace("\n\n\n", "\n\n")
+    out = out.strip()
+    return out or first_question or text
+
+
+_CLAUSE_SEP = re.compile(r"([؛;،,])")
+_ACK_MAX_WORDS = 12
+
+
+def strip_over_apology(reply: str, previous: Iterable[str], language: str = "fa") -> str:
+    """R-152 / R-033 / D-711 F6: at most ONE short acknowledgement, and none when one of her last two replies already apologised;
+    short clauses where Sedi blames herself («چند بار ازت سؤال پرسیدم»، «خشک شد») are always dropped. ONLY the acknowledgement clause is
+    removed, never the instruction next to it (Codex P1, PR 262: «Sorry you feel dizzy, sit down and avoid driving»). Never empties."""
+    text = (reply or "").strip()
+    if not text:
+        return text
+    prev = [p for p in list(previous or [])[-2:] if p]
+    allow_one = not any(_APOLOGY.search(p) for p in prev)
+    out_lines: list = []
+    for line in text.split("\n"):
+        kept_sentences = []
+        for s_ in [p for p in _SENTENCE_SPLIT.split(line) if p and p.strip()]:
+            tail = s_.rstrip()[-1:] if s_.rstrip()[-1:] in ".!?؟!" else ""
+            pieces = _CLAUSE_SEP.split(s_)
+            clauses = [(pieces[i].strip(), pieces[i + 1] if i + 1 < len(pieces) else "") for i in range(0, len(pieces), 2)]
+            out = []
+            dropped_before = False
+            for clause, sep in clauses:
+                core = clause.rstrip(".!?؟!").strip()
+                words = len(core.split())
+                if not core:
+                    continue
+                short = words <= _ACK_MAX_WORDS
+                if short and _SELF_BLAME.search(core):
+                    dropped_before = True
+                    continue
+                if short and _APOLOGY.search(core):
+                    dropped_before = True
+                    if allow_one:
+                        allow_one = False
+                        out.append((clause, sep))
+                    continue
+                if dropped_before and words <= 1:  # a bare vocative left behind («داود»)
+                    continue
+                dropped_before = False
+                out.append((clause, sep))
+            if not out:
+                continue
+            joined = "".join(c + (sep if i < len(out) - 1 else "") + (" " if i < len(out) - 1 else "") for i, (c, sep) in enumerate(out))
+            joined = joined.rstrip(" ،,؛;")
+            if tail and not joined.endswith(tail):
+                joined = joined.rstrip(".!?؟!") + tail
+            kept_sentences.append(joined)
+        out_lines.append(" ".join(kept_sentences))
+    result = "\n".join(out_lines).strip()
+    return result or text
+
+
+def cap_brief(reply: str, max_sentences: int = 3, max_chars: int = 360) -> str:
+    """R-152 / D-711 F2: the user asked for SHORT answers (I6 preferences.response_length = brief): keep the first ``max_sentences``
+    sentences plus the closing question and the first emergency line if it would be cut. Whole sentences only; never empties."""
+    text = (reply or "").strip()
+    if not text or len(text) <= max_chars:
+        return text
+    sentences = [s.strip() for s in _SENTENCE_SPLIT.split(text) if s and s.strip()]
+    if len(sentences) <= max_sentences:
+        return text
+    keep = set(range(max_sentences))
+    questions = [i for i, s in enumerate(sentences) if _is_question(s)]
+    if questions:
+        keep.add(questions[-1])
+    for i, s in enumerate(sentences):
+        if _EMERGENCY_MARK.search(s) and i not in keep:
+            keep.add(i)
+            break
+    return " ".join(sentences[i] for i in sorted(keep))
