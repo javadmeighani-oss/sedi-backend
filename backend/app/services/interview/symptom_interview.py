@@ -127,11 +127,28 @@ def _x_pattern(text: str) -> Optional[dict]:
     return None
 
 
+_NEG_BEFORE = re.compile(
+    r"(?:بدون|\bno\b|\bnot\b|\bwithout\b|\bnever\b|\bdon'?t\b|\bdo\s+not\b|\bdoesn'?t\b|\bhaven'?t\b|\bisn'?t\b|هیچ|بلا|\bلا\b|ليس)\W+(?:\w+\W+){0,2}$", re.I
+)
+_NEG_AFTER = re.compile(
+    r"^\W*(?:\w+\W+){0,2}?(?:ندارم|ندارد|نداشتم|نیست|نبود|نمی\s*[‌ ]?کنم|\bnone\b|\bno\b|\bnot\b|لا\s*يوجد|ليس|ما\s*عندي)", re.I
+)
+
+
 def _x_associated(text: str) -> Optional[dict]:
+    """Accompanying signs WITH their polarity (Codex P1): «no fever or nausea» / «تنگی نفس ندارم» are DENIED, never stored as present."""
     t = _t(text)
-    m = _ASSOC_YES.search(t)
-    if m:
-        return {"associated": m.group(0)[:40]}
+    present: list = []
+    denied: list = []
+    for m in _ASSOC_YES.finditer(t):
+        before = t[: m.start()][-40:] + " "
+        after = t[m.end():][:40]
+        (denied if _NEG_BEFORE.search(before) or _NEG_AFTER.search(after) else present).append(m.group(0))
+    if present:
+        out = "yes: " + ", ".join(dict.fromkeys(present))[:40]
+        return {"associated": out + ("; denied: " + ", ".join(dict.fromkeys(denied))[:30] if denied else "")}
+    if denied:
+        return {"associated": "none (denied: " + ", ".join(dict.fromkeys(denied))[:40] + ")"}
     if _ASSOC_NONE.search(t):
         return {"associated": "none"}
     return None
@@ -244,11 +261,11 @@ def update(draft: dict, message: str, *, complaint: bool) -> dict:
     out = {"answers": dict(draft.get("answers") or {}), "asked": list(draft.get("asked") or []), "tries": dict(draft.get("tries") or {})}
     answers = out["answers"]
     awaited = [s for s in out["asked"] if s not in answers]
-    extract_extra(message, answers, {k: v for k, v in EXTRACTORS.items() if k in {s.key for s in TABLE}}, skip=())
+    filled = extract_extra(message, answers, {k: v for k, v in EXTRACTORS.items() if k in {s.key for s in TABLE}}, skip=())
     text = " ".join((message or "").split())
     words = len(text.split())
     # a short reply that the extractors did not recognise IS the answer to the first slot Sedi asked (answer-binding, R-063/R-124)
-    if awaited and words and words <= _MAX_ANSWER_WORDS and not complaint:
+    if awaited and words and words <= _MAX_ANSWER_WORDS and not complaint and not filled:  # a reply an extractor recognised is NOT copied into another slot (Codex P2)
         first = awaited[0]
         if first not in answers:
             bare = re.fullmatch(r"\D{0,6}(\d{1,2})\D{0,6}", _t(text))
@@ -358,8 +375,9 @@ def hint_for_turn(db: Any, user_id: int, message: str, complaint: bool, follow_u
         hint = build_hint(folded["answers"], ask, enough, tracked(db, user_id), follow_up_open, language)
         folded["asked"] = ask
         if enough:
-            folded["asked"] = []
-        _write(db, user_id, folded, moment)
+            clear(db, user_id)  # the interview is finished: later unrelated messages must not inherit it (Codex P1); a new complaint starts a fresh episode
+        else:
+            _write(db, user_id, folded, moment)
         return hint
     except Exception:  # noqa: BLE001
         logger.info("symptom_interview_failed")

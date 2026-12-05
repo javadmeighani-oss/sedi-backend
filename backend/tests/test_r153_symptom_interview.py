@@ -78,7 +78,6 @@ def test_a_short_reply_is_bound_to_the_slot_that_was_asked(store):
 def test_the_pilot_loop_every_question_once_then_the_picture(store):
     turns = ["قلبم درد می‌کند", "۷", "از دیروز", "مداوم است", "تنگی نفس ندارم ولی عرق می‌کنم"]
     hints = [si.hint_for_turn(_Db(), 1, t, complaint=(i == 0), now=NOW + timedelta(minutes=i)) for i, t in enumerate(turns)]
-    asked_log = [tuple(store["symptom_draft"]["asked"])]
     assert "You now know enough" in hints[-1] and "Do NOT ask any more interview questions" in hints[-1]
     # no slot was ever asked twice across the turns
     seen = []
@@ -88,7 +87,7 @@ def test_the_pilot_loop_every_question_once_then_the_picture(store):
                 seen.append(slot)
     assert all(seen.count(k) <= si.MAX_TRIES for k in seen)  # never more than twice, and an answered slot is never asked again
     assert seen.count("severity") == 1  # answered in turn 2
-    assert store["symptom_draft"]["asked"] == []
+    assert store["symptom_draft"] == {}  # finished interview is closed (Codex P1)
 
 
 def _enough(store, lang="fa", track=True, monkeypatch=None):
@@ -186,3 +185,45 @@ def test_a_slot_the_user_skips_twice_is_not_pressed_again(store):
     asked_now = h.split("Ask now ONLY:")[1].split(". Exactly")[0] if "Ask now ONLY" in h else ""
     assert si.INTENT["onset"] not in asked_now
     assert store["symptom_draft"]["tries"]["onset"] == 2
+
+
+# ---- Codex round 1 on PR 264 ----
+@pytest.mark.parametrize(
+    "msg,present,denied",
+    [
+        ("no fever or nausea", None, ["fever", "nausea"]),
+        ("تنگی نفس ندارم", None, ["تنگی نفس"]),
+        ("بدون تب و لرز", None, ["تب", "لرز"]),
+        ("I don't have dizziness but I sweat a lot", ["sweat"], ["dizz"]),
+        ("درد ندارم ولی سرگیجه و تعریق دارم", ["سرگیجه"], []),
+        ("I feel dizzy and have a fever", ["dizz", "fever"], []),
+        ("ليس لدي حمى", None, ["حمى"]),
+    ],
+)
+def test_p1_negation_is_kept_a_denied_sign_is_never_stored_as_present(msg, present, denied):
+    got = si._x_associated(msg)["associated"]
+    for w in present or []:
+        assert w in got.split("; denied")[0] and got.startswith("yes")
+    if present is None:
+        assert got.startswith("none (denied")
+    for w in denied:
+        assert w in got and (("denied" in got))
+
+
+def test_p1_a_finished_interview_does_not_leak_into_unrelated_messages(store):
+    h = si.hint_for_turn(_Db(), 1, "درد دارم شدتش ۵ از ۱۰ است از دیروز و مداوم و تنگی نفس ندارم", complaint=True, now=NOW)
+    assert "You now know enough" in h and store["symptom_draft"] == {}
+    # an unrelated message the next minute is silent: no symptom advice, no specialist offer
+    assert si.hint_for_turn(_Db(), 1, "مصاحبه کاری‌ام خوب پیش رفت", complaint=False, now=NOW + timedelta(minutes=1)) is None
+    # a NEW complaint starts a fresh episode (nothing inherited)
+    h2 = si.hint_for_turn(_Db(), 1, "سرم درد می‌کند", complaint=True, now=NOW + timedelta(minutes=2))
+    assert "nothing yet" in h2 and "Ask now ONLY" in h2
+
+
+def test_p2_a_reply_recognised_for_one_slot_is_not_copied_into_another(store):
+    si.hint_for_turn(_Db(), 1, "کمرم درد می‌کند", complaint=True, now=NOW)  # asks severity + onset
+    si.hint_for_turn(_Db(), 1, "از دیروز", complaint=False, now=NOW + timedelta(minutes=1))
+    answers = store["symptom_draft"]["answers"]
+    assert "onset" in answers and "severity" not in answers
+    h = si.hint_for_turn(_Db(), 1, "راستش نمی‌دانم", complaint=False, now=NOW + timedelta(minutes=2))
+    assert "severity" not in store["symptom_draft"]["answers"] or store["symptom_draft"]["answers"]["severity"] != "از دیروز"
