@@ -1636,6 +1636,11 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'أبعد عن حيّك، لكنه يستحق الزيارة بتقييم {rating} من {count} رأياً للمرضى.',
         'en': 'Farther from your neighbourhood, but worth the visit: rated {rating} by {count} patients.',
     },
+    'health_research.link.read': {
+        'fa': 'مطالعهٔ این مطلب در {site}',
+        'ar': 'قراءة هذا المقال في {site}',
+        'en': 'Read this article on {site}',
+    },
     'care_nav.links.open_on': {
         'fa': 'صفحه‌ی پزشک در {site}',
         'ar': 'صفحة الطبيب في {site}',

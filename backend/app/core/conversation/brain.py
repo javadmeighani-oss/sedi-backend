@@ -497,6 +497,21 @@ def _maybe_append_interview_guide(messages: list, db, user_id, user_message: str
         pass
 
 
+def _maybe_append_health_research(messages: list, db, user_id, user_message: str, language: str) -> list:
+    """R-153 2b-1 (DEBT-165): an EXPLICIT «search it» request about a health topic gets ONE guarded general-education web search answered with source
+    + date (transient, nothing stored). Flag SEDI_HEALTH_RESEARCH_ENABLED (default OFF), fail-open."""
+    try:
+        from backend.app.services.i5.health_research import research_turn
+
+        block, links = research_turn(db, user_id, user_message, language)
+        if block:
+            messages.append({"role": "system", "content": block})
+        return list(links or [])
+    except Exception:  # noqa: BLE001 - optional enrichment; never break the chat
+        pass
+    return []
+
+
 def _maybe_append_symptom_triage(messages: list, user_message: str, language: str) -> None:
     """R-094 / J2: deterministic symptom -> body area -> kind of doctor hint (emergencies first). Fail-open; kill switch
     SEDI_SYMPTOM_TRIAGE_DISABLED (code default ON, no env change)."""
@@ -763,6 +778,7 @@ class ConversationBrain:
         # TEMP DEBUG: Log entry
         print(f"[BRAIN DEBUG] ===== PROCESSING MESSAGE =====")
         print(f"[BRAIN DEBUG] user_id={user_id}, message={user_message[:50]}...")
+        _turn_links: list = []  # R-156: article links of a health-research answer (set by the research hook below)
         
         try:
             # Validate user exists
@@ -868,6 +884,7 @@ class ConversationBrain:
                     messages.append({"role": "system", "content": user_knowledge_str})
 
             _maybe_append_public_web_facts(messages, user_message, lang)
+            _turn_links = _maybe_append_health_research(messages, self.db, user_id, user_message, lang)  # R-156: readable article links go below the bubble
             _maybe_append_symptom_triage(messages, user_message, lang)
             _maybe_append_crisis_support(messages, self.db, user_id, user_message, lang)
             _maybe_append_interview_guide(messages, self.db, user_id, user_message, lang)
@@ -1179,6 +1196,7 @@ class ConversationBrain:
                 "stage": new_stage.value,  # Return NEW stage (after save and transition)
                 "metadata": metadata,
                 "detected_name": detected_name,  # Name detected from conversation (to update frontend)
+                **({"links": _turn_links} if _turn_links else {}),  # R-156 / R-107 am.3: the article pages the answer came from
                 # Internal only — never expose via public_brain_dict / API.
                 **(
                     {"durable_memory_id": int(mem.id)}

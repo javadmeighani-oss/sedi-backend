@@ -1680,6 +1680,7 @@ class IntelligenceOrchestrator:
         # REMINDER/event (I3) owns schedule phrasing — do not let care-nav steal it.
         directory_message: Optional[str] = None
         directory_links: tuple = ()  # R-107 am.3
+        gen_links: tuple = ()  # R-156: links the chat model's answer came from (health research)
         directory_intro_state: Optional[dict] = None  # R-116: what this doctor introduction covered (the «next five» continues from it)
         care_nav_handled = False
         _reminder_owned = (
@@ -2442,6 +2443,7 @@ class IntelligenceOrchestrator:
                     reason_code=ReasonCode.EMPTY_GENERATION_REJECTED,
                 )
 
+            gen_links = tuple(i for i in (raw.get("links") or ()) if isinstance(i, dict) and i.get("url"))  # R-156: article links of a research answer
             durable_memory_id = raw.get("durable_memory_id")
             if durable_memory_id is not None:
                 try:
@@ -2683,6 +2685,6 @@ class IntelligenceOrchestrator:
             safety_rule_id=assessment.rule_id,
             discovery_question_id=discovery_question_id,
             discovery_target_key=discovery_target_key,
-            links=directory_links if care_nav_handled and directory_message else (),
+            links=directory_links if care_nav_handled and directory_message else gen_links,
             interaction_need=interaction_need_value,
         )
