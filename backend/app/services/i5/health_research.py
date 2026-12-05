@@ -107,16 +107,42 @@ def _lang(language: Optional[str], text: str) -> str:
     return "fa" if re.search(r"[؀-ۿ]", text or "") else "en"
 
 
-def _clean_topic(text: str) -> str:
+# Codex P1/P2 (PR 265): the outbound query is built ONLY from a recognised health term (never from the leftover words of the sentence, so a name, a
+# relative or a figure cannot reach the web), and a numbered condition («type 2», «نوع ۲») keeps its number.
+_TERMS = (
+    # fa
+    "دیابت|قند خون|فشار خون|کلسترول|چربی خون|میگرن|سردرد|آسم|آلرژی|کمر ?درد|گردن ?درد|زانو ?درد|آرتروز|پوکی استخوان|کم ?خونی|تیروئید|بی ?خوابی|اضطراب|افسردگی|چاقی|اضافه ?وزن|"
+    "ریفلاکس|گاستریت|سوء ?هاضمه|سنگ کلیه|کبد چرب|یبوست|اسهال|فتق|پسوریازیس|اگزما|آکنه|ریزش مو|سرما ?خوردگی|سینوزیت|بواسیر|دیسک کمر|بیماری قلبی|"
+    # en
+    "diabetes|hypertension|high blood pressure|blood pressure|cholesterol|migraines?|headaches?|asthma|allerg(?:y|ies)|back pain|neck pain|knee pain|arthritis|osteoporosis|anemia|anaemia|"
+    "hypothyroidism|hyperthyroidism|thyroid|insomnia|anxiety|depression|obesity|overweight|acid reflux|gastritis|indigestion|kidney stones?|fatty liver|constipation|diarrh?ea|hernia|psoriasis|"
+    "eczema|acne|hair loss|common cold|sinusitis|hemorrhoids|piles|herniated disc|heart disease|"
+    # ar
+    "السكري|ضغط الدم|الكوليسترول|الصداع النصفي|الصداع|الربو|الحساسية|ألم الظهر|التهاب المفاصل|هشاشة العظام|فقر الدم|الغدة الدرقية|الأرق|القلق|الاكتئاب|السمنة|الارتجاع|التهاب المعدة|"
+    "حصى الكلى|الكبد الدهني|الإمساك|الإسهال|الفتق|الصدفية|الأكزيما|حب الشباب|تساقط الشعر|نزلة برد|التهاب الجيوب|البواسير|الانزلاق الغضروفي|أمراض القلب"
+)
+_TOPIC = re.compile(
+    r"(?:(?:type\s*[12]|high|low|chronic|acute)\s+)?(?:" + _TERMS + r")(?:\s+(?:type\s*[12]|نوع\s*(?:[12]|یک|دو)|بالا|پایین|مزمن|حاد))?",
+    re.I,
+)
+
+
+def _health_topic(text: str) -> str:
+    """The first recognised health term of ``text`` (with its type / level modifier), nothing else - never a name, relative or figure."""
+    m = _TOPIC.search(_norm(text))
+    return " ".join(m.group(0).split()) if m else ""
+
+
+def _residual_words(text: str) -> list:
+    """What is left of the message after the research cue, fillers and personal words: empty = a genuinely bare «go and search»."""
     s = _CUE.sub(" ", _norm(text))
-    s = re.sub(r"[^\w؀-ۿ\s]", " ", s)
-    words = [w for w in s.split() if w not in _FILLER and not _PERSONAL_WORD.search(w) and len(w) >= 2]
-    return " ".join(words)
+    s = re.sub(r"[^\w\u0600-\u06ff\s]", " ", s)
+    return [w for w in s.split() if w not in _FILLER and not _PERSONAL_WORD.search(w) and len(w) >= 2]
 
 
 def classify(text: str, language: Optional[str] = None, known_topics: Sequence[str] = ()) -> Optional[ResearchRequest]:
-    """An explicit research request with a short generic topic, else None. The topic comes from the message when it names one in a few words;
-    otherwise (a bare «برو سرچ کن») from the conditions Sedi already knows - the first one, never invented."""
+    """An explicit research request with a short generic topic, else None. The topic is a recognised health term from the message; a genuinely bare
+    «برو سرچ کن» takes the first condition Sedi already knows (its recognised term); anything else is declined, never guessed."""
     raw = str(text or "")
     if not raw.strip() or len(raw) > 240 or not is_explicit_request(raw):
         return None
@@ -124,14 +150,15 @@ def classify(text: str, language: Optional[str] = None, known_topics: Sequence[s
     if _EMERGENCY.search(s) or _NOT_ALLOWED.search(s):
         return None
     lang = _lang(language, raw)
-    topic = _clean_topic(raw)
-    if re.search(r"[\d@]|https?:|www\.", s):  # digits / e-mail / url could be personal figures: the topic then comes from memory
-        topic = ""
-    if not topic or len(topic.split()) > MAX_TOPIC_WORDS:
-        topic = ""
+    topic = _health_topic(raw)
+    if not topic and not _residual_words(raw):  # bare request: the known conditions answer it
         for known in known_topics:
-            cand = " ".join(str(known or "").split())[:60]
-            if cand and "@" not in cand and "http" not in cand:
+            cand = _health_topic(str(known or ""))
+            if not cand:
+                plain = " ".join(str(known or "").split())[:60]
+                if plain and len(plain.split()) <= 3 and not _PERSONAL_WORD.search(plain) and not re.search(r"[A-Z@]|https?:|[0-9]{3,}", plain):
+                    cand = plain
+            if cand:
                 topic = cand
                 break
     if not topic:

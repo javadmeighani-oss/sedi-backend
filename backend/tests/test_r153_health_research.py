@@ -34,19 +34,41 @@ def _reset(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "msg,lang,topic_has",
+    "msg,lang,topic",
     [
         ("درباره دیابت سرچ کن", "fa", "دیابت"),
-        ("لطفاً برای من در مورد فشار خون بالا جستجو کن", "fa", "فشار خون"),
+        ("لطفاً برای من در مورد فشار خون بالا جستجو کن", "fa", "فشار خون بالا"),
         ("search for diabetes diet", "en", "diabetes"),
         ("look up migraine for me", "en", "migraine"),
         ("ابحث عن السكري", "ar", "السكري"),
+        ("search for type 1 diabetes", "en", "type 1 diabetes"),  # a numbered condition keeps its number (Codex P2)
+        ("درباره دیابت نوع 2 سرچ کن", "fa", "دیابت نوع 2"),
     ],
 )
-def test_explicit_request_gets_a_short_generic_topic_query(msg, lang, topic_has):
-    req = hr.classify(msg, lang)
-    assert req is not None and topic_has in req.topic
-    assert len(req.topic.split()) <= hr.MAX_TOPIC_WORDS and "من" not in req.query.split() and "for me" not in req.query
+def test_explicit_request_gets_only_the_recognised_health_term_as_the_query(msg, lang, topic):
+    req = hr.classify(msg, lang, known_topics=["hypertension"])
+    assert req is not None and req.topic == topic  # never replaced by a remembered, unrelated condition
+    assert req.query.startswith(topic) and "for me" not in req.query
+
+
+@pytest.mark.parametrize(
+    "msg,leak",
+    [
+        ("search for my mother Mary Smith diabetes", ["mary", "smith", "mother"]),
+        ("برای مادرم مریم احمدی دیابت سرچ کن", ["مریم", "احمدی", "مادرم"]),
+        ("search for diabetes for john at 09123456789 john@example.com", ["john", "0912", "@"]),
+    ],
+)
+def test_p1_a_name_relative_or_figure_never_reaches_the_outbound_query(msg, leak):
+    req = hr.classify(msg, "en")
+    assert req is not None
+    q = req.query.lower()
+    assert all(w not in q for w in leak) and req.topic in ("diabetes", "دیابت")
+
+
+def test_p2_residual_words_without_a_health_term_are_declined_not_replaced():
+    assert hr.classify("search for xyzzy thing", "en", known_topics=["hypertension"]) is None
+    assert hr.classify("سرچ کن مریم احمدی", "fa", known_topics=["دیابت"]) is None
 
 
 @pytest.mark.parametrize(
@@ -69,8 +91,8 @@ def test_not_an_allowed_request(msg):
 
 def test_a_bare_search_request_uses_the_known_condition_never_invents_one():
     assert hr.classify("برو سرچ کن", "fa", []) is None
-    req = hr.classify("برو سرچ کن", "fa", ["دیابت نوع ۲", "فشار خون"])
-    assert req is not None and req.topic == "دیابت نوع ۲" and "۲" in req.topic  # the topic text came from memory; the message carried none
+    req = hr.classify("برو سرچ کن", "fa", ["دیابت نوع 2", "فشار خون"])
+    assert req is not None and req.topic == "دیابت نوع 2"  # a genuinely bare request: the first known condition answers it
 
 
 def test_r156_sources_are_graded_official_first_then_doctor_and_general_sites_search_engines_and_doses_never():
