@@ -8,7 +8,7 @@ planner (pure table + strict extractors, no model decides anything):
 * a slot table (``now/severity``, onset, pattern, associated signs, triggers, before, tried, doctor, cause) - the next question is always the first slot
   not yet answered; ONE answer fills every slot whose strict extractor recognises its words (``interview_engine.extract_extra``);
 * the open interview state is a machine-state I6 draft (``preferences.symptom_draft``, 24 h, consent-gated, fail-open) holding the answers, the slots
-  asked last turn (a short reply is bound to them) and whether the emergency line was already said (once per episode, never repeated);
+  asked last turn (a short reply is bound to them) and whether the the interview never names the worst case or says «emergency» (R-155);
 * the chat model stays the VOICE: it gets ONE system hint naming exactly the slot(s) to ask now (at most two, R-105), what is already known, and - when
   enough is known - the instruction to stop asking and give the picture, the interim non-drug steps and the specialist offer;
 * «say something new / change the subject» closes the interview and gets a warm concrete new topic WITHOUT a health question.
@@ -241,8 +241,7 @@ def clear(db: Any, user_id: int) -> None:
 # ---- one turn ------------------------------------------------------------------------------------------------------------------------------------
 def update(draft: dict, message: str, *, complaint: bool) -> dict:
     """Fold this message into the draft: strict multi-slot extraction first, then bind a SHORT reply to the slot(s) Sedi asked last turn."""
-    out = {"answers": dict(draft.get("answers") or {}), "asked": list(draft.get("asked") or []), "warned": bool(draft.get("warned")),
-           "tries": dict(draft.get("tries") or {})}
+    out = {"answers": dict(draft.get("answers") or {}), "asked": list(draft.get("asked") or []), "tries": dict(draft.get("tries") or {})}
     answers = out["answers"]
     awaited = [s for s in out["asked"] if s not in answers]
     extract_extra(message, answers, {k: v for k, v in EXTRACTORS.items() if k in {s.key for s in TABLE}}, skip=())
@@ -283,32 +282,64 @@ def plan(answers: dict, tries: Optional[dict] = None) -> tuple:
     return asked, False
 
 
-def build_hint(answers: dict, ask: list, enough: bool, warned: bool, follow_up_open: bool = False) -> str:
+VOICE = (
+    "VOICE (R-155): write like an educated, warm, natural speaker - flowing sentences with a calm rhythm, no stiff lists, no stock phrases, standard polite "
+    "spoken language, wording that differs from your previous replies. NEVER name the worst-case scenario and never say «emergency» or send the user to the "
+    "emergency room in this reply: reaching that case takes many conditions, so the user must not be frightened - if it does not improve, say plainly that "
+    "a doctor's visit becomes important. (A real emergency is handled by the safety path, not by this interview.)"
+)
+FOLLOW_UP_PROMISE = {
+    "fa": "«این موضوع را در حافظه‌ام ثبت می‌کنم و فردا از تو می‌پرسم که بهتر شده‌ای یا نه تا مطمئن شوم مشکلت برطرف می‌شود.»",
+    "ar": "«سأسجّل هذا الأمر في ذاكرتي وسأسألك غدا إن كنت قد تحسّنت لأطمئن أن مشكلتك زالت.»",
+    "en": "«I'm recording this in my memory and I'll ask you tomorrow whether you're better, to make sure your problem is resolved.»",
+}
+
+
+def tracked(db: Any, user_id: int) -> bool:
+    """True when a follow-up can really be recorded (memory-write consent): only then Sedi may SAY she records it and will follow up."""
+    try:
+        from backend.app.services.i6.consent_service import PERM_WRITE, has_permission_readonly
+
+        return bool(has_permission_readonly(db, int(user_id), PERM_WRITE))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def build_hint(answers: dict, ask: list, enough: bool, can_track: bool = True, follow_up_open: bool = False, language: str = "fa") -> str:
     known = "; ".join(f"{k}={v}" for k, v in answers.items()) or "nothing yet"
     parts = [
         "SYMPTOM INTERVIEW (R-109 / R-153 2c). The user brings a symptom. Be a careful, warm clinician-companion. ALREADY KNOWN from this conversation (never ask these again): "
-        + known + "."
+        + known + ".",
+        VOICE,
     ]
     if enough:
+        promise = FOLLOW_UP_PROMISE.get(language, FOLLOW_UP_PROMISE["en"])
         parts.append(
-            "You now know enough. Do NOT ask more interview questions. In this reply: (1) say in two short sentences what you understood (the picture), (2) give 2-3 "
-            "practical NON-DRUG steps with the how-to, (3) one direct question offering to find the right specialist in their area, (4) one explicit «go to emergency now if…» "
-            + ("line only if the situation got worse - the emergency line was already given, do not repeat it. " if warned else "line (it was not said yet). ")
-            + "Never diagnose, never start/stop/change a medicine."
+            "You now know enough. Do NOT ask any more interview questions. Write the reply in this order: (1) in two short sentences say what you understood (the picture); "
+            "(2) 2-3 practical NON-DRUG steps, each with the how-to (how often, how long, concrete amounts), fitted to this user; (3) ONE plain statement - not a question - that "
+            "if it does not get better a doctor's visit becomes important and that you can help find the right doctor in their area (you cannot phone doctors yourself; you "
+            "can record the appointment and its time and follow the visit, read prescriptions and lab results, introduce a lab, and fit their food and daily plan to this); "
+            + (
+                f"(4) the LAST sentence tells them you record this and will follow up, in this meaning and this form (adapt only the wording): {promise} "
+                if can_track
+                else "(4) no follow-up could be recorded now: do NOT promise to record it or to ask tomorrow; invite them to tell you how it goes. "
+            )
+            + "Then STOP: no question, no menu of offers, no extra advice - wait for the user to continue this topic or bring a new one. "
+            "Never diagnose, never start/stop/change a medicine."
         )
     else:
         wanted = "; ".join(f"«{INTENT[k]}»" for k in ask)
         parts.append(
             f"Ask now ONLY: {wanted}. Exactly this much: at most {len(ask)} short question(s), together at the end, after one empathy line. "
-            + ("The emergency signs were ALREADY said earlier - do not list them again. " if warned else "Add ONE short «go to emergency now if…» line, only this once. ")
-            + "No other questions, no checklist, no repeated advice. Do not diagnose and do not use disclaimer wording."
+            "No other questions, no checklist, no advice list yet, no repeated advice. Do not diagnose and do not use disclaimer wording."
         )
     if follow_up_open:
         parts.append("The user has an open care follow-up: the questions above already cover «how are you now» - do not add another one.")
     return "\n".join(parts)
 
 
-def hint_for_turn(db: Any, user_id: int, message: str, complaint: bool, follow_up_open: bool = False, now: Optional[datetime] = None) -> Optional[str]:
+def hint_for_turn(db: Any, user_id: int, message: str, complaint: bool, follow_up_open: bool = False, now: Optional[datetime] = None,
+                  language: str = "fa") -> Optional[str]:
     """The planner hint for this turn (updates the draft), the NEW_TOPIC hint, or None (disabled / nothing to plan / no memory). Never raises."""
     try:
         if not enabled() or db is None or not user_id:
@@ -324,10 +355,8 @@ def hint_for_turn(db: Any, user_id: int, message: str, complaint: bool, follow_u
         ask, enough = plan(folded["answers"], folded["tries"])
         for k in ask:
             folded["tries"][k] = folded["tries"].get(k, 0) + 1
-        warned = folded["warned"]
-        hint = build_hint(folded["answers"], ask, enough, warned, follow_up_open)
+        hint = build_hint(folded["answers"], ask, enough, tracked(db, user_id), follow_up_open, language)
         folded["asked"] = ask
-        folded["warned"] = True  # the emergency line is said (this reply) once per episode
         if enough:
             folded["asked"] = []
         _write(db, user_id, folded, moment)

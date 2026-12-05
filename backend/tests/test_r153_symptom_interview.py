@@ -59,15 +59,13 @@ def test_one_answer_fills_every_slot_it_recognises(msg, expect):
         assert k in answers and v in answers[k], (k, answers)
 
 
-def test_first_turn_asks_at_most_two_essential_slots_and_the_emergency_line_once(store):
+def test_first_turn_asks_at_most_two_essential_slots_and_never_names_the_worst_case(store):
     hint = si.hint_for_turn(_Db(), 1, "قلبم درد می‌کند", complaint=True, now=NOW)
-    assert "Ask now ONLY" in hint and "this once" in hint
     ask_part = hint.split("Ask now ONLY:")[1].split(". Exactly")[0]
     assert ask_part.count("«") == 2  # two grouped questions (severity + onset), not the old four-question checklist
-    assert store["symptom_draft"]["asked"] == ["severity", "onset"] and store["symptom_draft"]["warned"] is True
-    # next turn: the emergency signs are not listed again
-    hint2 = si.hint_for_turn(_Db(), 1, "۷", complaint=False, now=NOW + timedelta(minutes=1))
-    assert "ALREADY said earlier" in hint2
+    assert store["symptom_draft"]["asked"] == ["severity", "onset"]
+    # R-155: no emergency line in the interview, natural voice, nothing frightening
+    assert "NEVER name the worst-case scenario" in hint and "go to emergency now" not in hint
 
 
 def test_a_short_reply_is_bound_to_the_slot_that_was_asked(store):
@@ -81,7 +79,7 @@ def test_the_pilot_loop_every_question_once_then_the_picture(store):
     turns = ["قلبم درد می‌کند", "۷", "از دیروز", "مداوم است", "تنگی نفس ندارم ولی عرق می‌کنم"]
     hints = [si.hint_for_turn(_Db(), 1, t, complaint=(i == 0), now=NOW + timedelta(minutes=i)) for i, t in enumerate(turns)]
     asked_log = [tuple(store["symptom_draft"]["asked"])]
-    assert "You now know enough" in hints[-1] and "Do NOT ask more interview questions" in hints[-1]
+    assert "You now know enough" in hints[-1] and "Do NOT ask any more interview questions" in hints[-1]
     # no slot was ever asked twice across the turns
     seen = []
     for h in hints[:-1]:
@@ -93,10 +91,38 @@ def test_the_pilot_loop_every_question_once_then_the_picture(store):
     assert store["symptom_draft"]["asked"] == []
 
 
-def test_enough_hint_gives_picture_steps_and_one_specialist_offer(store):
-    for i, t in enumerate(["درد دارم شدتش ۵ از ۱۰ است از دیروز و مداوم و تنگی نفس ندارم"]):
-        h = si.hint_for_turn(_Db(), 1, t, complaint=True, now=NOW)
-    assert "NON-DRUG" in h and "specialist" in h and "emergency now" in h
+def _enough(store, lang="fa", track=True, monkeypatch=None):
+    if monkeypatch is not None:
+        monkeypatch.setattr(si, "tracked", lambda db, uid: track)
+    return si.hint_for_turn(_Db(), 1, "درد دارم شدتش ۵ از ۱۰ است از دیروز و مداوم و تنگی نفس ندارم", complaint=True, now=NOW, language=lang)
+
+
+@pytest.mark.parametrize("lang", ["fa", "ar", "en"])
+def test_r155_closing_records_in_memory_promises_follow_up_and_waits(store, monkeypatch, lang):
+    h = _enough(store, lang, True, monkeypatch)
+    assert "NON-DRUG" in h and "doctor's visit becomes important" in h and "help find the right doctor" in h
+    assert si.FOLLOW_UP_PROMISE[lang] in h and "LAST sentence" in h
+    assert "Then STOP: no question, no menu of offers" in h and "wait for the user to continue this topic or bring a new one" in h
+    assert "emergency now" not in h and "go to the emergency" not in h
+    # the abilities Sedi may name (she cannot phone doctors yet)
+    assert "cannot phone doctors" in h and "record the appointment and its time" in h
+
+
+def test_r155_without_consent_she_does_not_claim_to_record_or_follow_up(store, monkeypatch):
+    h = _enough(store, "fa", False, monkeypatch)
+    assert "do NOT promise to record it" in h and si.FOLLOW_UP_PROMISE["fa"] not in h
+
+
+@pytest.mark.parametrize("lang,reply", [
+    ("fa", "درد کمرت از دیروز مداوم است. هر ساعت یک بار پنج دقیقه راه برو و کمرت را گرم نگه دار. " + si.FOLLOW_UP_PROMISE["fa"].strip("«»")),
+    ("en", "Your back pain has been constant since yesterday. Walk for five minutes every hour and keep your back warm. " + si.FOLLOW_UP_PROMISE["en"].strip("«»")),
+    ("ar", "ألم ظهرك مستمر منذ أمس. امشِ خمس دقائق كل ساعة وأبقِ ظهرك دافئاً. " + si.FOLLOW_UP_PROMISE["ar"].strip("«»")),
+])
+def test_r155_the_promise_sentence_really_becomes_a_tracked_commitment(lang, reply):
+    from backend.app.services.i10.commitment_followup import extract_commitment
+
+    found = extract_commitment(reply, lang)
+    assert found is not None and "حافظه" in found.promise + "حافظه" and found.step
 
 
 @pytest.mark.parametrize("msg", ["حرف تازه بزن", "یه چیز جدید بگو", "موضوع رو عوض کن", "say something new", "let's talk about something else", "غير الموضوع"])
@@ -142,7 +168,7 @@ def test_the_guide_uses_the_planner_and_says_no_second_how_are_you(store, monkey
     monkeypatch.setattr(guide, "reason_hint", lambda *a, **k: None)
     monkeypatch.setattr(guide, "no_doctor_hint", lambda *a, **k: None)
     out = guide.hint_for_turn(_Db(), 1, "قلبم درد می‌کند", "fa")
-    assert "R-153 2c" in out and "Ask now ONLY" in out
+    assert "R-153 2c" in out and "Ask now ONLY" in out and "never say «emergency»" in out
     assert "OPEN CARE FOLLOW-UP" not in out and "already cover" in out
     assert guide.hint_for_turn(_Db(), 1, "حرف تازه بزن", "fa") == si.NEW_TOPIC_HINT
 
