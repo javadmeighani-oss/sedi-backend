@@ -81,6 +81,7 @@ ALLOWED_KEYS: Dict[str, List[str]] = {
         "programmes",
         # R-149: the open programme interview (draft answers + the question Sedi is waiting for); machine state, never shown to the model.
         "programme_draft",
+        "symptom_draft",  # R-153 2c: the open symptom-interview state (machine state, 24 h)
     ],
     "intake": [
         "goal",
@@ -227,6 +228,7 @@ I6_CONTEXT_EXCLUDED_KEYS = frozenset({
     ("preferences", "energy_profile"),  # machine setting of the daily-energy guard (R-133), not something to tell the model
     ("preferences", "programmes"),  # R-145: the structured programme blob; chat gets programmes.summary_lines instead
     ("preferences", "programme_draft"),  # R-149: the open interview state (machine state)
+    ("preferences", "symptom_draft"),  # R-153 2c: the open symptom-interview state (machine state)
 })
 I6_CONTEXT_EXCLUDED_DOMAINS = frozenset({"medical", "vitals", "goals"})
 

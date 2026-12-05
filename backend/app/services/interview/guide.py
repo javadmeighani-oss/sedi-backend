@@ -317,7 +317,18 @@ def hint_for_turn(db: Any, user_id: int, message: str, language: str = "fa") -> 
         topics = detect_topics(message, language)
         gaps = memory_gaps(db, user_id, topics) if topics else []
         follow_ups, care_line = care_picture(db, user_id, language)
-        base = build_hint(topics, gaps, follow_ups, care_line)
+        # R-153 2c: the symptom interview is planned by the shared interview engine (what is known, what to ask now, when to stop); «say something new»
+        # closes it with a warm new topic and NO health question (DEBT-168/169)
+        from backend.app.services.interview import symptom_interview as _si
+
+        sym = _si.hint_for_turn(db, user_id, message, complaint="symptom" in topics, follow_up_open=follow_ups > 0)
+        if sym == _si.NEW_TOPIC_HINT:
+            return sym
+        if sym:
+            base = build_hint(topics - {"symptom"}, gaps, 0, care_line if "work_life" in topics else "")
+            base = chr(10).join(p for p in (sym, base) if p)
+        else:
+            base = build_hint(topics, gaps, follow_ups, care_line)
         reason = reason_hint(db, user_id, language, message)  # R-112: the answer to «what do you take it for?»
         no_doctor = no_doctor_hint(db, user_id, message, language)  # R-112 am.1: «دکتر نرفته‌ام»
         return "\n".join(p for p in (no_doctor, reason, base) if p) or None
