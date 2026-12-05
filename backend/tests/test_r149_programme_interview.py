@@ -76,8 +76,8 @@ def _fa(key, **kw):
 
 
 EX_SEED = sedi_copy.t("exercise.seed.pro", "fa") if sedi_copy.has("exercise.seed.pro") else "می‌خواهم یک برنامهٔ تمرین حرفه‌ای بسازم؛ فیزیوتراپی، باشگاه یا ورزش دیگر."
-EX_ASK = "می‌خواهم یک برنامهٔ ورزشی حرفه‌ای بسازم. فوراً برنامه نده؛ اول بپرس چه نوع برنامه‌ای می‌خواهم."
-NU_ASK = "می‌خواهم یک برنامهٔ غذایی مناسب خودم بسازم. فوراً برنامه نده؛ اول بپرس چه هدفی دارم."
+EX_ASK = "می‌خواهم یک برنامهٔ ورزشی برایم آماده کنی."  # R-150: the plain seed the app sends
+NU_ASK = "می‌خواهم یک برنامهٔ غذایی برایم آماده کنی."  # R-150: the plain seed the app sends
 
 
 # ---- starting -------------------------------------------------------------------------------------------------------------------------------------
@@ -128,7 +128,8 @@ def test_the_user_names_the_programme_and_a_limit_makes_it_gentle(w):
     _say(w, EX_ASK)
     for answer in ("باشگاه", "تازه شروع می‌کنم", "تناسب اندام", "۴", "۴۵ دقیقه", "7:30 صبح"):
         _say(w, answer)
-    proposal = _say(w, "زانویم درد می‌کند")
+    assert _say(w, "زانویم درد می‌کند") == _fa("programme.ix.clearance")  # an injury opens the doctor question
+    proposal = _say(w, "آره، پزشک گفت ملایم باشد")
     assert _fa("programme.ix.note.limit").strip() in proposal  # gentle choice + the stop-when-it-hurts line
     saved = _say(w, "«ورزش صبحگاهی من»")
     card = pg.list_programmes(_Db(), 1)[0]
@@ -415,3 +416,108 @@ def test_a_meal_that_cannot_be_filled_is_never_offered_as_a_complete_day(w, monk
     reply = _say(w, "صبحانه ۷، ناهار ۱۳، شام ۲۰")
     assert not reply or "«" + _fa("programme.name.nutrition") + "»" not in reply
     assert not w.blob
+
+
+# ---- R-150: the internal interview engine --------------------------------------------------------------------------------------------------------
+from backend.app.services.i8 import interview_engine as eng  # noqa: E402
+
+PLAIN_SEEDS = [("می‌خواهم یک برنامهٔ ورزشی برایم آماده کنی.", "fa", "exercise"), ("می‌خواهم یک برنامهٔ غذایی برایم آماده کنی.", "fa", "nutrition"),
+               ("أريد برنامجًا رياضيًا تجهّزه لي.", "ar", "exercise"), ("أريد برنامجًا غذائيًا تجهّزه لي.", "ar", "nutrition"),
+               ("I want you to prepare an exercise programme for me.", "en", "exercise"), ("I want you to prepare a nutrition programme for me.", "en", "nutrition")]
+
+
+@pytest.mark.parametrize("text,lang,domain", PLAIN_SEEDS)
+def test_the_plain_seed_in_every_language_starts_the_right_interview(w, text, lang, domain):
+    reply = _say(w, text, lang)
+    assert reply and w.draft["domain"] == domain
+    first = "programme.ix.kind" if domain == "exercise" else "programme.ix.n.goal"
+    assert reply == sedi_copy.t(first, lang)  # nothing is known yet: the first question, not a programme
+
+
+def test_the_engine_skips_known_slots_and_honours_conditions():
+    table = (eng.Slot("a"), eng.Slot("b", lambda x: x.get("a") == 1), eng.Slot("c"))
+    assert eng.next_slot(table, {}) == "a"
+    assert eng.next_slot(table, {"a": 1}) == "b" and eng.next_slot(table, {"a": 2}) == "c"
+    assert eng.next_slot(table, {"a": 1, "b": 1, "c": 1}) is None
+    assert eng.next_slot((eng.Slot("x", lambda x: 1 / 0),), {}) == "x"  # a broken condition never stops the conversation
+
+
+def test_one_answer_fills_several_slots_and_a_bare_number_fills_none(w):
+    _say(w, EX_ASK)
+    _say(w, "باشگاه")  # asks the level next
+    reply = _say(w, "گاهی ورزش می‌کنم، سه روز در هفته و هر بار یک ساعت، ساعت ۶ عصر")
+    a = w.draft["a"]
+    assert a["athlete"] == "regular" and a["days"] == 3 and a["minutes"] == 60 and a["time"] == "18:00"
+    assert reply == _fa("programme.ix.goal")  # only the goal is still unknown
+    assert pi._x_days("۴") is None and pi._x_minutes("۴۵") is None and pi._x_time("۷") is None  # a bare number is never enough
+
+
+def test_a_professional_programme_is_not_a_professional_athlete(w):
+    assert pi._x_athlete("یک برنامهٔ ورزشی حرفه‌ای می‌خواهم") is None
+    assert pi._x_athlete("ورزشکار حرفه‌ای هستم") == {"athlete": "athlete"}
+    assert pi._x_limit("ظهر یا عصر") is None and pi._x_limit("زانوم درد می‌کند")["limit"] is True
+
+
+def test_what_memory_already_holds_is_used_and_said_not_asked_again(w, monkeypatch):
+    memory = {("medical", "pain_fatigue"): "درد زانو دارد", ("lifestyle", "training_profile"): "برنامهٔ ورزشی را با صدی چید؛ سطح: " + _fa("programme.ix.athlete.regular") + "؛"}
+    monkeypatch.setattr(eng, "memory_texts", lambda db, uid, wanted: memory)
+    reply = _say(w, EX_ASK)
+    assert reply.startswith(_fa("programme.ix.known").split("{")[0]) and "درد زانو" in reply
+    assert w.draft["a"]["limit"] is True and w.draft["a"]["athlete"] == "regular"
+    assert reply.endswith(_fa("programme.ix.kind"))  # the kind is still unknown: that is the question
+    for answer in ("باشگاه", "تناسب اندام", "سه روز", "یک ساعت"):
+        last = _say(w, answer)
+    assert last == _fa("programme.ix.time")  # the level and the limit are never asked
+    assert _say(w, "۶ عصر") == _fa("programme.ix.clearance")  # the remembered pain opens the doctor question
+
+
+def test_no_doctor_view_keeps_it_very_gentle_without_sending_the_user_away(w):
+    _say(w, EX_ASK)
+    for answer in ("باشگاه", "تازه شروع می‌کنم", "تناسب اندام", "سه روز", "۴۵ دقیقه", "۷ صبح", "کمرم درد می‌کند"):
+        _say(w, answer)
+    proposal = _say(w, "نه، هنوز نپرسیده‌ام")
+    assert _fa("programme.ix.note.clearance").strip() in proposal
+    assert "پزشک مراجعه" not in proposal  # R-014: no routine doctor referral
+
+
+def test_a_senior_gets_a_gentle_programme_without_a_question(w, monkeypatch):
+    monkeypatch.setattr(td, "_profile", lambda db, uid, day: {"age": 70, "stage": "senior", "sex": "male", "weight_kg": 70.0, "height_cm": 170.0})
+    _say(w, EX_ASK)
+    for answer in ("باشگاه", "گاهی ورزش می‌کنم", "تناسب اندام", "سه روز", "۴۵ دقیقه", "۷ صبح"):
+        _say(w, answer)
+    proposal = _say(w, "ندارم")
+    assert _fa("programme.ix.note.age").strip() in proposal
+    _say(w, "بله")
+    assert pg.list_programmes(_Db(), 1)[0]["items"][0]["activity"] != "weights"  # the gym's heavy lift is replaced by a gentle move
+
+
+def test_a_wish_that_already_names_the_kind_skips_that_question(w):
+    reply = _say(w, "می‌خواهم یک برنامهٔ باشگاه برایم آماده کنی، سه روز در هفته")
+    assert w.draft["a"]["kind"] == "gym" and w.draft["a"]["days"] == 3
+    assert reply == _fa("programme.ix.athlete")
+
+
+# ---- Codex round 1 (PR 261) ---------------------------------------------------------------------------------------------------------------------
+def test_a_negated_pain_mention_is_not_a_limitation(w):
+    for text in ("gym, no pain or injuries", "بدون درد و آسیب", "درد ندارم", "no injury at all"):
+        assert pi._x_limit(text) is None and not pi._has_pain(text), text
+    for text in ("زانوم درد می‌کند", "my knee hurts", "I had back surgery", "بعد از آسیب شانه"):
+        assert pi._has_pain(text), text
+    _say(w, EX_ASK)
+    _say(w, "gym, no pain or injuries")
+    assert "limit" not in w.draft["a"]  # the limitation question is still asked later, and no doctor question for a pain that does not exist
+
+
+def test_a_compound_duration_keeps_its_half_hour():
+    assert pi._x_minutes("سه روز در هفته، یک ساعت و نیم") == {"minutes": 90}
+    assert pi._x_minutes("an hour and a half") == {"minutes": 90} and pi._x_minutes("۴۵ دقیقه") == {"minutes": 45}
+    assert pi._x_minutes("ساعت ۶ عصر") is None
+
+
+def test_prefill_reads_the_canonical_discovery_domains(w, monkeypatch):
+    memory = {("function", "pain_fatigue"): "کمردرد دارد", ("intake", "meal_times"): "۷ ۱۳ ۲۰"}
+    monkeypatch.setattr(eng, "memory_texts", lambda db, uid, wanted: {k: v for k, v in memory.items() if k in wanted})
+    _say(w, EX_ASK)
+    assert w.draft["a"]["limit"] is True
+    _say(w, NU_ASK)
+    assert w.draft["a"]["times"] == ["07:00", "13:00", "20:00"]

@@ -18,6 +18,8 @@ from datetime import datetime, timedelta
 from typing import Any, Optional
 
 from backend.app import sedi_copy
+from backend.app.services.i8.interview_engine import Slot
+from backend.app.services.i8 import interview_engine as eng
 
 logger = logging.getLogger(__name__)
 
@@ -32,13 +34,20 @@ _WORD_NUM = {"یک": 1, "یه": 1, "دو": 2, "سه": 3, "چهار": 4, "پنج"
 # question key of every awaited slot (the catalog text Sedi asks); ``energy`` / ``allergies`` are the existing intake questions
 QUESTION = {"kind": "programme.ix.kind", "own": "programme.ix.own", "athlete": "programme.ix.athlete", "goal": "programme.ix.goal", "days": "programme.ix.days",
             "minutes": "programme.ix.minutes", "time": "programme.ix.time", "limit": "programme.ix.limit", "n_goal": "programme.ix.n.goal",
-            "meals": "programme.ix.n.meals", "avoid": "programme.ix.n.avoid", "times": "programme.ix.n.times", "allergies": "today.energy.ask.allergies"}
-_OUR_KEYS = ("programme.ix.kind", "programme.ix.own", "programme.ix.athlete", "programme.ix.goal", "programme.ix.days", "programme.ix.minutes",
+            "meals": "programme.ix.n.meals", "avoid": "programme.ix.n.avoid", "times": "programme.ix.n.times", "allergies": "today.energy.ask.allergies",
+            "clearance": "programme.ix.clearance"}
+_OUR_KEYS = ("programme.ix.kind", "programme.ix.own", "programme.ix.athlete", "programme.ix.goal", "programme.ix.days", "programme.ix.minutes", "programme.ix.clearance",
              "programme.ix.time", "programme.ix.limit", "programme.ix.n.goal", "programme.ix.n.meals", "programme.ix.n.avoid", "programme.ix.n.times",
              "programme.ix.propose.exercise", "programme.ix.propose.nutrition", "programme.ix.name.ask", "programme.ix.reask", "programme.ix.n.condition",
              "today.energy.ask.allergies")
 
 EX_SLOTS = ("athlete", "goal", "days", "minutes", "time", "limit")
+# R-150: the slot tables of the internal interview engine - the next question is the first slot, in this order, that is unknown and still worth asking.
+_NOT_OWN = lambda a: a.get("kind") != "own"  # noqa: E731
+EXERCISE_TABLE = (Slot("kind"), Slot("own", lambda a: a.get("kind") == "own" and "items" not in a), Slot("athlete", _NOT_OWN), Slot("goal", _NOT_OWN),
+                  Slot("days", _NOT_OWN), Slot("minutes", _NOT_OWN), Slot("time"), Slot("limit", _NOT_OWN),
+                  Slot("clearance", lambda a: a.get("kind") != "own" and a.get("limit") is True))  # an injury / pain opens «did your doctor say anything about exercising»
+NUTRITION_TABLE = (Slot("goal"), Slot("allergies"), Slot("energy"), Slot("meals"), Slot("avoid"), Slot("times"))
 _DAY_PATTERN = {1: [6], 2: [6, 3], 3: [6, 1, 3], 4: [6, 1, 3, 4], 5: [6, 7, 1, 3, 4], 6: [6, 7, 1, 2, 3, 4], 7: [1, 2, 3, 4, 5, 6, 7]}
 _DEFAULT_TIMES = ("08:00", "13:00", "20:00")
 _SNACK_TIME = "17:00"
@@ -228,16 +237,23 @@ def parse_kind(text: str) -> Optional[tuple]:
     return None
 
 
-def parse_athlete(text: str) -> Optional[str]:
-    from backend.app.services.i8 import energy_intake as ei
-
-    t = " ".join(str(text or "").lower().split())
+def _athlete_words(t: str) -> Optional[str]:
     if re.search(r"(?:تازه|شروع|مبتدی|مبتدئ|\bbeginner|just\s+start|\bnew\s+to|أبدأ|ابدأ|نیستم|لست)", t):
         return "beginner"
     if re.search(r"(?:گاهی|گاه\s*گاهی|\bsometimes|\boccasional|أحيانا|أحيانًا|احيانا)", t):
         return "regular"
     if re.search(r"(?:حرفه|\bprofessional|\bathlete|\bcompetit|محترف|رياضي|ورزشکار)", t):
         return "athlete"
+    return None
+
+
+def parse_athlete(text: str) -> Optional[str]:
+    from backend.app.services.i8 import energy_intake as ei
+
+    t = " ".join(str(text or "").lower().split())
+    words = _athlete_words(t)
+    if words:
+        return words
     yn = ei.parse_yes_no(t)
     return None if yn is None else ("athlete" if yn else "beginner")
 
@@ -325,6 +341,82 @@ _YES = re.compile(r"^\W*(?:بله|آره|اره|باشه|موافقم|درسته
 _NO = re.compile(r"^\W*(?:نه\b|خیر|\bno\b|\bnope\b|لا\b)", re.I)
 
 
+# ---- R-150: STRICT extractors - one answer may fill several slots, so each of these accepts only an unmistakable phrase (a bare number is never enough)
+_PAIN_STRICT = re.compile(r"(?:درد|آسیب|دیسک|جراحی|عمل\s*(?:کرد|داشت)|\bpain\b|\bhurts?\b|\binjur|\bsurgery|ألم|اصابة|إصابة|عملية)", re.I)
+_DAYS_STRICT = re.compile(r"(\d{1,2}|یک|یه|دو|سه|چهار|پنج|شش|شیش|هفت|\bone\b|\btwo\b|\bthree\b|\bfour\b|\bfive\b|\bsix\b|\bseven\b|ثلاث|ثلاثة|أربع|اربع|خمس|خمسة|ست|ستة|سبع|سبعة)"
+                          r"\s*(?:روز|بار|جلسه|\bdays?\b|\btimes\b|\bsessions?\b|أيام|ايام|مرات|مرة)", re.I)
+_MINUTES_STRICT = re.compile(r"(?:\d{1,3}\s*(?:دقیقه|دقيقة|دقائق|\bmin(?:ute)?s?\b)|(?:یک|یه|دو|نیم|\d|\ban?\b|\bone\b|\btwo\b)\s*(?:ساعت|ساعة|\bhours?\b)(?![\s\d]*(?:صبح|عصر|شب|ظهر|\bam\b|\bpm\b))"
+                             r"(?:\s*(?:و\s*نیم|و\s*نصف|and\s+a\s+half|and\s+half))?)", re.I)
+_MEALS_STRICT = re.compile(r"(\d|دو|سه|چهار|پنج|شش|\btwo\b|\bthree\b|\bfour\b|\bfive\b|\bsix\b|ثلاث|ثلاثة|أربع|اربع|خمس|خمسة|ست|ستة)\s*(?:وعده|\bmeals?\b|وجبات|وجبة)", re.I)
+
+
+_NEG_BEFORE = re.compile(r"(?:بدون|\bno\b|\bnot\b|\bwithout\b|\bnever\b|\bnone\b|بلا|لا\s+(?:ألم|إصابة|اصابة)|هیچ|نه\s*درد|نه\s*آسیب)\W*(?:\w+\W+){0,3}$", re.I)
+_NEG_AFTER = re.compile(r"^\W*(?:\w+\W+){0,2}?(?:ندارم|ندارد|نیست|نبود|نمی\s*[\u200c ]?کند|نمی\s*[\u200c ]?کنه|\bfree\b|\bno\s+more\b|لا\s*يوجد)", re.I)
+
+
+def _has_pain(text: str) -> bool:
+    """A pain / injury word that is stated, not negated («بدون درد», «درد ندارم», «no pain or injuries»)."""
+    t = " ".join(str(text or "").split())
+    for m in _PAIN_STRICT.finditer(t):
+        before, after = t[max(0, m.start() - 40): m.start()], t[m.end(): m.end() + 30]
+        if not (_NEG_BEFORE.search(before) or _NEG_AFTER.search(after)):
+            return True
+    return False
+
+
+def _x_days(text: str) -> Optional[dict]:
+    t = " ".join(str(text or "").replace("\u200c", " ").split())
+    if re.search(r"(?:هر\s*روز|همه\s*روز|\bevery\s*day\b|\bdaily\b|كل\s*يوم)", t, re.I):
+        return {"days": 7}
+    m = _DAYS_STRICT.search(t.translate(_DIGITS))
+    n = _int_in(m.group(1), 1, 7) if m else None
+    return {"days": n} if n else None
+
+
+def _x_minutes(text: str) -> Optional[dict]:
+    m = _MINUTES_STRICT.search(" ".join(str(text or "").replace("\u200c", " ").split()).translate(_DIGITS))
+    value = parse_minutes(m.group(0)) if m else None
+    return {"minutes": value} if value else None
+
+
+def _x_time(text: str) -> Optional[dict]:
+    found = parse_times(text, 1)
+    return {"time": found[0]} if found else None
+
+
+def _x_athlete(text: str) -> Optional[dict]:
+    """Only unmistakable self-descriptions: «برنامهٔ حرفه‌ای» is a kind of programme, not «I am a professional athlete»."""
+    t = " ".join(str(text or "").lower().replace("‌", " ").split())
+    if re.search(r"(?:تازه\s*شروع|مبتدی|مبتدئ|\bbeginner|just\s+start|\bnew\s+to|بدأت\s+للتو)", t):
+        return {"athlete": "beginner"}
+    if re.search(r"(?:گاهی\s*ورزش|گاه\s*گاهی\s*ورزش|\bexercise\s+sometimes|\bsometimes\s+exercise|أتمرن\s+أحيانا)", t):
+        return {"athlete": "regular"}
+    if re.search(r"(?:ورزشکار\s*(?:حرفه|هستم)|حرفه\s*ای\s*(?:هستم|ام)\b|\bprofessional\s+athlete|\bi\s*am\s+an?\s+athlete|رياضي\s+محترف)", t):
+        return {"athlete": "athlete"}
+    return None
+
+
+def _x_goal(text: str) -> Optional[dict]:
+    value = parse_goal_exercise(text)
+    return {"goal": value} if value else None
+
+
+def _x_limit(text: str) -> Optional[dict]:
+    t = " ".join(str(text or "").split())
+    return {"limit": True, "limit_text": t[:120]} if _has_pain(t) else None
+
+
+def _x_meals(text: str) -> Optional[dict]:
+    m = _MEALS_STRICT.search(" ".join(str(text or "").split()).translate(_DIGITS))
+    n = _int_in(m.group(1), 2, 6) if m else None
+    return {"meals": n} if n else None
+
+
+EXERCISE_EXTRACTORS = {"athlete": _x_athlete, "goal": _x_goal, "days": _x_days, "minutes": _x_minutes, "time": _x_time, "limit": _x_limit}
+NUTRITION_EXTRACTORS = {"meals": _x_meals}
+_NO_EXTRAS_FROM = ("own", "name", "energy", "allergies", "avoid", "times", "clearance")  # free-text / structured answers: nothing else is read from them
+
+
 # ------------------------------------------------------------------------------------------------------------------------------------------ builders
 def _gentle(activity: str) -> str:
     from backend.app.services.i8 import burn_options as bo
@@ -340,7 +432,7 @@ def build_exercise(a: dict) -> tuple:
         return "other", [{**i, "time": a.get("time")} for i in a["items"]], False
     days = list(_DAY_PATTERN.get(int(a.get("days") or 3), _DAY_PATTERN[3]))
     minutes = int(a.get("minutes") or 30)
-    gentle = bool(a.get("limit")) or a.get("goal") == "rehab"
+    gentle = bool(a.get("limit")) or a.get("goal") == "rehab" or bool(a.get("gentle_age")) or a.get("clearance") == "no"
     if a.get("athlete") == "beginner":
         minutes = min(minutes, 45)
     activity = {"physio": "stretching", "gym": "weights", "home": "home_workout", "walking": "brisk_walking"}.get(kind) or a.get("activity") or "brisk_walking"
@@ -442,20 +534,57 @@ def _profile_sentence(domain: str, draft: dict, lang: str) -> str:
 
 # -------------------------------------------------------------------------------------------------------------------------------------------- flow
 def _next_slot(draft: dict) -> Optional[str]:
-    a = draft.get("a") or {}
-    if draft["domain"] == "exercise":
-        if "kind" not in a:
-            return "kind"
-        if a["kind"] == "own" and "items" not in a:
-            return "own"
-        for slot in (("time",) if a["kind"] == "own" else EX_SLOTS):
-            if slot not in a:
-                return slot
-        return None
-    for slot in ("goal", "allergies", "energy", "meals", "avoid", "times"):
-        if slot not in a:
-            return slot
-    return None
+    """R-150: the engine picks the next question from the interview's slot table and the answers so far."""
+    return eng.next_slot(EXERCISE_TABLE if draft["domain"] == "exercise" else NUTRITION_TABLE, draft.get("a") or {})
+
+
+_PAIN_KEYS = (("function", "pain_fatigue"), ("function", "mobility"), ("medical", "pain_fatigue"), ("medical", "mobility"), ("medical", "health_concerns"),
+              ("medical", "conditions"))  # «function.*» is where the discovery questions store the body-function answers
+_MEAL_TIME_KEYS = (("intake", "meal_times"), ("routines", "meal_times"))
+_MEMORY_KEYS = _PAIN_KEYS + _MEAL_TIME_KEYS + (("lifestyle", "training_profile"),)
+
+
+def _prefill(db: Any, user_id: int, draft: dict, lang: str) -> str:
+    """R-150 / R-115: what the user already told Sedi fills the slots (never asked again); returns the one sentence in which Sedi says what she remembers
+    ('' when nothing was used). Runs once per interview; fail-open."""
+    if draft.get("pre"):
+        return ""
+    draft["pre"] = True
+    a = draft.setdefault("a", {})
+    used = []
+    try:
+        memory = eng.memory_texts(db, user_id, _MEMORY_KEYS)
+        if draft["domain"] == "exercise":
+            if "limit" not in a:
+                for key in _PAIN_KEYS:
+                    text = memory.get(key, "")
+                    if text and _has_pain(text):
+                        a["limit"], a["limit_text"] = True, text[:120]
+                        used.append(text[:80])
+                        break
+            profile = memory.get(("lifestyle", "training_profile"), "")
+            if "athlete" not in a and profile:
+                for level in ("athlete", "regular", "beginner"):
+                    if any(variant and variant in profile for lg in ("fa", "ar", "en") for variant in sedi_copy.variants(f"programme.ix.athlete.{level}", lg)):
+                        a["athlete"] = level
+                        used.append(sedi_copy.t(f"programme.ix.athlete.{level}", lang))
+                        break
+            try:
+                from backend.app.services.i8 import today as td
+
+                if td._profile(db, int(user_id), datetime.utcnow().date()).get("stage") == "senior":
+                    a["gentle_age"] = True  # age alone keeps the load gentle; nothing to ask
+            except Exception:  # noqa: BLE001
+                pass
+        else:
+            times = parse_times(next((memory[k] for k in _MEAL_TIME_KEYS if memory.get(k)), ""), 3, bare=True)
+            if "times" not in a and len(times) == 3:
+                a["times"] = times
+    except Exception:  # noqa: BLE001
+        logger.info("programme_prefill_failed")
+    if used:
+        return sedi_copy.t("programme.ix.known", lang, facts="؛ ".join(used) if lang in ("fa", "ar") else "; ".join(used)) + "\n\n"
+    return ""
 
 
 def _qkey(draft: dict, slot: str) -> str:
@@ -507,7 +636,14 @@ def _propose(db: Any, user_id: int, draft: dict, lang: str, *, prefix: str = "")
         if not items:
             _clear(db, user_id)
             return None
-        note = sedi_copy.t("programme.ix.note.limit", lang) if gentle else ""
+        if a.get("clearance") == "no":
+            note = sedi_copy.t("programme.ix.note.clearance", lang)
+        elif a.get("limit") or a.get("goal") == "rehab":
+            note = sedi_copy.t("programme.ix.note.limit", lang)
+        elif gentle:
+            note = sedi_copy.t("programme.ix.note.age", lang)
+        else:
+            note = ""
     else:
         energy = (td.today_state(db, int(user_id), lang) or {}).get("energy") or {}
         if not (isinstance(energy, dict) and energy.get("low") and energy.get("high")):
@@ -625,6 +761,12 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
         value = parse_time(text)
         if value:
             a["time"] = value
+    elif slot == "clearance":
+        yn = ei.parse_yes_no(text)
+        if yn is None and re.search(r"(?:نمی\s*[‌ ]?دانم|نرفتم|نپرسیدم|\bdon'?t\s+know|\bnot\s+sure|لا\s*أعرف|لم\s*أسأل)", text, re.I):
+            yn = False
+        if yn is not None:
+            a["clearance"], value = ("yes" if yn else "no"), True
     elif slot == "limit":
         got = parse_limit(text)
         if got is not None:
@@ -662,6 +804,8 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
         value = True
     if value:
         draft["tries"] = {}
+        if slot not in _NO_EXTRAS_FROM and not draft.get("a", {}).get("kind") == "own":
+            eng.extract_extra(text, a, EXERCISE_EXTRACTORS if draft["domain"] == "exercise" else NUTRITION_EXTRACTORS, skip=(slot,))
         return _ask(db, user_id, draft, lang)
     tries = dict(draft.get("tries") or {})
     tries[slot] = int(tries.get(slot, 0)) + 1
@@ -684,10 +828,17 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
         domain = start_domain(text)
         if domain:  # a fresh request always starts a fresh interview (a half-done one is replaced, never mixed)
             draft = {"domain": domain, "a": {}, "tries": {}}
-            first = "kind" if domain == "exercise" else "goal"
-            draft["await"] = first
+            known = _prefill(db, user_id, draft, lang)
+            eng.extract_extra(text, draft["a"], EXERCISE_EXTRACTORS if domain == "exercise" else NUTRITION_EXTRACTORS)
+            if domain == "exercise":
+                kind = parse_kind(text)
+                if kind:  # a wish that already names the kind («برنامهٔ باشگاه») needs no «which kind» question
+                    draft["a"]["kind"] = kind[0]
+                    if kind[1]:
+                        draft["a"]["activity"] = kind[1]
+            draft["await"] = _next_slot(draft) or ("kind" if domain == "exercise" else "goal")
             _write(db, user_id, draft)  # raises without memory consent: then there is no store for the programme either -> normal chat
-            return _q(QUESTION["kind"] if domain == "exercise" else QUESTION["n_goal"], lang)
+            return _ask(db, user_id, draft, lang, prefix=known)
         if not draft or not draft.get("await"):
             return None
         if not _asked(_previous_reply(db, user_id)):
