@@ -345,8 +345,23 @@ _NO = re.compile(r"^\W*(?:نه\b|خیر|\bno\b|\bnope\b|لا\b)", re.I)
 _PAIN_STRICT = re.compile(r"(?:درد|آسیب|دیسک|جراحی|عمل\s*(?:کرد|داشت)|\bpain\b|\bhurts?\b|\binjur|\bsurgery|ألم|اصابة|إصابة|عملية)", re.I)
 _DAYS_STRICT = re.compile(r"(\d{1,2}|یک|یه|دو|سه|چهار|پنج|شش|شیش|هفت|\bone\b|\btwo\b|\bthree\b|\bfour\b|\bfive\b|\bsix\b|\bseven\b|ثلاث|ثلاثة|أربع|اربع|خمس|خمسة|ست|ستة|سبع|سبعة)"
                           r"\s*(?:روز|بار|جلسه|\bdays?\b|\btimes\b|\bsessions?\b|أيام|ايام|مرات|مرة)", re.I)
-_MINUTES_STRICT = re.compile(r"(?:\d{1,3}\s*(?:دقیقه|دقيقة|دقائق|\bmin(?:ute)?s?\b)|(?:یک|یه|دو|نیم|\d)\s*(?:ساعت|ساعة|\bhours?\b)(?![\s\d]*(?:صبح|عصر|شب|ظهر|\bam\b|\bpm\b)))", re.I)
+_MINUTES_STRICT = re.compile(r"(?:\d{1,3}\s*(?:دقیقه|دقيقة|دقائق|\bmin(?:ute)?s?\b)|(?:یک|یه|دو|نیم|\d|\ban?\b|\bone\b|\btwo\b)\s*(?:ساعت|ساعة|\bhours?\b)(?![\s\d]*(?:صبح|عصر|شب|ظهر|\bam\b|\bpm\b))"
+                             r"(?:\s*(?:و\s*نیم|و\s*نصف|and\s+a\s+half|and\s+half))?)", re.I)
 _MEALS_STRICT = re.compile(r"(\d|دو|سه|چهار|پنج|شش|\btwo\b|\bthree\b|\bfour\b|\bfive\b|\bsix\b|ثلاث|ثلاثة|أربع|اربع|خمس|خمسة|ست|ستة)\s*(?:وعده|\bmeals?\b|وجبات|وجبة)", re.I)
+
+
+_NEG_BEFORE = re.compile(r"(?:بدون|\bno\b|\bnot\b|\bwithout\b|\bnever\b|\bnone\b|بلا|لا\s+(?:ألم|إصابة|اصابة)|هیچ|نه\s*درد|نه\s*آسیب)\W*(?:\w+\W+){0,3}$", re.I)
+_NEG_AFTER = re.compile(r"^\W*(?:\w+\W+){0,2}?(?:ندارم|ندارد|نیست|نبود|نمی\s*[\u200c ]?کند|نمی\s*[\u200c ]?کنه|\bfree\b|\bno\s+more\b|لا\s*يوجد)", re.I)
+
+
+def _has_pain(text: str) -> bool:
+    """A pain / injury word that is stated, not negated («بدون درد», «درد ندارم», «no pain or injuries»)."""
+    t = " ".join(str(text or "").split())
+    for m in _PAIN_STRICT.finditer(t):
+        before, after = t[max(0, m.start() - 40): m.start()], t[m.end(): m.end() + 30]
+        if not (_NEG_BEFORE.search(before) or _NEG_AFTER.search(after)):
+            return True
+    return False
 
 
 def _x_days(text: str) -> Optional[dict]:
@@ -388,7 +403,7 @@ def _x_goal(text: str) -> Optional[dict]:
 
 def _x_limit(text: str) -> Optional[dict]:
     t = " ".join(str(text or "").split())
-    return {"limit": True, "limit_text": t[:120]} if _PAIN_STRICT.search(t) else None
+    return {"limit": True, "limit_text": t[:120]} if _has_pain(t) else None
 
 
 def _x_meals(text: str) -> Optional[dict]:
@@ -523,8 +538,10 @@ def _next_slot(draft: dict) -> Optional[str]:
     return eng.next_slot(EXERCISE_TABLE if draft["domain"] == "exercise" else NUTRITION_TABLE, draft.get("a") or {})
 
 
-_MEMORY_KEYS = (("medical", "pain_fatigue"), ("medical", "mobility"), ("medical", "health_concerns"), ("medical", "conditions"),
-                ("lifestyle", "training_profile"), ("routines", "meal_times"))
+_PAIN_KEYS = (("function", "pain_fatigue"), ("function", "mobility"), ("medical", "pain_fatigue"), ("medical", "mobility"), ("medical", "health_concerns"),
+              ("medical", "conditions"))  # «function.*» is where the discovery questions store the body-function answers
+_MEAL_TIME_KEYS = (("intake", "meal_times"), ("routines", "meal_times"))
+_MEMORY_KEYS = _PAIN_KEYS + _MEAL_TIME_KEYS + (("lifestyle", "training_profile"),)
 
 
 def _prefill(db: Any, user_id: int, draft: dict, lang: str) -> str:
@@ -539,9 +556,9 @@ def _prefill(db: Any, user_id: int, draft: dict, lang: str) -> str:
         memory = eng.memory_texts(db, user_id, _MEMORY_KEYS)
         if draft["domain"] == "exercise":
             if "limit" not in a:
-                for key in (("medical", "pain_fatigue"), ("medical", "mobility"), ("medical", "health_concerns"), ("medical", "conditions")):
+                for key in _PAIN_KEYS:
                     text = memory.get(key, "")
-                    if text and _PAIN_STRICT.search(text):
+                    if text and _has_pain(text):
                         a["limit"], a["limit_text"] = True, text[:120]
                         used.append(text[:80])
                         break
@@ -560,7 +577,7 @@ def _prefill(db: Any, user_id: int, draft: dict, lang: str) -> str:
             except Exception:  # noqa: BLE001
                 pass
         else:
-            times = parse_times(memory.get(("routines", "meal_times"), ""), 3, bare=True)
+            times = parse_times(next((memory[k] for k in _MEAL_TIME_KEYS if memory.get(k)), ""), 3, bare=True)
             if "times" not in a and len(times) == 3:
                 a["times"] = times
     except Exception:  # noqa: BLE001

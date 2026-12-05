@@ -495,3 +495,29 @@ def test_a_wish_that_already_names_the_kind_skips_that_question(w):
     reply = _say(w, "می‌خواهم یک برنامهٔ باشگاه برایم آماده کنی، سه روز در هفته")
     assert w.draft["a"]["kind"] == "gym" and w.draft["a"]["days"] == 3
     assert reply == _fa("programme.ix.athlete")
+
+
+# ---- Codex round 1 (PR 261) ---------------------------------------------------------------------------------------------------------------------
+def test_a_negated_pain_mention_is_not_a_limitation(w):
+    for text in ("gym, no pain or injuries", "بدون درد و آسیب", "درد ندارم", "no injury at all"):
+        assert pi._x_limit(text) is None and not pi._has_pain(text), text
+    for text in ("زانوم درد می‌کند", "my knee hurts", "I had back surgery", "بعد از آسیب شانه"):
+        assert pi._has_pain(text), text
+    _say(w, EX_ASK)
+    _say(w, "gym, no pain or injuries")
+    assert "limit" not in w.draft["a"]  # the limitation question is still asked later, and no doctor question for a pain that does not exist
+
+
+def test_a_compound_duration_keeps_its_half_hour():
+    assert pi._x_minutes("سه روز در هفته، یک ساعت و نیم") == {"minutes": 90}
+    assert pi._x_minutes("an hour and a half") == {"minutes": 90} and pi._x_minutes("۴۵ دقیقه") == {"minutes": 45}
+    assert pi._x_minutes("ساعت ۶ عصر") is None
+
+
+def test_prefill_reads_the_canonical_discovery_domains(w, monkeypatch):
+    memory = {("function", "pain_fatigue"): "کمردرد دارد", ("intake", "meal_times"): "۷ ۱۳ ۲۰"}
+    monkeypatch.setattr(eng, "memory_texts", lambda db, uid, wanted: {k: v for k, v in memory.items() if k in wanted})
+    _say(w, EX_ASK)
+    assert w.draft["a"]["limit"] is True
+    _say(w, NU_ASK)
+    assert w.draft["a"]["times"] == ["07:00", "13:00", "20:00"]
