@@ -215,7 +215,7 @@ def no_doctor_hint(db: Any, user_id: int, message: str, language: str = "fa") ->
             "well - e.g. hair loss: iron stores/ferritin, thyroid, vitamin D, hormones, stress; otherwise say it plainly without inventing tests). "
             f"(2) Ask ONE direct question: {ask} - no softeners, no menu of offers (R-049). "
             "(3) Keep giving the practical non-drug steps with their how-to while they decide. "
-            "(4) One explicit «see a doctor soon / emergency if ...» line only when a red flag fits. "
+            "(4) Never name the worst case or say «emergency» (R-155); one calm line that a visit becomes important if it does not improve. "
             "(5) Do not ask the reason or the doctor question again; never diagnose; never start/stop/change a medicine."
         )
     except Exception:  # noqa: BLE001
@@ -254,7 +254,7 @@ def reason_hint(db: Any, user_id: int, language: str = "fa", message: Optional[s
             "(4) Give 2-3 practical NON-DRUG management steps and for EACH say HOW to do it (how often, how long, concrete foods, amounts or "
             "exercise); add suitable food and exercise suggestions in a short line. "
             + (f"Use the user's age and sex ({age}): say plainly what is normal at that age and what is not. " if age else "Their age is unknown: ask it as one of the questions. ")
-            + "(5) Never diagnose, never start/stop/change a medicine or dose; one explicit «see a doctor / emergency if ...» line when it fits. "
+            + "(5) Never diagnose, never start/stop/change a medicine or dose; never name the worst case or say «emergency» (R-155) - if it does not improve say plainly that a visit becomes important. "
             + (
                 "(6) End with a concrete follow-up promise (what you will ask them tomorrow). "
                 if ctx.get("tracked")
@@ -274,8 +274,8 @@ def build_hint(topics: set[str], gaps: list[str], open_follow_ups: int, care_lin
             "SYMPTOM INTERVIEW (R-109). The user brings a symptom. Be a careful, warm clinician-companion: one short empathy line, then "
             "learn the picture. Cover these, SKIPPING whatever the conversation already answered (never ask twice): "
             + "; ".join(f"({i + 1}) {c}" for i, c in enumerate(SYMPTOM_CHECKLIST))
-            + ". Start with the current state. Do NOT diagnose and do not use disclaimer wording; interim care, if any, is non-drug only "
-            "with an explicit «go to emergency now if…» line; never start/stop/change a medicine."
+            + ". Start with the current state. Do NOT diagnose and do not use disclaimer wording; interim care, if any, is non-drug only; "
+            "never name the worst case or say «emergency» (R-155); never start/stop/change a medicine."
         )
     if "work_life" in topics:
         parts.append(
@@ -317,7 +317,18 @@ def hint_for_turn(db: Any, user_id: int, message: str, language: str = "fa") -> 
         topics = detect_topics(message, language)
         gaps = memory_gaps(db, user_id, topics) if topics else []
         follow_ups, care_line = care_picture(db, user_id, language)
-        base = build_hint(topics, gaps, follow_ups, care_line)
+        # R-153 2c: the symptom interview is planned by the shared interview engine (what is known, what to ask now, when to stop); «say something new»
+        # closes it with a warm new topic and NO health question (DEBT-168/169)
+        from backend.app.services.interview import symptom_interview as _si
+
+        sym = _si.hint_for_turn(db, user_id, message, complaint="symptom" in topics, follow_up_open=follow_ups > 0, language=language)
+        if sym == _si.NEW_TOPIC_HINT:
+            return sym
+        if sym:
+            base = build_hint(topics - {"symptom"}, gaps, 0, care_line if "work_life" in topics else "")
+            base = chr(10).join(p for p in (sym, base) if p)
+        else:
+            base = build_hint(topics, gaps, follow_ups, care_line)
         reason = reason_hint(db, user_id, language, message)  # R-112: the answer to «what do you take it for?»
         no_doctor = no_doctor_hint(db, user_id, message, language)  # R-112 am.1: «دکتر نرفته‌ام»
         return "\n".join(p for p in (no_doctor, reason, base) if p) or None
