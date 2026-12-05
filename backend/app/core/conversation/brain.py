@@ -923,6 +923,15 @@ class ConversationBrain:
             except Exception as _bind_err:
                 print(f"[BRAIN WARNING] answer binding skipped: {_bind_err}")
 
+            # R-152 brick 1 (D-711 F2): an explicit «answer briefly» is recorded in preferences.response_length and applies from this reply on.
+            _length_pref = None
+            try:
+                from backend.app.services.intelligence.style_preference import capture_style_command, read_stored_response_length
+
+                _length_pref = capture_style_command(self.db, user_id, user_message) or read_stored_response_length(self.db, user_id)
+            except Exception as _style_err:
+                print(f"[BRAIN WARNING] style preference skipped: {_style_err}")
+
             # Always append current user message
             messages.append({"role": "user", "content": user_message})
             
@@ -1052,7 +1061,18 @@ class ConversationBrain:
                         from backend.app.services.intelligence.conversation_flow import strip_echo
 
                         sedi_response = strip_echo(sedi_response, user_message, lang)
+                        # R-152 brick 1 (D-711): cross-turn guards - no advice restated from her last replies, at most one short apology,
+                        # and a short reply when the user asked for short answers.
+                        from backend.app.services.intelligence.grounding_guard import cap_brief, strip_over_apology, strip_repeated_advice
+
+                        _prev_assistant = [
+                            str(m.get("content") or "") for m in messages if isinstance(m, dict) and m.get("role") == "assistant"
+                        ]
+                        sedi_response = strip_repeated_advice(sedi_response, _prev_assistant, user_message, lang)
+                        sedi_response = strip_over_apology(sedi_response, _prev_assistant, lang)
                         sedi_response = limit_questions(sedi_response, MAX_QUESTIONS_PER_REPLY)
+                        if _length_pref == "brief":
+                            sedi_response = cap_brief(sedi_response)
                         # R-064: one typography contract (paragraphs, punctuation, half-space, digits) for every reply.
                         from backend.app.typography import normalize as _normalize_typography
 

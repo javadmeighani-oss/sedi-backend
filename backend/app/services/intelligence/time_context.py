@@ -19,6 +19,15 @@ _PARTS = {
 }
 
 
+# R-152 / D-711 F7: at night clinics and doctors' offices are closed - never advise «call your doctor today»; a warning sign -> emergency
+# care now, otherwise the morning.
+_NIGHT_NOTE = {
+    "fa": " اکنون شب است و مطب‌ها بسته‌اند: توصیهٔ «امروز با پزشک تماس بگیر» نده؛ اگر نشانهٔ خطر یا بدتر شدن هست اورژانس، وگرنه فردا صبح.",
+    "ar": " الوقت ليل والعيادات مغلقة: لا تنصحي بالاتصال بالطبيب اليوم؛ عند علامة خطر أو تدهور الطوارئ الآن، وإلا صباح الغد.",
+    "en": " It is night and clinics are closed: do not advise «call your doctor today»; a warning sign or worsening = emergency care now, otherwise tomorrow morning.",
+}
+
+
 def part_of_day(hour: int) -> str:
     if hour < 5:
         return "night"
@@ -35,21 +44,25 @@ def part_of_day(hour: int) -> str:
 
 def format_time_hint(local_now: datetime, language: str) -> str:
     lang = language if language in _DAYS else "en"
+    late = part_of_day(local_now.hour) in ("late", "night")
     part = _PARTS[lang][part_of_day(local_now.hour)]
     day = _DAYS[lang][local_now.weekday()]
     if lang == "fa":
         return (
             f"[زمان_محلی_کاربر] الان برای کاربر {part} است و روز {day}. اگر طبیعی بود، در لحن (نه الزاماً در متن) رعایتش کن: "
             "آخر شب آرام‌تر و با فکر به خواب، صبح انرژی‌بخش‌تر؛ هر پاسخ را با ساعت یا روز شروع نکن."
+            + (_NIGHT_NOTE["fa"] if late else "")
         )
     if lang == "ar":
         return (
             f"[الوقت_المحلي] الآن عند المستخدم {part} ويوم {day}. راعِ ذلك في النبرة إن كان طبيعياً: "
             "هدوء وتفكير بالنوم في آخر الليل، وحيوية في الصباح؛ ولا تبدئي كل رد بذكر الوقت."
+            + (_NIGHT_NOTE["ar"] if late else "")
         )
     return (
         f"[USER_LOCAL_TIME] It is {part} on a {day} for the user. If natural, let it shape your tone (not necessarily the "
         "words): calmer and sleep-minded late at night, energising in the morning; never open every reply with the time."
+        + (_NIGHT_NOTE["en"] if late else "")
     )
 
 

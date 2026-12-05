@@ -375,3 +375,129 @@ def collapse_repetitions(reply: str) -> str:
     out = "\n".join(kept_lines).strip()
     return out or text
 
+
+# ---------------------------------------------------------------------------------------------------------------------
+# R-152 brick 1 (D-711, pilot chat review): cross-turn guards. The model only sees its own last replies, so it restated the same
+# safety block five times, apologised in every turn and ignored «answer briefly». These deterministic, fail-open filters work
+# on the reply AFTER the model, with the previous assistant replies as context (voice-guard layer B4 of the brain spine).
+# ---------------------------------------------------------------------------------------------------------------------
+_WORD = re.compile(r"[\w؀-ۿ]+")
+_ESCALATION = re.compile(
+    r"(?:بدتر|شدیدتر|شدید\s*شد|ناگهان|تنگی\s*نفس|نفس\s*تنگی|غش|قفسه|خونریزی|"
+    r"\bworse\b|\bworsen|\bsevere\b|\bsudden|\bfaint|\bchest\b|\bbleeding\b|أسوأ|اسوأ|شديد|فجأة|إغماء|نزيف)",
+    re.I,
+)
+_EMERGENCY_MARK = re.compile(r"(?:اورژانس|۱۱۵|115|emergency|urgent care|ambulance|طوارئ|إسعاف)", re.I)
+_APOLOGY = re.compile(
+    r"(?:ببخش|عذر\s*می[‌ ]?خواهم|معذرت|طعنه[‌ ]?ات|حق\s*(?:با\s*توست|داری|دارید)|"
+    r"\bsorry\b|\bapolog|you(?:'re| are) right|أعتذر|آسف|معك\s*حق)",
+    re.I,
+)
+_SELF_BLAME = re.compile(
+    r"(?:چند\s*بار\s*(?:ازت|از\s*تو|همان|همین)|تکرار\s*کردم|خشک\s*شد|نامناسب\s*گفتم|یادم\s*نیاورده|بد\s*گفتم|"
+    r"\bi\s+repeated\b|\bmy\s+answers?\s+(?:were|got)\b|كررت)",
+    re.I,
+)
+
+
+def _sig(sentence: str) -> frozenset:
+    return frozenset(t for t in _WORD.findall(_norm(sentence)) if len(t) > 2)
+
+
+def _similar(a: frozenset, b: frozenset) -> bool:
+    if len(a) < 4 or len(b) < 4:
+        return False
+    common = len(a & b)
+    return common / len(a | b) >= 0.5 or common / min(len(a), len(b)) >= 0.5
+
+
+def _is_question(sentence: str) -> bool:
+    return sentence.rstrip().endswith(("؟", "?"))
+
+
+def strip_repeated_advice(reply: str, previous: Iterable[str], user_message: str = "", language: str = "fa", lookback: int = 3) -> str:
+    """R-152 / D-711 F1: a statement (not a question) that Sedi already said in one of her last ``lookback`` replies is not said again,
+    unless the user's new message reports an escalation (worse / sudden / severe / chest ...) - then the warning stays. Never empties
+    a reply: when everything would go, the first question (else the original) is kept."""
+    text = (reply or "").strip()
+    prev = [p for p in list(previous or [])[-lookback:] if p and p.strip()]
+    if not text or not prev or _ESCALATION.search(user_message or ""):
+        return text
+    seen = [_sig(s) for p in prev for s in _SENTENCE_SPLIT.split(p) if s and s.strip() and not _is_question(s)]
+    seen = [s for s in seen if len(s) >= 4]
+    if not seen:
+        return text
+    out_lines: list = []
+    first_question = ""
+    for line in text.split("\n"):
+        kept = []
+        for s in [p for p in _SENTENCE_SPLIT.split(line) if p and p.strip()]:
+            if _is_question(s):
+                first_question = first_question or s.strip()
+                kept.append(s.strip())
+                continue
+            sig = _sig(s)
+            if any(_similar(sig, old) for old in seen):
+                continue
+            kept.append(s.strip())
+        out_lines.append(" ".join(kept))
+    out = "\n".join(out_lines)
+    while "\n\n\n" in out:
+        out = out.replace("\n\n\n", "\n\n")
+    out = out.strip()
+    return out or first_question or text
+
+
+def strip_over_apology(reply: str, previous: Iterable[str], language: str = "fa") -> str:
+    """R-152 / R-033 / D-711 F6: at most ONE short acknowledgement, and none when one of her last two replies already apologised;
+    clauses where Sedi blames herself («چند بار ازت سؤال پرسیدم»، «خشک شد») are always dropped. Content is never removed; never empties."""
+    text = (reply or "").strip()
+    if not text:
+        return text
+    prev = [p for p in list(previous or [])[-2:] if p]
+    apologised_before = any(_APOLOGY.search(p) for p in prev)
+    allow_one = not apologised_before
+    out_lines: list = []
+    for line in text.split("\n"):
+        kept_sentences = []
+        for s in [p for p in _SENTENCE_SPLIT.split(line) if p and p.strip()]:
+            clauses = [c.strip() for c in re.split(r"[؛;]", s) if c and c.strip()]
+            kept_clauses = []
+            for c in clauses:
+                if _SELF_BLAME.search(c):
+                    continue
+                if _APOLOGY.search(c):
+                    if allow_one:
+                        allow_one = False
+                        kept_clauses.append(c)
+                    continue
+                kept_clauses.append(c)
+            if kept_clauses:
+                tail = s.rstrip()[-1:] if s.rstrip()[-1:] in ".!?؟!" else ""
+                joined = ("؛ " if language.split("-")[0] != "en" else "; ").join(kept_clauses)
+                if tail and not joined.endswith(tail):
+                    joined = joined.rstrip(".!?؟!") + tail
+                kept_sentences.append(joined)
+        out_lines.append(" ".join(kept_sentences))
+    out = "\n".join(out_lines).strip()
+    return out or text
+
+
+def cap_brief(reply: str, max_sentences: int = 3, max_chars: int = 360) -> str:
+    """R-152 / D-711 F2: the user asked for SHORT answers (I6 preferences.response_length = brief): keep the first ``max_sentences``
+    sentences plus the closing question and the first emergency line if it would be cut. Whole sentences only; never empties."""
+    text = (reply or "").strip()
+    if not text or len(text) <= max_chars:
+        return text
+    sentences = [s.strip() for s in _SENTENCE_SPLIT.split(text) if s and s.strip()]
+    if len(sentences) <= max_sentences:
+        return text
+    keep = set(range(max_sentences))
+    questions = [i for i, s in enumerate(sentences) if _is_question(s)]
+    if questions:
+        keep.add(questions[-1])
+    for i, s in enumerate(sentences):
+        if _EMERGENCY_MARK.search(s) and i not in keep:
+            keep.add(i)
+            break
+    return " ".join(sentences[i] for i in sorted(keep))
