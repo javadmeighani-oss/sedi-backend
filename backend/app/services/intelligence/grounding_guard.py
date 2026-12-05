@@ -415,31 +415,53 @@ def _is_question(sentence: str) -> bool:
     return sentence.rstrip().endswith(("؟", "?"))
 
 
+_NEGATION = re.compile(
+    r"(?:نکن|نکنی|نکنید|نباید|نیست|نه\s|ممنوع|پرهیز|دوری\s*کن|"
+    r"\bdo\s*not\b|\bdon'?t\b|\bnever\b|\bnot\b|\bavoid\b|\bstop\b|\bwithout\b|لا\s|تجنب|ممنوع)",
+    re.I,
+)
+_DIGITS = re.compile(r"[0-9\u06F0-\u06F9\u0660-\u0669]+")
+
+
+def _polarity(sentence: str) -> bool:
+    return bool(_NEGATION.search(_norm(sentence)))
+
+
+def _numbers(sentence: str) -> frozenset:
+    return frozenset(_DIGITS.findall(sentence or ""))
+
+
 def strip_repeated_advice(reply: str, previous: Iterable[str], user_message: str = "", language: str = "fa", lookback: int = 3) -> str:
     """R-152 / D-711 F1: a statement (not a question) that Sedi already said in one of her last ``lookback`` replies is not said again,
-    unless the user's new message reports an escalation (worse / sudden / severe / chest ...) - then the warning stays. Never empties
-    a reply: when everything would go, the first question (else the original) is kept."""
+    unless the user's new message reports an escalation (worse / sudden / severe / chest ...) - then the warning stays. A CORRECTION is never
+    a repetition (Codex P1, PR 262): a sentence whose polarity (do / do not) or numbers differ from the similar earlier sentence is kept.
+    Never empties a reply: when everything would go, the first question (else the original) is kept."""
     text = (reply or "").strip()
     prev = [p for p in list(previous or [])[-lookback:] if p and p.strip()]
     if not text or not prev or _ESCALATION.search(user_message or ""):
         return text
-    seen = [_sig(s) for p in prev for s in _SENTENCE_SPLIT.split(p) if s and s.strip() and not _is_question(s)]
-    seen = [s for s in seen if len(s) >= 4]
+    seen = []
+    for p in prev:
+        for s_ in _SENTENCE_SPLIT.split(p):
+            if s_ and s_.strip() and not _is_question(s_):
+                sig = _sig(s_)
+                if len(sig) >= 4:
+                    seen.append((sig, _polarity(s_), _numbers(s_)))
     if not seen:
         return text
     out_lines: list = []
     first_question = ""
     for line in text.split("\n"):
         kept = []
-        for s in [p for p in _SENTENCE_SPLIT.split(line) if p and p.strip()]:
-            if _is_question(s):
-                first_question = first_question or s.strip()
-                kept.append(s.strip())
+        for s_ in [p for p in _SENTENCE_SPLIT.split(line) if p and p.strip()]:
+            if _is_question(s_):
+                first_question = first_question or s_.strip()
+                kept.append(s_.strip())
                 continue
-            sig = _sig(s)
-            if any(_similar(sig, old) for old in seen):
+            sig, pol, nums = _sig(s_), _polarity(s_), _numbers(s_)
+            if any(_similar(sig, old) and pol == old_pol and nums == old_nums for old, old_pol, old_nums in seen):
                 continue
-            kept.append(s.strip())
+            kept.append(s_.strip())
         out_lines.append(" ".join(kept))
     out = "\n".join(out_lines)
     while "\n\n\n" in out:
@@ -448,39 +470,57 @@ def strip_repeated_advice(reply: str, previous: Iterable[str], user_message: str
     return out or first_question or text
 
 
+_CLAUSE_SEP = re.compile(r"([؛;،,])")
+_ACK_MAX_WORDS = 12
+
+
 def strip_over_apology(reply: str, previous: Iterable[str], language: str = "fa") -> str:
     """R-152 / R-033 / D-711 F6: at most ONE short acknowledgement, and none when one of her last two replies already apologised;
-    clauses where Sedi blames herself («چند بار ازت سؤال پرسیدم»، «خشک شد») are always dropped. Content is never removed; never empties."""
+    short clauses where Sedi blames herself («چند بار ازت سؤال پرسیدم»، «خشک شد») are always dropped. ONLY the acknowledgement clause is
+    removed, never the instruction next to it (Codex P1, PR 262: «Sorry you feel dizzy, sit down and avoid driving»). Never empties."""
     text = (reply or "").strip()
     if not text:
         return text
     prev = [p for p in list(previous or [])[-2:] if p]
-    apologised_before = any(_APOLOGY.search(p) for p in prev)
-    allow_one = not apologised_before
+    allow_one = not any(_APOLOGY.search(p) for p in prev)
     out_lines: list = []
     for line in text.split("\n"):
         kept_sentences = []
-        for s in [p for p in _SENTENCE_SPLIT.split(line) if p and p.strip()]:
-            clauses = [c.strip() for c in re.split(r"[؛;]", s) if c and c.strip()]
-            kept_clauses = []
-            for c in clauses:
-                if _SELF_BLAME.search(c):
+        for s_ in [p for p in _SENTENCE_SPLIT.split(line) if p and p.strip()]:
+            tail = s_.rstrip()[-1:] if s_.rstrip()[-1:] in ".!?؟!" else ""
+            pieces = _CLAUSE_SEP.split(s_)
+            clauses = [(pieces[i].strip(), pieces[i + 1] if i + 1 < len(pieces) else "") for i in range(0, len(pieces), 2)]
+            out = []
+            dropped_before = False
+            for clause, sep in clauses:
+                core = clause.rstrip(".!?؟!").strip()
+                words = len(core.split())
+                if not core:
                     continue
-                if _APOLOGY.search(c):
+                short = words <= _ACK_MAX_WORDS
+                if short and _SELF_BLAME.search(core):
+                    dropped_before = True
+                    continue
+                if short and _APOLOGY.search(core):
+                    dropped_before = True
                     if allow_one:
                         allow_one = False
-                        kept_clauses.append(c)
+                        out.append((clause, sep))
                     continue
-                kept_clauses.append(c)
-            if kept_clauses:
-                tail = s.rstrip()[-1:] if s.rstrip()[-1:] in ".!?؟!" else ""
-                joined = ("؛ " if language.split("-")[0] != "en" else "; ").join(kept_clauses)
-                if tail and not joined.endswith(tail):
-                    joined = joined.rstrip(".!?؟!") + tail
-                kept_sentences.append(joined)
+                if dropped_before and words <= 1:  # a bare vocative left behind («داود»)
+                    continue
+                dropped_before = False
+                out.append((clause, sep))
+            if not out:
+                continue
+            joined = "".join(c + (sep if i < len(out) - 1 else "") + (" " if i < len(out) - 1 else "") for i, (c, sep) in enumerate(out))
+            joined = joined.rstrip(" ،,؛;")
+            if tail and not joined.endswith(tail):
+                joined = joined.rstrip(".!?؟!") + tail
+            kept_sentences.append(joined)
         out_lines.append(" ".join(kept_sentences))
-    out = "\n".join(out_lines).strip()
-    return out or text
+    result = "\n".join(out_lines).strip()
+    return result or text
 
 
 def cap_brief(reply: str, max_sentences: int = 3, max_chars: int = 360) -> str:

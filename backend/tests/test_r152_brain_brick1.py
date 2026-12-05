@@ -162,3 +162,32 @@ def test_persona_carries_the_new_rules(lang, marker):
 
     block = PersonaPolicyV1.relationship_guidance_block("general", lang)
     assert marker in block
+
+
+# ---- Codex round 1 on PR 262 ----
+def test_a_correction_is_not_a_repetition_polarity_and_numbers():
+    prev = ["You can take ibuprofen for your pain."]
+    out = strip_repeated_advice("Do not take ibuprofen for your pain. Try a warm compress instead.", prev, "I have a stomach ulcer", "en")
+    assert "Do not take ibuprofen" in out and "warm compress" in out
+    prev2 = ["Take the tablet twice a day after meals with water."]
+    out2 = strip_repeated_advice("Take the tablet three times a day after meals with water.", prev2, "ok", "en")
+    assert "three times" in out2
+    prev3 = ["داروها را روزی دو بار بعد از غذا با آب مصرف کن."]
+    out3 = strip_repeated_advice("داروها را روزی ۳ بار بعد از غذا با آب مصرف کن.", prev3, "باشه", "fa")
+    assert "۳ بار" in out3
+
+
+def test_apology_clause_removed_but_the_instruction_beside_it_stays():
+    out = strip_over_apology("Sorry you feel dizzy, sit down and avoid driving. Are you alone?", ["Sorry about that."], "en")
+    assert "sit down and avoid driving" in out and "Are you alone?" in out
+    assert "Sorry" not in out
+    fa = strip_over_apology("ببخش که سرگیجه داری، بنشین و رانندگی نکن. تنها هستی؟", ["ببخش که دیر شد."], "fa")
+    assert "بنشین و رانندگی نکن" in fa and "تنها هستی؟" in fa and "ببخش" not in fa
+
+
+@pytest.mark.parametrize(
+    "msg",
+    ["Do not keep it short", "Don't answer in detail", "کوتاه جواب نده", "نمی‌خوام کوتاه جواب بدی", "لا تجب باختصار"],
+)
+def test_negated_style_commands_are_not_stored(msg):
+    assert sp.detect_style_command(msg) is None

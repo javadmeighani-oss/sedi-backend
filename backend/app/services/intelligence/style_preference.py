@@ -17,6 +17,11 @@ logger = logging.getLogger(__name__)
 DOMAIN = "preferences"
 KEY = "response_length"
 _MAX_WORDS = 10
+_NEGATED = re.compile(
+    r"(?:\bdo\s*not\b|\bdon'?t\b|\bnever\b|\bno\s+(?:short|brief|detail)|نده|ندی|نکن|نباش|نباید|نمی[‌ ]?خواهم|نمی[‌ ]?خوام|"
+    r"لا\s|لا$|لا\s*تجب|لا\s*تشرح)",
+    re.I,
+)
 
 _BRIEF = re.compile(
     r"(?:(?:کوتاه(?:[‌ ]?تر)?|مختصر(?:[‌ ]?تر)?)\s*(?:جواب|پاسخ|بگ|بنویس|توضیح|صحبت|حرف|باش|بده|بدی)"
@@ -46,6 +51,8 @@ def detect_style_command(message: str) -> Optional[str]:
     contains the word «کوتاه» is not a command."""
     text = " ".join((message or "").split())
     if not text or len(text.split()) > _MAX_WORDS:
+        return None
+    if _NEGATED.search(text):  # «do not keep it short» / «کوتاه جواب نده» is not a request for that style (Codex P2, PR 262)
         return None
     if _DETAILED.search(text):
         return "detailed"
