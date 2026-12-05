@@ -64,6 +64,7 @@ class CareState:
     home_area: Optional[str] = None
     preferences: tuple = ()  # R-124: ((field, ((slot, text), …)), …) - what the user told Sedi about pool / gym / salon …
     household: Optional[str] = None  # R-124: «مجرد است», «فرزند ندارد», «با همسرم زندگی می‌کند» (I6 social.household_context)
+    conditions: tuple = ()  # R-153: ((name, status), ...) - what the user said about their diseases and how it is verified (stated / doctor_confirmed / document_supported)
     programmes: tuple = ()  # R-149: the titles of the user's ACTIVE exercise / nutrition programmes (I8 store) - every consumer can continue them
 
     @property
@@ -220,6 +221,15 @@ def _household(db: Any, user_id: int) -> Optional[str]:
         return None
 
 
+def _conditions(db: Any, user_id: int) -> tuple:
+    try:
+        from backend.app.services.care_state import conditions as _c
+
+        return tuple((c.name, c.status) for c in _c.load(db, user_id))
+    except Exception:  # noqa: BLE001
+        return ()
+
+
 def _programmes(db: Any, user_id: int) -> tuple:
     try:
         from backend.app.services.i8 import programmes as pg
@@ -242,6 +252,7 @@ def get_care_state(db: Any, user_id: int, *, now: Optional[datetime] = None) -> 
 
         prefs = tuple((f, tuple(sorted(s.items()))) for f, s in sorted(_prefs.read(db, user_id).items()))
         return CareState(
+            conditions=_conditions(db, user_id),
             preferences=prefs,
             household=_household(db, user_id),
             programmes=_programmes(db, user_id),
