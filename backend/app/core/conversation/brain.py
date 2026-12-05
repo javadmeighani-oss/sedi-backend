@@ -497,6 +497,19 @@ def _maybe_append_interview_guide(messages: list, db, user_id, user_message: str
         pass
 
 
+def _maybe_append_health_research(messages: list, db, user_id, user_message: str, language: str) -> None:
+    """R-153 2b-1 (DEBT-165): an EXPLICIT «search it» request about a health topic gets ONE guarded general-education web search answered with source
+    + date (transient, nothing stored). Flag SEDI_HEALTH_RESEARCH_ENABLED (default OFF), fail-open."""
+    try:
+        from backend.app.services.i5.health_research import research_block
+
+        block = research_block(db, user_id, user_message, language)
+        if block:
+            messages.append({"role": "system", "content": block})
+    except Exception:  # noqa: BLE001 - optional enrichment; never break the chat
+        pass
+
+
 def _maybe_append_symptom_triage(messages: list, user_message: str, language: str) -> None:
     """R-094 / J2: deterministic symptom -> body area -> kind of doctor hint (emergencies first). Fail-open; kill switch
     SEDI_SYMPTOM_TRIAGE_DISABLED (code default ON, no env change)."""
@@ -868,6 +881,7 @@ class ConversationBrain:
                     messages.append({"role": "system", "content": user_knowledge_str})
 
             _maybe_append_public_web_facts(messages, user_message, lang)
+            _maybe_append_health_research(messages, self.db, user_id, user_message, lang)
             _maybe_append_symptom_triage(messages, user_message, lang)
             _maybe_append_crisis_support(messages, self.db, user_id, user_message, lang)
             _maybe_append_interview_guide(messages, self.db, user_id, user_message, lang)
