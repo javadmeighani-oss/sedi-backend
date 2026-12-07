@@ -28,6 +28,7 @@ class ChatResponseOverride:
     """Result when a command is handled - return this instead of calling GPT."""
     assistant_message: str
     updated_facts: Optional[list] = None  # e.g. [("timezone", ...), ("quiet_hours", ...)]
+    links: Optional[list] = None  # R-158 am.2: cards shown below the bubble (exercise pictures / videos)
 
 
 def _validate_iana_timezone(tz_str: str) -> bool:

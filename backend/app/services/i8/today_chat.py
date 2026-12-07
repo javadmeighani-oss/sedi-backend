@@ -58,6 +58,27 @@ _ASK_TODAY = re.compile(
 )
 
 
+class LinkedText(str):
+    """A chat reply that also carries cards (R-158 am.2: pictures / videos of the explained move, each shown in its own bubble with a blue link)."""
+
+    links: list = []
+
+
+def _with_media(db, user_id: int, message: str, reply: str, lang: str):
+    try:
+        from backend.app.services.i5 import exercise_media as em
+        from backend.app.services.i8 import move_library as ml
+
+        links = em.media_links(db, ml.media_targets(db, user_id, message), lang)
+        if links:
+            out = LinkedText(reply)
+            out.links = links
+            return out
+    except Exception:  # noqa: BLE001 - media is an extra
+        pass
+    return reply
+
+
 def _is_report(text: str) -> bool:
     return (bool(_PAST.search(text)) and not _OTHER.search(text) and not _NOT_REPORT.search(text)
             and "?" not in text and "؟" not in text)
@@ -76,9 +97,17 @@ def handle(db, user_id: Optional[int], message: str, language: Optional[str]) ->
         from backend.app.services.i8 import energy_budget as eb
 
         eb.note_eating_disorder_signal(db, int(user_id), text)  # R-133: signs seen in the user's own words stop every calorie number (cheap regex first)
+        from backend.app.services.i8 import move_library as ml
+
+        how_to = ml.handle(db, int(user_id), text, lang)  # R-158: «how do I do a plank / push-up?» - the library answer (steps, mistake, easier version, care for a known sore area)
+        if how_to:
+            return _with_media(db, int(user_id), text, how_to, lang)
         from backend.app.services.i8 import programme_interview as pi
 
-        interview = pi.handle(db, int(user_id), text, lang)  # R-149: a programme is built WITH the user, by questions (I6 draft, real reminders, the card on the Lifestyle icon)
+        from backend.app.services.i5 import health_research as _hr
+
+        explicit_search = _hr.enabled() and _hr.is_explicit_request(text)  # Codex P2, PR 270: «search for how to do a plank» reaches the research lane, not the name slot
+        interview = None if explicit_search else pi.handle(db, int(user_id), text, lang)  # R-149: a programme is built WITH the user, by questions (I6 draft, real reminders, the card on the Lifestyle icon)
         if interview:
             return interview
         from backend.app.services.i8 import energy_intake as ei
@@ -108,7 +137,7 @@ def handle(db, user_id: Optional[int], message: str, language: Optional[str]) ->
                 head += " " + sedi_copy.t("today.chat.energy", lang, kcal=int(report["energy_kcal"]))
             coach = state.get("coach") or ""
             return head + (chr(10) * 2 + coach if coach else "")
-        if _ASK_TODAY.search(text) and not _REMINDER.search(text):
+        if _ASK_TODAY.search(text) and not _REMINDER.search(text) and not pi._TELL_ME.search(pi.fold(text)):  # D-731: «what should I tell you?» is not the target question
             state = td.today_state(db, int(user_id), lang)
             return state.get("coach") or None
         return None

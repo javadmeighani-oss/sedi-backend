@@ -192,3 +192,12 @@ def test_real_database_accepts_candidates_and_dedupes(db):
     assert db.query(models.KnowledgeUnit).filter(models.KnowledgeUnit.domain == st.DOMAIN).count() == 2
     prov = db.query(models.KnowledgeProvenance).filter(models.KnowledgeProvenance.retrieval_method == st.RETRIEVAL_METHOD).count()
     assert prov == 2
+
+
+def test_real_database_accepts_exercise_lane_candidates(db):
+    """R-158 (CI, real Postgres): the exercise lane writes its own domain with the same candidate guarantees."""
+    item = {"title": "Plank", "fact": "Keep a straight line from head to heels.", "observed_date": "", "source_url": "https://www.nhs.uk/live-well/exercise/plank/", "tier": 1}
+    assert st.store_findings(db, "Plank", "en", [item], lane="exercise") == 1
+    db.commit()
+    rows = db.query(models.KnowledgeUnit).filter(models.KnowledgeUnit.domain == st.EXERCISE_DOMAIN).all()
+    assert len(rows) == 1 and rows[0].runtime_eligibility == "REVIEW_REQUIRED"

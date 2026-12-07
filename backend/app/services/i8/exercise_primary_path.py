@@ -107,8 +107,11 @@ def execute_primary_exercise_action(
     display_meta: Optional[dict] = None,
 ) -> ExercisePrimaryResult:
     """Canonical V1 exercise action — I8 owns semantics; I5 grounds knowledge."""
+    import os
+
     if (
-        persist
+        os.getenv("SEDI_EXERCISE_CHAT_LEGACY_COMPOSER", "").strip().lower() in {"1", "true", "yes", "on"}  # D-731: OFF by default - the R-149 interview builds the programme WITH the user
+        and persist
         and generation_mode == "reactive"
         and plan_idempotency_key is None
         and action_idempotency_key is None
