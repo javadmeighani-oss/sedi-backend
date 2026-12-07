@@ -522,13 +522,17 @@ def _gentle(activity: str) -> str:
 
 
 # D-731: the moves of a home session, per body area. (id, activity, sets, reps) - the texts are catalog texts «programme.move.<id>» (three languages).
-_MOVES = {
-    "back": (("bird_dog", "home_workout", 2, 8), ("glute_bridge", "home_workout", 2, 12)),
-    "shoulders": (("scapula_squeeze", "home_workout", 2, 12), ("wall_push_up", "home_workout", 2, 10)),
-    "legs": (("chair_squat", "home_workout", 2, 10), ("calf_raise", "home_workout", 2, 15)),
-    "core": (("dead_bug", "home_workout", 2, 8), ("glute_bridge", "home_workout", 2, 12)),
-    "arms": (("wall_push_up", "home_workout", 2, 10), ("scapula_squeeze", "home_workout", 2, 12)),
-    "chest": (("wall_push_up", "home_workout", 2, 10), ("scapula_squeeze", "home_workout", 2, 12)),
+_MOVES = {  # area -> candidate moves in rank order; the library (R-158) adds the push-up / plank / sit-up families, filtered by the user's limit
+    "back": ("bird_dog", "glute_bridge", "cat_cow", "superman"),
+    "shoulders": ("scapula_squeeze", "wall_push_up", "chest_stretch"),
+    "legs": ("chair_squat", "calf_raise", "squat", "lunge"),
+    "core": ("dead_bug", "plank", "glute_bridge", "crunch", "side_plank"),
+    "arms": ("wall_push_up", "scapula_squeeze", "knee_push_up", "push_up"),
+    "chest": ("wall_push_up", "scapula_squeeze", "knee_push_up", "push_up"),
+}
+_LEGACY_MOVE = {  # move id -> (activity, sets, reps) of the older session table
+    "bird_dog": ("home_workout", 2, 8), "glute_bridge": ("home_workout", 2, 12), "scapula_squeeze": ("home_workout", 2, 12), "wall_push_up": ("home_workout", 2, 10),
+    "chair_squat": ("home_workout", 2, 10), "calf_raise": ("home_workout", 2, 15), "dead_bug": ("home_workout", 2, 8),
 }
 _GENERAL_FOCUS = ("legs", "back", "shoulders")
 _WARM_MIN, _COOL_MIN, _MOVE_MIN = 5, 3, 3
@@ -542,17 +546,25 @@ def _session_items(a: dict, lang: str) -> list:
     gentle = bool(a.get("limit")) or a.get("goal") == "rehab" or bool(a.get("gentle_age")) or a.get("clearance") == "no"
     budget = max(_MOVE_MIN, minutes - _WARM_MIN - _COOL_MIN)
     wanted = [k for k in (a.get("focus") or []) if k in _MOVES] or list(_GENERAL_FOCUS)
+    from backend.app.services.i8 import move_library as ml
+
+    limit_areas = _areas_in(str(a.get("limit_text") or "")) if a.get("limit") else set()
+    options = {area: [m for m in _MOVES[area] if ml.suitable(m, bool(gentle), limit_areas)] or list(_MOVES[area][:2]) for area in wanted}
     picked: list = []
     for rank in (0, 1):  # first one move per area, then the second move of each area while the minutes allow
         for area in wanted:
-            move = _MOVES[area][rank]
-            if move[0] not in {m[0] for m in picked} and (len(picked) + 1) * _MOVE_MIN <= budget:
-                picked.append(move)
+            if rank >= len(options[area]):
+                continue
+            move_id = options[area][rank]
+            if move_id in {m[0] for m in picked} or (len(picked) + 1) * _MOVE_MIN > budget:
+                continue
+            activity, sets, reps = _LEGACY_MOVE.get(move_id) or (ml.MOVES[move_id][0], ml.MOVES[move_id][2], ml.MOVES[move_id][3])
+            picked.append((move_id, activity, sets, reps))
     items = [{"activity": "stretching", "days": days, "minutes": _WARM_MIN, "time": a.get("time"), "note": sedi_copy.t("programme.move.warm_up", lang)}]
     for move_id, activity, sets, reps in picked:
         real_reps = max(5, int(reps * 0.75)) if gentle else reps  # Codex P2: the note states the SAME load as the structured item
         items.append({"activity": activity, "days": strength_days, "sets": sets, "reps": real_reps, "minutes": _MOVE_MIN,
-                      "time": None, "note": sedi_copy.t(f"programme.move.{move_id}", lang, sets=sets, reps=real_reps)})
+                      "time": None, "note": ml.note(move_id, lang, sets, real_reps)})
     items.append({"activity": "stretching", "days": days, "minutes": _COOL_MIN, "time": None, "note": sedi_copy.t("programme.move.cool_down", lang)})
     return items
 

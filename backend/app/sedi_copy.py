@@ -3939,6 +3939,381 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'إطالة هادئة: خلف الفخذ والكتفين، ثلاثين ثانية لكل وضع بلا ضغط.',
         'en': 'Gentle stretch: the back of the thighs and the shoulders, thirty seconds each, without strain.',
     },
+    'move.push_up.name': {
+        'fa': 'شنای سوئدی',
+        'ar': 'تمرين الضغط (البوش أب)',
+        'en': 'Push-up',
+    },
+    'move.push_up.how': {
+        'fa': 'دست\u200cها را کمی پهن\u200cتر از شانه روی زمین بگذار و بدن را مثل یک تخته صاف نگه دار. آرنج\u200cها را خم کن تا سینه نزدیک زمین شود، سپس با بازدم برگرد؛ گردن هم\u200cراستای ستون فقرات بماند.',
+        'ar': 'ضع كفّيك على الأرض بعرض أوسع قليلًا من الكتفين وأبقِ الجسم مستقيمًا كالعارضة. اثنِ المرفقين حتى يقترب الصدر من الأرض ثم ادفع للأعلى مع الزفير، وأبقِ الرقبة في استقامة الظهر.',
+        'en': 'Place your hands on the floor a little wider than your shoulders and keep your body in one straight line like a plank. Bend the elbows until the chest is close to the floor, then push back up as you breathe out; keep the neck in line with the spine.',
+    },
+    'move.push_up.mistake': {
+        'fa': 'افتادن کمر یا بالا آمدن باسن و باز شدن بیش از حد آرنج\u200cها به دو طرف.',
+        'ar': 'تهدّل الظهر أو رفع الحوض وفتح المرفقين كثيرًا إلى الجانبين.',
+        'en': 'Sagging lower back, lifted hips and elbows flaring far out to the sides.',
+    },
+    'move.push_up.easier': {
+        'fa': 'روی زانو یا رو\u200cبه\u200cروی دیوار انجام بده؛ وقتی ۸ تکرار تمیز آسان شد، به حالت کامل برو.',
+        'ar': 'نفّذه على الركبتين أو أمام الحائط، وعندما تصبح 8 تكرارات نظيفة سهلة انتقل إلى الوضع الكامل.',
+        'en': 'Do it on your knees or against a wall; move to the full version when 8 clean repetitions feel easy.',
+    },
+    'move.knee_push_up.name': {
+        'fa': 'شنای روی زانو',
+        'ar': 'الضغط على الركبتين',
+        'en': 'Knee push-up',
+    },
+    'move.knee_push_up.how': {
+        'fa': 'زانو\u200cها را روی زمین بگذار و دست\u200cها را کمی پهن\u200cتر از شانه. از زانو تا سر یک خط صاف باشد؛ آرنج\u200cها را خم کن تا سینه نزدیک زمین شود و دوباره بالا بیا.',
+        'ar': 'ضع الركبتين على الأرض والكفّين أوسع قليلًا من الكتفين، وليكن الجسم خطًا مستقيمًا من الركبتين إلى الرأس. اثنِ المرفقين حتى يقترب الصدر من الأرض ثم ارفع.',
+        'en': 'Knees on the floor, hands a little wider than the shoulders, one straight line from knees to head. Bend the elbows until the chest is near the floor, then push up.',
+    },
+    'move.knee_push_up.mistake': {
+        'fa': 'بیرون زدن باسن به عقب یا آویزان شدن کمر.',
+        'ar': 'بروز الحوض للخلف أو تهدّل الظهر.',
+        'en': 'Hips sticking out behind or a sagging back.',
+    },
+    'move.knee_push_up.easier': {
+        'fa': 'شنای دیواری: دست\u200cها روی دیوار و بدن صاف.',
+        'ar': 'ضغط الحائط: الكفّان على الحائط والجسم مستقيم.',
+        'en': 'Wall push-up: hands on a wall, body straight.',
+    },
+    'move.crunch.name': {
+        'fa': 'کرانچ شکم',
+        'ar': 'تمرين الكرنش للبطن',
+        'en': 'Crunch',
+    },
+    'move.crunch.how': {
+        'fa': 'به پشت بخواب، زانو\u200cها خم و کف پا\u200cها روی زمین، دست\u200cها کنار گوش یا روی سینه. با بازدم فقط شانه\u200cها را چند سانتی\u200cمتر از زمین بلند کن و آرام برگرد.',
+        'ar': 'استلقِ على ظهرك مع ثني الركبتين وتثبيت القدمين، واليدان بجانب الأذنين أو على الصدر. ارفع الكتفين بضعة سنتيمترات فقط عن الأرض مع الزفير ثم عُد ببطء.',
+        'en': 'Lie on your back with bent knees and feet on the floor, hands beside the ears or on the chest. As you breathe out, lift only the shoulders a few centimetres off the floor and lower slowly.',
+    },
+    'move.crunch.mistake': {
+        'fa': 'کشیدن گردن با دست\u200cها و بالا آوردن کل کمر از زمین.',
+        'ar': 'شدّ الرقبة باليدين ورفع الظهر كله عن الأرض.',
+        'en': 'Pulling the neck with your hands and lifting the whole back off the floor.',
+    },
+    'move.crunch.easier': {
+        'fa': 'دست\u200cها را روی ران\u200cها بگذار و فقط سر و شانه را کمی بلند کن.',
+        'ar': 'ضع اليدين على الفخذين وارفع الرأس والكتفين قليلًا فقط.',
+        'en': 'Put your hands on your thighs and lift only the head and shoulders a little.',
+    },
+    'move.sit_up.name': {
+        'fa': 'دراز و نشست',
+        'ar': 'تمرين الجلوس من الاستلقاء',
+        'en': 'Sit-up',
+    },
+    'move.sit_up.how': {
+        'fa': 'به پشت بخواب، زانو\u200cها خم و پا\u200cها روی زمین، دست\u200cها روی سینه. با بازدم تنه را آرام تا حالت نشسته بالا بیاور و کنترل\u200cشده برگرد.',
+        'ar': 'استلقِ على ظهرك مع ثني الركبتين وتثبيت القدمين، واليدان على الصدر. ارفع الجذع ببطء حتى الجلوس مع الزفير ثم عُد بتحكّم.',
+        'en': 'Lie on your back with bent knees and feet on the floor, hands on the chest. Breathe out and raise the trunk slowly to sitting, then lower with control.',
+    },
+    'move.sit_up.mistake': {
+        'fa': 'پرتاب شدن با شتاب، کشیدن گردن و بلند شدن پا\u200cها از زمین.',
+        'ar': 'الاندفاع بقوة الدفع وشدّ الرقبة ورفع القدمين عن الأرض.',
+        'en': 'Swinging up with momentum, pulling the neck and lifting the feet.',
+    },
+    'move.sit_up.easier': {
+        'fa': 'اول کرانچ را انجام بده؛ فقط شانه\u200cها از زمین جدا می\u200cشوند.',
+        'ar': 'ابدأ بالكرنش؛ ترتفع الكتفان فقط عن الأرض.',
+        'en': 'Do the crunch first; only the shoulders leave the floor.',
+    },
+    'move.plank.name': {
+        'fa': 'پلانک',
+        'ar': 'تمرين البلانك',
+        'en': 'Plank',
+    },
+    'move.plank.how': {
+        'fa': 'روی ساعد و پنجهٔ پا بایست؛ آرنج\u200cها زیر شانه\u200cها. بدن از سر تا پاشنه یک خط صاف باشد، شکم را سفت کن و عادی نفس بکش.',
+        'ar': 'استند إلى الساعدين وأصابع القدمين والمرفقان تحت الكتفين. ليكن الجسم خطًا مستقيمًا من الرأس إلى الكعبين، شُدّ البطن وتنفّس بشكل طبيعي.',
+        'en': 'Rest on your forearms and toes, elbows under the shoulders. Keep the body in one straight line from head to heels, tighten the stomach and breathe normally.',
+    },
+    'move.plank.mistake': {
+        'fa': 'افتادن کمر، بالا رفتن باسن و نگه\u200cداشتن نفس.',
+        'ar': 'تهدّل الظهر أو رفع الحوض أو حبس النَّفَس.',
+        'en': 'Sagging back, raised hips and holding the breath.',
+    },
+    'move.plank.easier': {
+        'fa': 'زانو\u200cها را روی زمین بگذار یا دست\u200cها را روی یک میز محکم بگذار.',
+        'ar': 'ضع الركبتين على الأرض أو استند بيديك على طاولة ثابتة.',
+        'en': 'Put your knees on the floor or your hands on a firm table.',
+    },
+    'move.side_plank.name': {
+        'fa': 'پلانک جانبی',
+        'ar': 'البلانك الجانبي',
+        'en': 'Side plank',
+    },
+    'move.side_plank.how': {
+        'fa': 'به پهلو بخواب و روی ساعد تکیه بده؛ آرنج زیر شانه. باسن را بالا ببر تا بدن از سر تا پا یک خط شود؛ بدون چرخیدن نگه دار و طرف دیگر را هم انجام بده.',
+        'ar': 'استلقِ على جنبك واستند إلى الساعد والمرفق تحت الكتف. ارفع الحوض حتى يصبح الجسم خطًا مستقيمًا وثبّت دون أن تدور، ثم كرّر على الجهة الأخرى.',
+        'en': 'Lie on your side and rest on the forearm, elbow under the shoulder. Lift the hips until the body is one line from head to feet, hold without rotating, then do the other side.',
+    },
+    'move.side_plank.mistake': {
+        'fa': 'افتادن باسن یا چرخیدن سینه به جلو.',
+        'ar': 'هبوط الحوض أو دوران الصدر للأمام.',
+        'en': 'Dropping the hips or rolling the chest forward.',
+    },
+    'move.side_plank.easier': {
+        'fa': 'زانوی پایینی را خم کن و روی آن تکیه کن.',
+        'ar': 'اثنِ الركبة السفلى واستند عليها.',
+        'en': 'Bend the lower knee and rest on it.',
+    },
+    'move.lunge.name': {
+        'fa': 'لانج',
+        'ar': 'تمرين الاندفاع (اللانج)',
+        'en': 'Lunge',
+    },
+    'move.lunge.how': {
+        'fa': 'ایستاده، با یک پا گامی بلند به جلو بردار و هر دو زانو را خم کن تا زانوی جلو بالای مچ پا بماند و زانوی عقب نزدیک زمین شود. با پای جلو هل بده و برگرد؛ بعد پای دیگر.',
+        'ar': 'من الوقوف، خُذ خطوة طويلة للأمام واثنِ الركبتين حتى تبقى الركبة الأمامية فوق الكاحل وتقترب الخلفية من الأرض. ادفع بالقدم الأمامية وعُد، ثم بدّل القدم.',
+        'en': 'Standing, take a long step forward and bend both knees so the front knee stays above the ankle and the back knee nears the floor. Push through the front foot to return, then switch legs.',
+    },
+    'move.lunge.mistake': {
+        'fa': 'جلو رفتن زانوی جلو از نوک پا و خم شدن تنه به جلو.',
+        'ar': 'تجاوز الركبة الأمامية لأصابع القدم وميلان الجذع للأمام.',
+        'en': 'Front knee travelling past the toes and the trunk leaning forward.',
+    },
+    'move.lunge.easier': {
+        'fa': 'گام کوتاه\u200cتر بردار و با یک دست به دیوار یا صندلی تکیه کن.',
+        'ar': 'خُذ خطوة أقصر واسند يدك على حائط أو كرسي.',
+        'en': 'Take a shorter step and hold a wall or chair with one hand.',
+    },
+    'move.squat.name': {
+        'fa': 'اسکات',
+        'ar': 'تمرين القرفصاء (السكوات)',
+        'en': 'Squat',
+    },
+    'move.squat.how': {
+        'fa': 'پا\u200cها به اندازهٔ عرض شانه، نوک پا\u200cها کمی به بیرون. باسن را مثل نشستن روی صندلی به عقب و پایین ببر، سینه بالا و پاشنه\u200cها روی زمین، و با فشار پا\u200cها بلند شو.',
+        'ar': 'القدمان بعرض الكتفين وأصابعهما للخارج قليلًا. اخفض الحوض للخلف وللأسفل كأنك تجلس على كرسي، والصدر مرتفع والكعبان على الأرض، ثم قف بدفع القدمين.',
+        'en': 'Feet shoulder-width apart, toes turned out slightly. Send the hips back and down as if sitting on a chair, chest up and heels on the floor, then stand by pushing through the feet.',
+    },
+    'move.squat.mistake': {
+        'fa': 'جمع شدن زانو\u200cها به داخل و بلند شدن پاشنه\u200cها.',
+        'ar': 'انطباق الركبتين للداخل ورفع الكعبين.',
+        'en': 'Knees collapsing inward and heels lifting.',
+    },
+    'move.squat.easier': {
+        'fa': 'روی صندلی بنشین و از آن بلند شو (نشست و برخاست روی صندلی).',
+        'ar': 'اجلس على كرسي وقف منه (القرفصاء على الكرسي).',
+        'en': 'Sit down on a chair and stand up from it (chair squat).',
+    },
+    'move.superman.name': {
+        'fa': 'سوپرمن',
+        'ar': 'تمرين السوبرمان',
+        'en': 'Superman',
+    },
+    'move.superman.how': {
+        'fa': 'روی شکم بخواب و دست\u200cها را جلو دراز کن. هم\u200cزمان دست و پای مخالف را چند سانتی\u200cمتر بالا ببر، یک تا دو ثانیه نگه دار و آرام پایین بیا؛ نگاه به زمین باشد.',
+        'ar': 'استلقِ على بطنك ومدّ ذراعيك للأمام. ارفع ذراعًا وساقًا متقابلتين بضعة سنتيمترات وثبّت ثانية أو ثانيتين ثم أنزل ببطء، والنظر إلى الأرض.',
+        'en': 'Lie face down with arms stretched forward. Lift the opposite arm and leg a few centimetres, hold one to two seconds and lower slowly, looking at the floor.',
+    },
+    'move.superman.mistake': {
+        'fa': 'بالا آوردن بیش از حد سر و گود شدن زیاد کمر.',
+        'ar': 'رفع الرأس كثيرًا وتقويس أسفل الظهر بإفراط.',
+        'en': 'Lifting the head too high and over-arching the lower back.',
+    },
+    'move.superman.easier': {
+        'fa': 'فقط یک دست و پای مخالف را بالا ببر، بدون نگه\u200cداشتن.',
+        'ar': 'ارفع ذراعًا وساقًا متقابلتين فقط دون تثبيت.',
+        'en': 'Lift only the opposite arm and leg, without holding.',
+    },
+    'move.cat_cow.name': {
+        'fa': 'گربه و گاو',
+        'ar': 'تمرين القطة والبقرة',
+        'en': 'Cat-cow',
+    },
+    'move.cat_cow.how': {
+        'fa': 'روی دست و زانو بایست؛ دست\u200cها زیر شانه و زانو\u200cها زیر لگن. با بازدم کمر را گرد کن و چانه را به سینه نزدیک کن؛ با دم کمر را آرام گود کن و سر را بالا بیاور.',
+        'ar': 'على اليدين والركبتين، اليدان تحت الكتفين والركبتان تحت الحوض. دوّر الظهر مع الزفير وقرّب الذقن من الصدر، ثم قوّسه برفق مع الشهيق وارفع الرأس.',
+        'en': 'On hands and knees, hands under shoulders and knees under hips. Breathe out and round the back, bringing the chin toward the chest; breathe in and gently arch the back, lifting the head.',
+    },
+    'move.cat_cow.mistake': {
+        'fa': 'حرکت سریع و فشار آوردن در انتهای دامنهٔ حرکت.',
+        'ar': 'الحركة السريعة والضغط في نهاية المدى.',
+        'en': 'Moving fast and pushing to the very end of the range.',
+    },
+    'move.cat_cow.easier': {
+        'fa': 'دامنهٔ حرکت را کوچک\u200cتر کن و فقط تا جایی که راحت است برو.',
+        'ar': 'صغّر مدى الحركة واذهب فقط إلى حدّ الراحة.',
+        'en': 'Make the movement smaller and go only as far as it feels comfortable.',
+    },
+    'move.hamstring_stretch.name': {
+        'fa': 'کشش پشت ران',
+        'ar': 'إطالة خلف الفخذ',
+        'en': 'Hamstring stretch',
+    },
+    'move.hamstring_stretch.how': {
+        'fa': 'بنشین، یک پا را صاف جلو دراز کن و پای دیگر را خم. با کمر صاف از لگن به جلو خم شو تا کشش پشت ران حس شود و بدون فشار نگه دار.',
+        'ar': 'اجلس ومدّ ساقًا للأمام واثنِ الأخرى. مِل للأمام من الحوض بظهر مستقيم حتى تشعر بالشدّ خلف الفخذ وثبّت دون ضغط.',
+        'en': 'Sit with one leg straight in front and the other bent. Lean forward from the hips with a straight back until you feel the stretch behind the thigh, and hold without forcing.',
+    },
+    'move.hamstring_stretch.mistake': {
+        'fa': 'گرد کردن کمر برای رسیدن به پنجهٔ پا و حرکت تند.',
+        'ar': 'تقويس الظهر للوصول إلى أصابع القدم والحركة السريعة.',
+        'en': 'Rounding the back to reach the toes and moving fast.',
+    },
+    'move.hamstring_stretch.easier': {
+        'fa': 'یک حوله دور پنجهٔ پا بینداز و دو سر آن را بگیر.',
+        'ar': 'لُفّ منشفة حول القدم وأمسك طرفيها.',
+        'en': 'Loop a towel around the foot and hold both ends.',
+    },
+    'move.quad_stretch.name': {
+        'fa': 'کشش جلو ران',
+        'ar': 'إطالة أمام الفخذ',
+        'en': 'Quadriceps stretch',
+    },
+    'move.quad_stretch.how': {
+        'fa': 'ایستاده و با یک دست به دیوار، پاشنهٔ یک پا را به سمت باسن ببر و مچ پا را بگیر. زانو\u200cها نزدیک هم و کمر صاف باشد؛ بدون فشار نگه دار.',
+        'ar': 'قف وأمسك الحائط بيد، واسحب كعب إحدى القدمين نحو الحوض وأمسك الكاحل. أبقِ الركبتين متقاربتين والظهر مستقيمًا وثبّت دون ضغط.',
+        'en': 'Stand holding a wall with one hand, bring one heel toward the buttock and hold the ankle. Keep the knees close together and the back straight, and hold without forcing.',
+    },
+    'move.quad_stretch.mistake': {
+        'fa': 'گود شدن کمر و کشیدن زانو به عقب.',
+        'ar': 'تقويس الظهر وسحب الركبة للخلف.',
+        'en': 'Arching the lower back and pulling the knee backward.',
+    },
+    'move.quad_stretch.easier': {
+        'fa': 'به پهلو بخواب و همین حرکت را انجام بده.',
+        'ar': 'استلقِ على جنبك وافعل الحركة نفسها.',
+        'en': 'Lie on your side and do the same movement.',
+    },
+    'move.chest_stretch.name': {
+        'fa': 'کشش سینه',
+        'ar': 'إطالة الصدر',
+        'en': 'Chest stretch',
+    },
+    'move.chest_stretch.how': {
+        'fa': 'کنار چارچوب در بایست و ساعد را روی آن بگذار، آرنج هم\u200cارتفاع شانه. یک قدم جلو برو تا کشش جلوی شانه و سینه حس شود و عادی نفس بکش.',
+        'ar': 'قف بجانب إطار باب وضع الساعد عليه والمرفق بمستوى الكتف. تقدّم خطوة حتى تشعر بالشدّ أمام الكتف والصدر وتنفّس بشكل طبيعي.',
+        'en': 'Stand beside a door frame and place the forearm on it, elbow at shoulder height. Step forward until you feel a stretch across the front of the shoulder and chest, and breathe normally.',
+    },
+    'move.chest_stretch.mistake': {
+        'fa': 'بالا رفتن شانه به سمت گوش و کشش دردناک.',
+        'ar': 'ارتفاع الكتف نحو الأذن وشدّ مؤلم.',
+        'en': 'Shrugging the shoulder toward the ear and stretching into pain.',
+    },
+    'move.chest_stretch.easier': {
+        'fa': 'آرنج را پایین\u200cتر از شانه بگذار.',
+        'ar': 'ضع المرفق أخفض من مستوى الكتف.',
+        'en': 'Place the elbow lower than the shoulder.',
+    },
+    'move.jumping_jack.name': {
+        'fa': 'جامپینگ جک',
+        'ar': 'القفز المفتوح (جامبينغ جاك)',
+        'en': 'Jumping jack',
+    },
+    'move.jumping_jack.how': {
+        'fa': 'صاف بایست، با یک پرش پا\u200cها را از هم جدا کن و هم\u200cزمان دست\u200cها را بالای سر ببر؛ با پرش بعدی جمع کن. روی پنجه\u200cها فرود بیا و ریتم را ثابت نگه دار.',
+        'ar': 'قف مستقيمًا، افتح القدمين بقفزة وارفع الذراعين فوق الرأس معًا، ثم ضمّهما بالقفزة التالية. اهبط على مقدمة القدمين وحافظ على إيقاع ثابت.',
+        'en': 'Stand straight, jump the feet apart while raising the arms overhead, then jump them together. Land on the balls of the feet and keep a steady rhythm.',
+    },
+    'move.jumping_jack.mistake': {
+        'fa': 'فرود روی پاشنه\u200cها با زانوی سفت.',
+        'ar': 'الهبوط على الكعبين وتصلّب الركبتين.',
+        'en': 'Landing on the heels with stiff knees.',
+    },
+    'move.jumping_jack.easier': {
+        'fa': 'به\u200cجای پرش، یک پا را به پهلو ببر و دست\u200cها را بالا ببر.',
+        'ar': 'بدل القفز، حرّك قدمًا للجانب وارفع الذراعين دون قفز.',
+        'en': 'Step one foot out to the side and raise the arms, without jumping.',
+    },
+    'move.mountain_climber.name': {
+        'fa': 'کوهنورد',
+        'ar': 'متسلق الجبل',
+        'en': 'Mountain climber',
+    },
+    'move.mountain_climber.how': {
+        'fa': 'در حالت شنا روی دست\u200cها بایست. یک زانو را به سینه نزدیک کن و سریع با پای دیگر جابه\u200cجا کن؛ باسن پایین و شکم سفت بماند.',
+        'ar': 'خُذ وضع الضغط على اليدين. قرّب ركبة إلى الصدر ثم بدّلها بسرعة بالقدم الأخرى، والحوض منخفض والبطن مشدود.',
+        'en': 'Start in a push-up position on your hands. Bring one knee toward the chest and switch quickly with the other leg, keeping the hips low and the stomach tight.',
+    },
+    'move.mountain_climber.mistake': {
+        'fa': 'بالا رفتن باسن و جابه\u200cجایی بدون کنترل.',
+        'ar': 'ارتفاع الحوض والتبديل دون تحكّم.',
+        'en': 'Hips rising and switching without control.',
+    },
+    'move.mountain_climber.easier': {
+        'fa': 'دست\u200cها را روی یک میز یا نیمکت بگذار و آرام\u200cتر جابه\u200cجا کن.',
+        'ar': 'ضع يديك على طاولة أو مقعد وبدّل ببطء.',
+        'en': 'Put your hands on a table or bench and switch slowly.',
+    },
+    'move.area.knee': {
+        'fa': 'زانو',
+        'ar': 'الركبة',
+        'en': 'knee',
+    },
+    'move.area.back': {
+        'fa': 'کمر',
+        'ar': 'الظهر',
+        'en': 'back',
+    },
+    'move.area.neck': {
+        'fa': 'گردن',
+        'ar': 'الرقبة',
+        'en': 'neck',
+    },
+    'move.area.shoulder': {
+        'fa': 'شانه',
+        'ar': 'الكتف',
+        'en': 'shoulder',
+    },
+    'move.area.wrist': {
+        'fa': 'مچ دست',
+        'ar': 'رسغ اليد',
+        'en': 'wrist',
+    },
+    'move.area.ankle': {
+        'fa': 'مچ پا',
+        'ar': 'الكاحل',
+        'en': 'ankle',
+    },
+    'move.area.hip': {
+        'fa': 'لگن',
+        'ar': 'الورك',
+        'en': 'hip',
+    },
+    'move.area.elbow': {
+        'fa': 'آرنج',
+        'ar': 'المرفق',
+        'en': 'elbow',
+    },
+    'move.area.foot': {
+        'fa': 'کف پا',
+        'ar': 'القدم',
+        'en': 'foot',
+    },
+    'move.dose.reps': {
+        'fa': '{sets} نوبت {reps} تکرار.',
+        'ar': '{sets} جولات من {reps} تكرارات.',
+        'en': '{sets} rounds of {reps}.',
+    },
+    'move.dose.hold': {
+        'fa': '{sets} نوبت، هر نوبت {reps} ثانیه نگه دار.',
+        'ar': '{sets} جولات، ثبّت {reps} ثانية في كل جولة.',
+        'en': '{sets} rounds, holding {reps} seconds each.',
+    },
+    'move.answer': {
+        'fa': '{name}\n{how}\n\nخطای رایج: {mistake}\n\nاگر سخت بود: {easier}\n\nشروع پیشنهادی: {dose}',
+        'ar': '{name}\n{how}\n\nالخطأ الشائع: {mistake}\n\nإذا كان صعبًا: {easier}\n\nالبداية المقترحة: {dose}',
+        'en': '{name}\n{how}\n\nCommon mistake: {mistake}\n\nIf it feels hard: {easier}\n\nSuggested start: {dose}',
+    },
+    'move.answer.close': {
+        'fa': 'بعد از اجرا بگو چطور بود تا بار تمرین را برایت تنظیم کنم.',
+        'ar': 'بعد التنفيذ أخبرني كيف كان لأضبط لك الحمل.',
+        'en': 'Tell me how it felt afterwards and I will adjust the load for you.',
+    },
+    'move.caution': {
+        'fa': 'چون ناحیهٔ {area} تو حساس است، این حرکت را آرام انجام بده؛ اگر درد تیز یا گزگز حس کردی همان\u200cجا قطع کن و نسخهٔ آسان\u200cتر را بزن.',
+        'ar': 'لأن منطقة {area} لديك حساسة، نفّذ الحركة ببطء؛ وإذا شعرت بألم حاد أو تنميل فتوقّف فورًا وجرّب النسخة الأسهل.',
+        'en': 'Because your {area} is sensitive, do this move slowly; if you feel a sharp pain or tingling, stop right there and try the easier version.',
+    },
+    'move.ask.swim': {
+        'fa': 'منظورت شنا در استخر است یا شنای سوئدی روی زمین؟',
+        'ar': 'هل تقصد السباحة في المسبح أم تمرين الضغط على الأرض؟',
+        'en': 'Do you mean swimming in a pool, or push-ups on the floor?',
+    },
     'programme.ix.athlete.athlete': {'fa': 'ورزشکار حرفه‌ای', 'ar': 'رياضي محترف', 'en': 'a professional athlete'},
     'programme.ix.athlete.regular': {'fa': 'گاهی ورزش می‌کند', 'ar': 'يتمرن أحيانًا', 'en': 'exercises sometimes'},
     'programme.ix.athlete.beginner': {'fa': 'تازه شروع کرده است', 'ar': 'بدأ للتو', 'en': 'is just starting'},
