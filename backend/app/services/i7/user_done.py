@@ -191,6 +191,7 @@ def record_not_done(
     hhmm: Optional[str],
     domain: str,
     reason: Optional[str],
+    replace_reason: bool = False,
 ) -> models.InteractionEvent:
     """R-070: the user said «not done» (with a bounded reason). Once per occurrence; an occurrence that is DONE is never turned
     into «not done» by a late or replayed tap."""
@@ -209,6 +210,12 @@ def record_not_done(
         .first()
     )
     if existing is not None or is_done(db, user_id, occ):
+        if existing is not None and not is_done(db, user_id, occ) and reason and replace_reason:
+            m = _meta(existing)
+            if m.get("reason") != reason[:32]:  # R-160: the user changed the reason the same day - the memory follows the latest answer
+                m["reason"] = reason[:32]
+                existing.metadata_json = json.dumps(m, ensure_ascii=False)
+                db.flush()
         return existing or _latest_row(db, user_id, occ)
     return create_interaction_event(
         db,

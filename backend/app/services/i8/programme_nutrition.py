@@ -15,6 +15,8 @@ logger = logging.getLogger(__name__)
 # (before, after) kcal by the user's effective goal: a reduction stays light, a gain gets dense foods
 _KCAL = {"lose": (120, 200), "gain": (220, 380)}
 _DEFAULT = (160, 280)
+# the recovery bite is a PROTEIN bite (the tip says so): only these foods are offered after the session, never a sweet or a spread
+_RECOVERY = frozenset({"boiled_egg", "omelette", "yogurt", "milk", "kefir", "protein_shake", "tuna_can", "chicken_breast", "cheese_feta", "lentils_cooked"})
 
 
 def _items(opts: list, lang: str) -> list:
@@ -53,7 +55,7 @@ def pairing(db: Any, user_id: int, programme: dict, lang: str) -> dict:
         day = date.fromisoformat(state["day"]) if state.get("day") else date.today()
         prefer = fc._eaten_foods(db, user_id, day)
         before = fe.options(before_kcal, allergens=allergens, prefer=prefer, goal=goal, count=3, slot="snack")
-        after = fe.options(after_kcal, allergens=allergens, prefer=prefer, goal=goal, count=3)
+        after = fe.options(after_kcal, allergens=allergens, prefer=prefer, goal=goal, count=3, only=_RECOVERY)
         if before:
             out["before"] = {"kcal": before_kcal, "tip": sedi_copy.t("programme.nutrition.before.tip", code), "items": _items(before, code)}
         if after:

@@ -340,7 +340,7 @@ def record_skip(db: Session, user_id: int, programme_id: str, item_key: str, rea
         from backend.app.services.i7 import user_done
 
         user_done.record_not_done(db, user_id, kind="plan", ref_id=zlib.crc32(f"{programme_id}:{item_key}".encode()) % 2_000_000_000, day=day, hhmm=None,
-                                  domain="plan", reason=reason)
+                                  domain="plan", reason=reason, replace_reason=True)
         db.commit()
     except Exception:  # noqa: BLE001
         logger.info("programme_skip_i7_failed")
@@ -389,6 +389,20 @@ def record_done(db: Session, user_id: int, programme_id: str, item_key: str, *, 
     except ValueError as exc:
         raise ProgrammeError(str(exc)) from exc
     out = {"report": report}
+    day_iso = _today(db, user_id, now).isoformat()
+    try:  # R-160: a «not done» the user answered earlier today is superseded by the completion, so I7 and the weekly report agree with the card
+        if any(x.get("day") == day_iso and x.get("item") == item_key for x in programme.get("skips") or []):  # only then (no double count of a plain completion)
+            from backend.app.services.i7 import user_done
+
+            user_done.record(db, user_id, kind="plan", ref_id=zlib.crc32(f"{programme_id}:{item_key}".encode()) % 2_000_000_000, day=date.fromisoformat(day_iso),
+                             hhmm=None, domain="plan", done=True)
+            db.commit()
+    except Exception:  # noqa: BLE001 - the ledger row above is the truth; memory reconcile must never break the answer
+        logger.info("programme_done_i7_reconcile_failed")
+        try:
+            db.rollback()
+        except Exception:  # noqa: BLE001
+            pass
     if feedback:
         out.update(add_feedback(db, user_id, programme_id, feedback, item_key=item_key, channel=channel, now=now))
     return out

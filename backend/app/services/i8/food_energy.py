@@ -421,7 +421,8 @@ def drink_options(*, allergens: Optional[set] = None, prefer: Optional[list] = N
         return []
 
 
-def options(kcal: Optional[float], *, allergens: Optional[set] = None, prefer: Optional[list] = None, goal: str = "maintain", count: int = 4, slot: Optional[str] = None) -> list[dict]:
+def options(kcal: Optional[float], *, allergens: Optional[set] = None, prefer: Optional[list] = None, goal: str = "maintain", count: int = 4, slot: Optional[str] = None,
+            only: Optional[frozenset] = None) -> list[dict]:
     """[{food, qty, kcal}] - real foods whose portion(s) fill about ``kcal``: the user's own foods first (at most two), healthy calorie-dense foods first for gain / fill,
     light ones for a reduction; at most two of a kind; never an allergen the user named. [] when nothing honest fits (e.g. kcal < 20)."""
     try:
@@ -429,6 +430,8 @@ def options(kcal: Optional[float], *, allergens: Optional[set] = None, prefer: O
             return []
         blocked = set(allergens or ())
         pool = [f for f in FOODS.values() if not (f["allergens"] & blocked)]
+        if only is not None:  # R-160: a caller that needs a specific kind of food (e.g. protein for recovery) names the pool; no treat is added then
+            pool = [f for f in pool if f["id"] in only]
         if slot in SLOTS:
             pool = [f for f in pool if in_slot(f, slot)] or pool  # am.9: the foods of that time of the day; nothing honest there = all
         scored = []
@@ -452,7 +455,7 @@ def options(kcal: Optional[float], *, allergens: Optional[set] = None, prefer: O
             out.append({"food": fid, "qty": q, "kcal": int(round(f["kcal"] * q, -1 if f["kcal"] * q >= 100 else 0))})
             if len(out) >= count:
                 break
-        if goal != "lose" and count >= 3 and not any(FOODS[o["food"]]["kind"] in TREATS for o in out):
+        if only is None and goal != "lose" and count >= 3 and not any(FOODS[o["food"]]["kind"] in TREATS for o in out):
             # am.8: Sedi's suggestions are not only meals - one slot goes to a cake / ice cream / jam / honey / tahini ... when one fits (never for a reduction)
             treat = next(((fid, q, f) for _o, _fi, _m, _l, _g, fid, q, f in scored if f["kind"] in TREATS), None)
             if treat:

@@ -164,3 +164,18 @@ def test_physio_and_nutrition_programmes_get_nothing_and_errors_are_silent(food,
 
     monkeypatch.setattr(fc, "_state", lambda *a: (_ for _ in ()).throw(RuntimeError("x")))
     assert pn.pairing(None, 1, _card("gym"), "fa")["status"] == "none"
+
+
+def test_recovery_pool_is_protein_only_for_every_goal():
+    """Codex P2: the after-session bite is a PROTEIN bite - never baklava / honey / jam, whatever the goal or the user's own foods."""
+    from backend.app.services.i8 import food_energy as fe
+    from backend.app.services.i8 import programme_nutrition as pn
+
+    for goal in ("lose", "maintain", "gain"):
+        opts = fe.options(280, allergens=set(), prefer=["honey", "jam", "baklava"], goal=goal, count=3, only=pn._RECOVERY)
+        assert opts, goal
+        assert all(o["food"] in pn._RECOVERY for o in opts), (goal, opts)
+        assert all(fe.FOODS[o["food"]]["kind"] not in fe.TREATS for o in opts)
+    assert all(fid in fe.FOODS for fid in pn._RECOVERY)
+    # the general selector is unchanged when no pool is named (still adds a treat for a gain)
+    assert any(fe.FOODS[o["food"]]["kind"] in fe.TREATS for o in fe.options(300, goal="gain", count=4))
