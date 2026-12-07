@@ -60,13 +60,60 @@ _HOW = re.compile(
     re.I,
 )
 _SWIM = re.compile(r"(?<![\w])شنا(?![\w])")
-_SWIM_CLEAR = re.compile(r"(?:سوئدی|استخر|آب|دریا|کرال|قورباغه|پروانه|پشت|swim|pool|سباحة|مسبح)")
+# «شنا» is swimming OR the push-up (R-158 am.1): Sedi reads the sentence and the conversation before it and decides - she does not ask
+_PUSH_CUES = re.compile(
+    r"(?:سوئدی|سوییدی|دراز|نشست|پلانک|لانج|اسکات|کرانچ|بارفیکس|وزنه|باشگاه|تمرین خانگی|ورزش خانگی|تمرین در خانه|ورزش در خانه|خانه|خونه|منزل|سینه|بازو|شکم|"
+    r"عضله|عضلات|شانه|حرکات|حرکت|کشش|شکم|sit up|situp|plank|squat|lunge|crunch|push|gym|home workout|bodyweight|chest|abs|المنزل|البيت|تمارين)"
+)
+_SWIM_CUES = re.compile(r"(?:استخر|آب|دریا|کرال|قورباغه|پروانه|شناگر|شناور|سونا|swim|swimming|pool|laps|freestyle|breaststroke|سباحة|مسبح|بركة)")
+_HISTORY_TURNS = 6
 
 
 def _fold(text: str) -> str:
     from backend.app.services.i8 import programme_interview as pi
 
     return re.sub(r"[-_]+", " ", pi.fold(text).replace("ى", "ی").replace("ة", "ه"))
+
+
+def _history(db: Any, user_id: int) -> list:
+    """The user's last few turns (newest first) and Sedi's replies - the sentences BEFORE this one (memory.read consent respected, fail-open)."""
+    try:
+        from datetime import datetime, timedelta
+
+        from backend.app.services.i5.place_prompt import _recent_rows
+
+        rows = _recent_rows(db, user_id, datetime.utcnow() - timedelta(hours=24)) or []
+        out: list = []
+        for r in rows[:_HISTORY_TURNS]:
+            out.append(str(getattr(r, "user_message", "") or ""))
+            out.append(str(getattr(r, "sedi_response", "") or ""))
+        return out
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def swim_or_push_up(db: Any, user_id: int, text: str) -> Optional[str]:
+    """«شنا» alone: ``"push_up"`` / ``"swim"`` from the words of this message (weight 3), the turns before it (1 each) and the open programme interview
+    (home / gym = push-up, a swimming answer = swim); None when the sentences do not decide - then the normal conversation (which sees the whole chat) answers,
+    nobody is asked a clarifying question."""
+    push = swim = 0
+    here = _fold(text)
+    push += 3 * len(_PUSH_CUES.findall(here))
+    swim += 3 * len(_SWIM_CUES.findall(here))
+    for turn in _history(db, user_id) if db is not None and user_id else []:
+        f = _fold(turn)
+        push += len(_PUSH_CUES.findall(f))
+        swim += len(_SWIM_CUES.findall(f))
+    try:
+        from backend.app.services.i8 import programme_interview as pi
+
+        draft = pi._read(db, user_id) if db is not None and user_id else {}
+        kind = ((draft or {}).get("a") or {}).get("kind")
+        push += 2 if kind in ("home", "gym", "own") else 0
+        swim += 2 if (draft or {}).get("a", {}).get("activity") == "swimming" else 0
+    except Exception:  # noqa: BLE001
+        pass
+    return "push_up" if push > swim else ("swim" if swim > push else None)
 
 
 def find_move(text: str) -> Optional[str]:
@@ -131,10 +178,10 @@ def handle(db: Any, user_id: int, message: str, lang: str) -> Optional[str]:
         return None
     move_id = find_move(text)
     if move_id is None:
-        f = _fold(text)
-        if _SWIM.search(f) and not _SWIM_CLEAR.search(f):
-            return sedi_copy.t("move.ask.swim", lang)
-        return None
+        if _SWIM.search(_fold(text)) and swim_or_push_up(db, user_id, text) == "push_up":
+            move_id = "push_up"  # «شنا» understood from the sentences before: the push-up (no question asked)
+        else:
+            return None
     sensitive: set = set()
     try:  # R-115: what Sedi already knows about the user's pain is used, never asked again
         from backend.app.services.i8 import interview_engine as eng

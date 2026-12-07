@@ -4309,11 +4309,6 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'لأن منطقة {area} لديك حساسة، نفّذ الحركة ببطء؛ وإذا شعرت بألم حاد أو تنميل فتوقّف فورًا وجرّب النسخة الأسهل.',
         'en': 'Because your {area} is sensitive, do this move slowly; if you feel a sharp pain or tingling, stop right there and try the easier version.',
     },
-    'move.ask.swim': {
-        'fa': 'منظورت شنا در استخر است یا شنای سوئدی روی زمین؟',
-        'ar': 'هل تقصد السباحة في المسبح أم تمرين الضغط على الأرض؟',
-        'en': 'Do you mean swimming in a pool, or push-ups on the floor?',
-    },
     'programme.ix.athlete.athlete': {'fa': 'ورزشکار حرفه‌ای', 'ar': 'رياضي محترف', 'en': 'a professional athlete'},
     'programme.ix.athlete.regular': {'fa': 'گاهی ورزش می‌کند', 'ar': 'يتمرن أحيانًا', 'en': 'exercises sometimes'},
     'programme.ix.athlete.beginner': {'fa': 'تازه شروع کرده است', 'ar': 'بدأ للتو', 'en': 'is just starting'},

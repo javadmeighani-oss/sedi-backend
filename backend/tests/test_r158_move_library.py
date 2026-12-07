@@ -72,11 +72,27 @@ def test_not_a_how_to_question_is_left_alone():
     assert ml.handle(None, 1, "سلام چطوری", "fa") is None
 
 
-def test_swim_alone_is_asked_once_and_a_clear_word_is_not():
-    q = ml.handle(None, 1, "شنا رو چطور انجام بدم", "fa")
-    assert q == sedi_copy.t("move.ask.swim", "fa")
-    assert ml.handle(None, 1, "چطور در استخر شنا کنم", "fa") is None
-    assert ml.handle(None, 1, "how do I swim", "en") is None  # the English word is unambiguous
+def test_swim_is_understood_from_the_sentences_never_asked(monkeypatch):
+    """R-158 am.1: «شنا» = push-up or swimming is decided by this message, the turns before it and the open interview; no clarifying question."""
+    monkeypatch.setattr(ml, "_history", lambda db, u: [])
+    fa = "شنا و دراز نشست را چطور انجام بدهم"  # a list of floor moves: the push-up
+    assert ml.swim_or_push_up(None, 1, fa) == "push_up"
+    reply = ml.handle(None, 1, fa, "fa")
+    assert reply and sedi_copy.t("move.push_up.name", "fa") in reply or ml.find_move(fa) == "sit_up"
+    assert ml.swim_or_push_up(None, 1, "شنا در استخر را چطور یاد بگیرم") == "swim"
+    assert ml.handle(None, 1, "چطور در استخر شنا کنم", "fa") is None  # swimming: the normal conversation answers
+    assert ml.handle(None, 1, "شنا رو چطور انجام بدم", "fa") is None  # nothing decides: no question, the conversation (which sees the chat) answers
+    assert "؟" not in (ml.handle(None, 1, "شنا رو چطور انجام بدم", "fa") or "")
+
+
+def test_swim_uses_the_previous_turns(monkeypatch):
+    monkeypatch.setattr(ml, "_history", lambda db, u: ["دارم تمرین خانگی برای سینه و بازو می‌چینم", "برنامهٔ خانگی را آماده می‌کنم"])
+    assert ml.swim_or_push_up(object(), 1, "شنا رو چطور انجام بدم") == "push_up"
+    reply = ml.handle(object(), 1, "شنا رو چطور انجام بدم", "fa")
+    assert reply and sedi_copy.t("move.push_up.how", "fa")[:20] in reply
+    monkeypatch.setattr(ml, "_history", lambda db, u: ["می‌خواهم شنا یاد بگیرم", "کدام استخر نزدیک من است"])
+    assert ml.swim_or_push_up(object(), 1, "شنا رو چطور انجام بدم") == "swim"
+    assert ml.handle(object(), 1, "شنا رو چطور انجام بدم", "fa") is None
 
 
 def test_suitability_follows_the_known_sore_area():
