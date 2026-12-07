@@ -257,7 +257,9 @@ _WARM_ASK = re.compile(r"(?:چطور|چگونه|چجور|چه جور|طرز|نح
 def warmup_reply(message: str, lang: str) -> Optional[str]:
     """R-158 am.3: a question about warming the body up before exercise -> the explained five-minute warm-up (why + steps + the gentle variant)."""
     f = _fold(message)
-    if not _WARM.search(f) or _WARM_NOT.search(f) or not _WARM_ASK.search(f):
+    if not _WARM.search(f) or _WARM_NOT.search(f):
+        return None
+    if not _WARM_ASK.search(f) and len(f.split()) > 4:  # Codex P2, PR 272: the short command Sedi advertises («گرم‌کردن بدن», «warm-up», «إحماء الجسم») is a request on its own
         return None
     return sedi_copy.t("warmup.answer", lang)
 

@@ -292,3 +292,26 @@ def test_real_database_accepts_media_pointers_and_serves_them(db):
     cards = em.media_links(db, ["plank"], "en")
     assert cards and cards[0]["url"] == YT and cards[0]["kind"] == "video"
     assert em.stored_count(db, "plank") == 1
+
+
+def test_moves_that_found_nothing_rotate_out_of_the_weekly_batch(monkeypatch):
+    from datetime import datetime as real
+
+    monkeypatch.setenv(em.GROWTH_FLAG, "1")
+    monkeypatch.setenv(em.PER_RUN_ENV, "5")
+    monkeypatch.setattr(em, "stored_count", lambda d, m: 0)
+    batches: list = []
+    for week in ("2026-10", "2026-11", "2026-12"):
+        seen: list = []
+        monkeypatch.setattr(em, "search", lambda mid, client=None, seen=seen: seen.append(mid) or [])
+
+        class _D(real):
+            @classmethod
+            def utcnow(cls, week=week):
+                y, w = week.split("-")
+                return real.fromisocalendar(int(y), int(w), 3)
+
+        monkeypatch.setattr(em, "datetime", _D)
+        em.run_weekly_growth(FakeDB(), None, None)
+        batches.append(tuple(seen))
+    assert len(set(batches)) == 3  # a different batch every week, not the same five forever

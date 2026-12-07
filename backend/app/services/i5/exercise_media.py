@@ -412,7 +412,9 @@ def run_weekly_growth(db: Any, client: Any = None, fetch: Optional[Callable[[str
         from backend.app.services.i8 import move_library as ml
 
         pool = list(move_ids) if move_ids else list(ml.MOVES)
-        pool.sort(key=lambda m: (stored_count(db, m), ml.CATEGORY.get(m) != "physio", m))
+        week = datetime.utcnow().strftime("%G-%V")
+        # fewest items first, physiotherapy first; ties rotate WEEK BY WEEK (Codex P2, PR 272) so moves whose search found nothing never block the rest of the library
+        pool.sort(key=lambda m: (stored_count(db, m), ml.CATEGORY.get(m) != "physio", hashlib.sha256(f"{week}|{m}".encode()).hexdigest()))
         for move_id in pool[:_per_run()]:
             report["searched"] += 1
             kept = 0

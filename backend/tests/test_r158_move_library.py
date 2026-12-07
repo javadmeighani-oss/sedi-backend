@@ -360,3 +360,13 @@ def test_an_explicit_search_is_not_swallowed_by_the_open_programme_interview(mon
     monkeypatch.setattr(pi, "handle", lambda *a, **k: called.append(1) or "NAME-SLOT")
     out = tc.handle(object(), 1, "search for how to do a plank", "en")
     assert out != "NAME-SLOT" and not called
+
+
+@pytest.mark.parametrize("text,lang", [("warm-up", "en"), ("گرم‌کردن بدن", "fa"), ("إحماء الجسم", "ar"), ("warm up", "en")])
+def test_the_advertised_warm_up_command_is_a_request_on_its_own(text, lang):
+    assert ml.handle(None, 1, text, lang) == sedi_copy.t("warmup.answer", lang)
+    assert ml.media_targets(None, 1, text) == ["march_in_place", "arm_circles"]
+
+
+def test_a_long_sentence_with_a_warm_word_and_no_question_is_left_alone():
+    assert ml.warmup_reply("امروز بعد از اینکه گرم کردن را تمام کردم رفتم باشگاه و سه ساعت تمرین کردم", "fa") is None
