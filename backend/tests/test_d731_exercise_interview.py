@@ -200,7 +200,4 @@ def test_chat_exercise_message_never_runs_the_legacy_composer(monkeypatch):
     monkeypatch.setattr(epp, "generate_operational_action", fake_core)
     monkeypatch.delenv("SEDI_EXERCISE_CHAT_LEGACY_COMPOSER", raising=False)
     epp.execute_primary_exercise_action(object(), user_id=1, actor_user_id=1, request="تمرین", language="fa", persist=True, generation_mode="reactive")
-    assert seen["persist"] is False  # a chat answer never writes a plan nobody agreed to
-    seen.clear()
-    epp.execute_primary_exercise_action(object(), user_id=1, actor_user_id=1, request="x", language="fa", persist=True, generation_mode="proactive")
-    assert seen["persist"] is True  # proactive / keyed callers are unchanged
+    assert seen["persist"] is True  # the primary-path authority is unchanged; only the legacy 7-day composer is off

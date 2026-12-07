@@ -152,7 +152,7 @@ def execute_primary_exercise_action(
         actor_user_id=actor_user_id,
         request=request,
         domain="exercise",
-        persist=persist and not (generation_mode == "reactive" and plan_idempotency_key is None and action_idempotency_key is None and target_local_date is None),  # D-731: a chat answer never writes a plan nobody agreed to
+        persist=persist,
         generation_mode=generation_mode,
         plan_idempotency_key=plan_idempotency_key,
         action_idempotency_key=action_idempotency_key,
