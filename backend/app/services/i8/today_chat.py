@@ -104,7 +104,10 @@ def handle(db, user_id: Optional[int], message: str, language: Optional[str]) ->
             return _with_media(db, int(user_id), text, how_to, lang)
         from backend.app.services.i8 import programme_interview as pi
 
-        interview = pi.handle(db, int(user_id), text, lang)  # R-149: a programme is built WITH the user, by questions (I6 draft, real reminders, the card on the Lifestyle icon)
+        from backend.app.services.i5 import health_research as _hr
+
+        explicit_search = _hr.enabled() and _hr.is_explicit_request(text)  # Codex P2, PR 270: «search for how to do a plank» reaches the research lane, not the name slot
+        interview = None if explicit_search else pi.handle(db, int(user_id), text, lang)  # R-149: a programme is built WITH the user, by questions (I6 draft, real reminders, the card on the Lifestyle icon)
         if interview:
             return interview
         from backend.app.services.i8 import energy_intake as ei

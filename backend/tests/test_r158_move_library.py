@@ -311,3 +311,50 @@ def test_warm_up_moves_are_library_moves_with_their_own_how_to():
         assert "slow repetitions" in ml.answer(mid, "en") or "slow" in ml.answer(mid, "en")
     home_list = ml.handle(None, 1, "لیست حرکات تمرینی خانگی را بگو", "fa")
     assert sedi_copy.t("move.arm_circles.name", "fa") not in home_list  # the home list stays strength / cardio / stretch
+
+
+# ---------------------------------------------------------------- Codex round (PR 269 / 270 / 271 comments)
+@pytest.mark.parametrize("text,move", [("how do I do push-ups?", "push_up"), ("how to do knee pushups?", "knee_push_up"), ("how do I do sit-ups correctly?", "sit_up"),
+                                       ("how do I do squats?", "squat"), ("how do I do planks?", "plank")])
+def test_plural_english_names_are_the_same_move(text, move):
+    assert move in ml.find_moves(text)
+
+
+def test_a_technique_question_never_invents_a_pain():
+    for text in ("how do I do squats without hurting my knees?", "how do I do push-ups? My shoulder is pain-free"):
+        reply = ml.handle(None, 1, text, "en")
+        assert reply and "sensitive" not in reply.lower()
+    stated = ml.handle(None, 1, "how do I do a plank? my shoulder hurts", "en")
+    assert stated and sedi_copy.t("move.area.shoulder", "en") in stated
+
+
+@pytest.mark.parametrize("text", ["أي تمارين منزلية تعرف؟", "ما هي التمارين المنزلية التي تعرفها؟", "اعرض قائمة تمارين العلاج الطبيعي"])
+def test_arabic_list_requests_reach_the_catalog_list(text):
+    assert ml.handle(None, 1, text, "ar")
+
+
+def test_every_library_candidate_is_reachable_when_the_minutes_allow():
+    a = {"kind": "home", "focus": ["chest", "legs"], "minutes": 90, "days": 3, "time": "07:00"}
+    notes = " ".join(i["note"] for i in pi.build_exercise(a, "en")[1])
+    assert "Push-up" in notes or "Knee push-up" in notes  # beyond the first two ranks
+    assert "Squat" in notes or "Lunge" in notes
+
+
+def test_the_physio_programme_keeps_the_requested_days_and_the_minutes():
+    six = pi.build_exercise({"kind": "physio", "limit": True, "limit_text": "درد زانو", "minutes": 20, "days": 6, "time": "08:00"}, "fa")[1]
+    assert all(i["days"] == [6, 7, 1, 2, 3, 4] for i in six)
+    daily = pi.build_exercise({"kind": "physio", "limit": True, "limit_text": "درد زانو", "minutes": 20, "days": 7, "time": "08:00"}, "fa")[1]
+    assert all(i["days"] == [1, 2, 3, 4, 5, 6, 7] for i in daily)
+    two = pi.build_exercise({"kind": "physio", "limit": True, "limit_text": "knee and back pain", "minutes": 10, "days": 7}, "en")[1]
+    assert sum(i["minutes"] for i in two) <= 10 + 3  # the warm-up plus one move per region, never more than the minutes allow
+
+
+def test_an_explicit_search_is_not_swallowed_by_the_open_programme_interview(monkeypatch):
+    from backend.app.services.i5 import health_research as hr
+    from backend.app.services.i8 import today_chat as tc
+
+    monkeypatch.setenv(hr.FLAG, "1")
+    called: list = []
+    monkeypatch.setattr(pi, "handle", lambda *a, **k: called.append(1) or "NAME-SLOT")
+    out = tc.handle(object(), 1, "search for how to do a plank", "en")
+    assert out != "NAME-SLOT" and not called

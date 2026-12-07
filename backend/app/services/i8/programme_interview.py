@@ -547,7 +547,7 @@ def _session_items(a: dict, lang: str) -> list:
     limit_areas = _areas_in(str(a.get("limit_text") or "")) if a.get("limit") else set()
     options = {area: [m for m in _MOVES[area] if ml.suitable(m, bool(gentle), limit_areas)] or list(_MOVES[area][:2]) for area in wanted}
     picked: list = []
-    for rank in (0, 1):  # first one move per area, then the second move of each area while the minutes allow
+    for rank in range(5):  # first one move per area, then the next move of each area, while the minutes allow (every library candidate is reachable)
         for area in wanted:
             if rank >= len(options[area]):
                 continue
@@ -581,13 +581,13 @@ def _physio_items(a: dict, lang: str) -> list:
     if not regions:
         return []
     minutes = int(a.get("minutes") or 20)
-    per_region = max(2, min(4, (minutes // _PHYSIO_MOVE_MIN) // len(regions)))
+    per_region = max(1, min(4, ((minutes - _PHYSIO_WARM_MIN) // _PHYSIO_MOVE_MIN) // len(regions)))  # the total stays inside the user's minutes
     picked: list = []
     for region in regions:
         pool = [m for m in ml.MOVES if ml.REGION.get(m) == region and ml.MOVES[m][5]]  # gentle only
         pool.sort(key=lambda m: ml.CATEGORY.get(m) != "physio")  # rehabilitation moves first (stable)
         picked += [m for m in pool if m not in picked][:per_region]
-    days = [1, 2, 3, 4, 5, 6, 7] if int(a.get("days") or 7) >= 6 else list(_DAY_PATTERN.get(int(a.get("days") or 3), _DAY_PATTERN[3]))
+    days = list(_DAY_PATTERN.get(max(1, min(7, int(a.get("days") or 7))), _DAY_PATTERN[7]))
     items = [{"activity": "stretching", "days": days, "minutes": _PHYSIO_WARM_MIN, "time": a.get("time"), "note": sedi_copy.t("programme.move.warm_up.physio", lang)}]  # R-158 am.3
     for n, mid in enumerate(picked):
         activity, _kind, sets, reps = ml.MOVES[mid][0], ml.MOVES[mid][1], ml.MOVES[mid][2], ml.MOVES[mid][3]

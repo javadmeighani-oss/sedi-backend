@@ -138,7 +138,7 @@ def find_move(text: str) -> Optional[str]:
     for move_id, names in _aliases():
         for name in names:
             n = _fold(name)
-            if n and re.search(r"(?<![\w])" + re.escape(n) + r"(?![\w])", t) and len(n) > best[0]:
+            if n and re.search(r"(?<![\w])" + re.escape(n) + r"(?:s|es)?(?![\w])", t) and len(n) > best[0]:
                 best = (len(n), move_id)
     return best[1]
 
@@ -152,7 +152,7 @@ def find_moves(text: str, db: Any = None, user_id: int = 0, limit: int = 3) -> l
             n = _fold(name)
             if not n:
                 continue
-            for m in re.finditer(r"(?<![\w])" + re.escape(n) + r"(?![\w])", t):
+            for m in re.finditer(r"(?<![\w])" + re.escape(n) + r"(?:s|es)?(?![\w])", t):
                 spans.append((m.start(), m.end(), move_id))
     for m in _SWIM.finditer(t):
         if swim_or_push_up(db, user_id, text) == "push_up":
@@ -224,14 +224,14 @@ def answer(move_id: str, lang: str, areas_of_user: Optional[set] = None, close: 
 _LIST_ASK = re.compile(
     r"(?:(?:لیست|فهرست|چه حرکت|کدام حرکت|چه تمرین|کدام تمرین|حرکات|تمرینات|تمرین ها|حرکت ها|(?:which|what)\s+(?:\w+\s+){0,2}(?:moves|exercises)|list of|"
     r"أي تمارين|ما هي التمارين|قائمة)\s*)", re.I)
-_LIST_SCOPE_PHYSIO = re.compile(r"(?:فیزیوتراپی|توانبخشی|physio|rehab|علاج طبيعي|فيزيو)", re.I)
+_LIST_SCOPE_PHYSIO = re.compile(r"(?:فیزیوتراپی|توانبخشی|physio|rehab|علاج\s+(?:ال)?طبيعي|العلاج\s+الطبيعي|فيزيو)", re.I)
 _LIST_SCOPE_HOME = re.compile(r"(?:خانگی|خونه|خانه|منزل|home|بیت|بيت|منزلي)", re.I)
 _LIST_VERB = re.compile(r"(?:بلدی|می ?دانی|میدونی|داری|بگو|نشان بده|بده|بشناسی|know|show|give|list|tell|تعرف|اعرض)", re.I)
 
 
 def list_reply(message: str, lang: str) -> Optional[str]:
     """«Which home / physiotherapy moves do you know?» - the library's own list, grouped by body part (names only; ask for one by name to get its steps)."""
-    f = _fold(message)
+    f = _fold(message) + " " + str(message or "")  # the Arabic spellings of the patterns match the original text, the Persian ones the folded one
     if not _LIST_ASK.search(f) or not _LIST_VERB.search(f):
         return None
     physio = bool(_LIST_SCOPE_PHYSIO.search(f))
@@ -297,7 +297,7 @@ def handle(db: Any, user_id: int, message: str, lang: str) -> Optional[str]:
         from backend.app.services.i8 import programme_interview as pi
 
         known = " ".join(t for t in eng.memory_texts(db, user_id, pi._PAIN_KEYS).values() if pi._has_pain(t)) if db is not None else ""  # a recovered / pain-free fact is no caution
-        sensitive = pi._areas_in(known) | pi._areas_in(text)
+        sensitive = pi._areas_in(known) | (pi._areas_in(text) if pi._has_pain(text) else set())  # «squats without hurting my knees» states no pain
     except Exception:  # noqa: BLE001 - memory is optional here
         sensitive = set()
     return "\n\n".join(answer(m, lang, sensitive, close=(n == len(moves) - 1)) for n, m in enumerate(moves))
