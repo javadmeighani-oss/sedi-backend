@@ -550,8 +550,9 @@ def _session_items(a: dict, lang: str) -> list:
                 picked.append(move)
     items = [{"activity": "stretching", "days": days, "minutes": _WARM_MIN, "time": a.get("time"), "note": sedi_copy.t("programme.move.warm_up", lang)}]
     for move_id, activity, sets, reps in picked:
-        items.append({"activity": activity, "days": strength_days, "sets": sets, "reps": max(5, int(reps * 0.75)) if gentle else reps, "minutes": _MOVE_MIN,
-                      "time": None, "note": sedi_copy.t(f"programme.move.{move_id}", lang)})
+        real_reps = max(5, int(reps * 0.75)) if gentle else reps  # Codex P2: the note states the SAME load as the structured item
+        items.append({"activity": activity, "days": strength_days, "sets": sets, "reps": real_reps, "minutes": _MOVE_MIN,
+                      "time": None, "note": sedi_copy.t(f"programme.move.{move_id}", lang, sets=sets, reps=real_reps)})
     items.append({"activity": "stretching", "days": days, "minutes": _COOL_MIN, "time": None, "note": sedi_copy.t("programme.move.cool_down", lang)})
     return items
 
@@ -727,15 +728,36 @@ def _prefill(db: Any, user_id: int, draft: dict, lang: str) -> str:
 _RECOVERY_FACT = {"fa": "بدون درد یا محدودیت؛ بهبود یافته (گفتهٔ خودش)", "ar": "بلا ألم أو قيود؛ تعافى (بقوله)", "en": "no pain or limit; recovered (his own words)"}
 
 
-def _record_recovery(db: Any, user_id: int, lang: str) -> None:
-    """D-731: «زانویم خوب شده» updates the pain facts Sedi holds, so she never says «your knee still hurts» again (consent-gated, fail-open)."""
+_AREA_WORDS = {
+    "knee": r"(?:زانو|ركبة|ركبه|\bknees?\b)", "back": r"(?:کمر|كمر|ظهر|\bback\b|دیسک|ديسك|\bdisc\b|\bdisk\b)", "neck": r"(?:گردن|رقبة|\bneck\b)",
+    "shoulder": r"(?:شانه|کتف|كتف|\bshoulders?\b)", "wrist": r"(?:مچ دست|معصم|\bwrists?\b)", "ankle": r"(?:مچ پا|کاحل|كاحل|\bankles?\b)",
+    "hip": r"(?:لگن|ران|مفصل ران|\bhips?\b|ورك)", "elbow": r"(?:آرنج|ارنج|مرفق|\belbows?\b)", "foot": r"(?:کف پا|پاشنه|\bfoot\b|\bheel\b)",
+}
+
+
+def _areas_in(text: str) -> set:
+    t = fold(text)
+    return {area for area, rx in _AREA_WORDS.items() if re.search(rx, t)}
+
+
+def _record_recovery(db: Any, user_id: int, lang: str, said: str = "") -> None:
+    """D-731: «زانویم خوب شده» updates ONLY what Sedi holds about THAT body area (Codex P1): the segments of a stored fact that mention it are dropped,
+    every other segment (another injury, an unrelated condition) stays; a fact left empty becomes the recovery statement. A message that names no
+    area changes no memory (consent-gated, fail-open)."""
     try:
+        areas = _areas_in(said)
+        if not areas:
+            return
         from backend.app.services.i6.memory_writes import write_fact
 
         memory = eng.memory_texts(db, user_id, _PAIN_KEYS)
         for (domain, key), text in memory.items():
-            if _has_pain(text):
-                write_fact(db, int(user_id), domain, key, _RECOVERY_FACT.get(lang, _RECOVERY_FACT["fa"]), commit=True)
+            segments = [x.strip() for x in re.split(r"[،,;؛./]+|\n+", str(text or "")) if x.strip()]
+            kept = [x for x in segments if not (_areas_in(x) and _areas_in(x) <= areas)]  # a segment that also names another area stays as it is
+            if len(kept) == len(segments):
+                continue
+            value = ("، " if lang in ("fa", "ar") else ", ").join(kept) if kept else _RECOVERY_FACT.get(lang, _RECOVERY_FACT["fa"])
+            write_fact(db, int(user_id), domain, key, value, commit=True)
     except Exception:  # noqa: BLE001
         logger.info("programme_recovery_fact_failed")
 
@@ -866,7 +888,7 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
         if not _YES.match(text) and draft.get("domain") == "exercise" and len(text.split()) > 3 and _absorb(text, a):
             draft.pop("proposal", None)  # D-731: «و من احتمالاً دیسک کمر دارم» after the proposal changes the programme, it is not a name
             _why("PROPOSAL_REVISED")
-            return _propose(db, user_id, draft, lang, prefix=sedi_copy.t("programme.ix.revised", lang) + chr(10) * 2)
+            return _ask(db, user_id, draft, lang, prefix=sedi_copy.t("programme.ix.revised", lang) + chr(10) * 2)  # Codex P2: a newly applicable slot (clearance) is asked before the next proposal
         name = draft["proposal"]["name"] if _YES.match(text) else _clean_name(text)
         return _create(db, user_id, draft, name, lang) if name else None
     if slot == "energy":
@@ -1017,7 +1039,7 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
             _why("DROP_OFF_TOPIC")
             return None  # not our question and not about the programme: the message belongs to another conversation (the draft waits)
         if draft.get("domain") == "exercise" and _RECOVERED.search(fold(text)):
-            _record_recovery(db, user_id, lang)
+            _record_recovery(db, user_id, lang, text)
         return _answer(db, user_id, draft, text, lang)
     except Exception:  # noqa: BLE001 - never break the chat
         logger.info("programme_interview_failed")

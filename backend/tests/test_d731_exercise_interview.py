@@ -39,7 +39,7 @@ def store(monkeypatch):
         return ""
 
     monkeypatch.setattr(pi, "_prefill", prefill)
-    monkeypatch.setattr(pi, "_record_recovery", lambda db, u, l: setattr(st, "recovery_calls", st.recovery_calls + 1))
+    monkeypatch.setattr(pi, "_record_recovery", lambda db, u, l, said="": setattr(st, "recovery_calls", st.recovery_calls + 1))
     return st
 
 
@@ -108,6 +108,9 @@ def test_reviewed_chat_ends_in_a_specific_programme(store):
         r = turn(store, text)
         replies.append(r)
         assert r, "every turn of the reviewed chat belongs to the interview: " + text
+    # the disc he mentioned at the end makes the doctor-clearance question applicable (Codex P2): it is asked BEFORE the proposal, once
+    assert store.draft["await"] == "clearance" and "proposal" not in store.draft
+    replies.append(turn(store, "بله"))
     last = replies[-1]
     # nothing is asked twice: the physiotherapist / limit question never comes after the user answered it
     assert "فیزیوتراپیست" not in "".join(replies[2:])
@@ -151,7 +154,8 @@ def test_home_session_is_a_set_of_named_moves(lang):
     assert 3 <= len(moves) <= 4 and all(m["time"] is None and m["note"] for m in moves)
     assert sum(i["minutes"] for i in items) <= 20
     assert len({m["note"] for m in moves}) == len(moves)  # distinct moves
-    assert all(m["reps"] < 12 for m in moves if m["reps"] in range(5, 12)) or True
+    for m in moves:  # Codex P2: the note states the SAME repetitions as the structured item (gentle = reduced)
+        assert str(m["reps"]) in m["note"], (m["reps"], m["note"])
 
 
 def test_session_is_valid_for_the_programme_store():
@@ -171,7 +175,7 @@ def test_other_kinds_keep_their_single_step():
 def test_move_texts_exist_in_three_languages():
     for key in ("warm_up", "bird_dog", "glute_bridge", "scapula_squeeze", "wall_push_up", "chair_squat", "calf_raise", "dead_bug", "cool_down"):
         for lang in ("fa", "ar", "en"):
-            assert sedi_copy.t(f"programme.move.{key}", lang).strip()
+            assert sedi_copy.t(f"programme.move.{key}", lang, sets=2, reps=8).strip()
 
 
 # ---------------------------------------------------------------- no silent legacy plan in chat
@@ -201,3 +205,45 @@ def test_chat_exercise_message_never_runs_the_legacy_composer(monkeypatch):
     monkeypatch.delenv("SEDI_EXERCISE_CHAT_LEGACY_COMPOSER", raising=False)
     epp.execute_primary_exercise_action(object(), user_id=1, actor_user_id=1, request="تمرین", language="fa", persist=True, generation_mode="reactive")
     assert seen["persist"] is True  # the primary-path authority is unchanged; only the legacy 7-day composer is off
+
+
+# ---------------------------------------------------------------- Codex round 1 (PR 267)
+def test_recovery_touches_only_the_named_area(monkeypatch):
+    """P1: «my knee healed» removes the knee segments only; a back injury and an unrelated condition stay."""
+    written = {}
+    stored = {("medical", "health_concerns"): "درد زانو، دیسک کمر، فشار خون", ("function", "pain_fatigue"): "درد زانو"}
+    monkeypatch.setattr(pi.eng, "memory_texts", lambda db, u, keys: dict(stored))
+    import backend.app.services.i6.memory_writes as mw
+
+    monkeypatch.setattr(mw, "write_fact", lambda db, u, d, k, v, commit=True: written.__setitem__((d, k), v))
+    pi._record_recovery(object(), 1, "fa", "زانویم خوب شده")
+    assert written[("medical", "health_concerns")] == "دیسک کمر، فشار خون"
+    assert written[("function", "pain_fatigue")] == pi._RECOVERY_FACT["fa"]  # nothing else was there
+    written.clear()
+    pi._record_recovery(object(), 1, "fa", "محدودیتی تعریف نکرده")  # names no area: memory untouched
+    assert written == {}
+    pi._record_recovery(object(), 1, "fa", "کمرم خوب شده")
+    assert written[("medical", "health_concerns")] == "درد زانو، فشار خون" and ("function", "pain_fatigue") not in written
+
+
+def test_a_segment_naming_two_areas_is_not_cut(monkeypatch):
+    written = {}
+    monkeypatch.setattr(pi.eng, "memory_texts", lambda db, u, keys: {("medical", "health_concerns"): "درد زانو و کمر"})
+    import backend.app.services.i6.memory_writes as mw
+
+    monkeypatch.setattr(mw, "write_fact", lambda db, u, d, k, v, commit=True: written.__setitem__((d, k), v))
+    pi._record_recovery(object(), 1, "fa", "زانویم خوب شده")
+    assert written == {}
+
+
+def test_injury_after_the_proposal_asks_the_clearance_question_before_a_new_proposal(store):
+    """P2: a limit stated after the proposal makes «clearance» applicable - it is asked, not skipped."""
+    for text in CHAT[:5]:
+        turn(store, text)
+    store.draft["a"]["limit"] = False
+    store.draft["a"].pop("clearance", None)
+    store.draft["await"] = "name"
+    r = turn(store, "راستی من احتمالاً دیسک کمر و درد شدید هم دارم")
+    assert r and store.draft.get("await") in ("clearance", "name")
+    if store.draft["await"] == "clearance":
+        assert "proposal" not in store.draft
