@@ -123,6 +123,16 @@ def test_r156_links_are_readable_article_chips_below_the_bubble(monkeypatch):
     assert fa_links and "مطالعهٔ این مطلب در" in fa_links[0]["label"]
 
 
+def test_r157_each_result_is_its_own_numbered_card(monkeypatch):
+    """R-157: title, site + date, short finding, link text and number - the same card fields as a doctor introduction; no raw URL in the text."""
+    block, links = hr.research_turn(None, None, "search for diabetes diet", "en", _Client(GOOD))
+    assert links and [l["index"] for l in links] == list(range(1, len(links) + 1))
+    for l in links:
+        assert l["title"] and l["location"] and l["note"] and l["link_text"] == l["label"] and len(l["note"]) <= 200
+    assert any("2025-03-01" in l["location"] for l in links)
+    assert "do NOT list the sources one by one" in block
+
+
 def test_flag_off_means_no_search_and_no_block(monkeypatch):
     monkeypatch.delenv(hr.FLAG, raising=False)
     c = _Client(GOOD)
