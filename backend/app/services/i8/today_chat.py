@@ -108,7 +108,7 @@ def handle(db, user_id: Optional[int], message: str, language: Optional[str]) ->
                 head += " " + sedi_copy.t("today.chat.energy", lang, kcal=int(report["energy_kcal"]))
             coach = state.get("coach") or ""
             return head + (chr(10) * 2 + coach if coach else "")
-        if _ASK_TODAY.search(text) and not _REMINDER.search(text):
+        if _ASK_TODAY.search(text) and not _REMINDER.search(text) and not pi._TELL_ME.search(pi.fold(text)):  # D-731: «what should I tell you?» is not the target question
             state = td.today_state(db, int(user_id), lang)
             return state.get("coach") or None
         return None

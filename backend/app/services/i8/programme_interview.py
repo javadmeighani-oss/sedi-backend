@@ -53,6 +53,24 @@ _DEFAULT_TIMES = ("08:00", "13:00", "20:00")
 _SNACK_TIME = "17:00"
 
 # ------------------------------------------------------------------------------------------------------------------------------------- recognising a start
+_TELL_ME = re.compile(r"(?:چه چیز(?:ی|هایی)? (?:را |رو )?(?:باید )?(?:به تو )?بگو|چه اطلاعات|what (?:should|do) i (?:tell|say)|what (?:info|information))")
+_TOPIC = re.compile(r"(?:ورزش|تمرین|حرکت|کشش|عضل|کمر|زانو|\bپا(?:ها|یم|ی)?\b|شانه|سرشانه|گردن|دیسک|درد|آسیب|صبح|عصر|شب|ساعت|دقیقه|\bروز|هفته|خونه|خانه|باشگاه|استخر|شنا|وزنه|لاغر|وزن|"
+                    r"\bexercis|workout|training|minute|morning|evening|knee|\bback\b|shoulder|\blegs?\b|\bhome\b|\bgym\b|\bpain|\bdays?\b|\bweek|\bhours?\b|"
+                    r"تمرين|رياضة|دقيقة|صباح|ركبة|ظهر|كتف)")
+
+
+def _why(code: str) -> None:
+    """One reason code per interview decision, so a phone test can be diagnosed from the log (D-731)."""
+    logger.info("programme_interview:%s", code)
+
+
+def _on_topic(text: str) -> bool:
+    """A SUBSTANTIAL message (3+ words) about exercise / the body / time continues the open interview even after another turn; a lone word does not
+    (it could belong to any conversation)."""
+    f = fold(text)
+    return len(f.split()) >= 3 and bool(_TOPIC.search(f))
+
+
 _PROGRAMME_WORD = re.compile(r"(?:برنامه|پلن|رژیم|\bplans?\b|\bprogramme?s?\b|\bdiet\b|برنامج|نظام)", re.I)
 _EXERCISE_WORD = re.compile(r"(?:ورزش|تمرین|فیزیوتراپی|باشگاه|حرکات|\bexercise|\btraining\b|\bworkouts?\b|\bgym\b|\bphysio|رياض|تمرين|تمارين|نادي)", re.I)
 _NUTRITION_WORD = re.compile(r"(?:غذایی|تغذیه|رژیم|غذا\b|\bdiet\b|\bnutrition|\bmeal|غذائي|غذائ|تغذية|وجبات)", re.I)
@@ -61,22 +79,41 @@ _INTENT = re.compile(r"(?:می\s*[‌ ]?خوا(?:ه|ا)م|میخوام|بساز|
 _REMINDER = re.compile(r"(?:یادم|یادآور|\bremind\b|ذكرني|تذكير)", re.I)
 
 
+_FOLD = str.maketrans({"آ": "ا", "ي": "ی", "ك": "ک", "‌": " ", "ٔ": None})
+_FA_INTENT = re.compile(r"(?:می ?خوا(?:ه|ا)م|میخوام|بساز|بچین|اماده ?کن|لازم ?دارم|نیاز ?دارم|دوست ?دارم)")
+_FA_PROGRAMME = re.compile(r"(?:برنامه|پلن|رژیم)")
+_FA_EXERCISE = re.compile(r"(?:ورزش|تمرین|حرکات|باشگاه|فیزیوتراپی)")
+_ASKING = re.compile(r"(?:بدانم|بدونم|بپرسم|بفهمم|توضیح بده)")
+
+
+def fold(text: Any) -> str:
+    """One spelling for matching Persian wishes: «آماده/اماده», Arabic yeh/kaf, half-space = space, hamza mark dropped, lower case."""
+    return " ".join(str(text or "").translate(_FOLD).lower().split())
+
+
 def start_domain(text: str) -> Optional[str]:
-    """«exercise» / «nutrition» when the message asks Sedi to BUILD a programme (a wish, never a question about an existing one), else None."""
+    """«exercise» / «nutrition» when the message asks Sedi to BUILD a programme (a wish, never a question about an existing one), else None.
+    D-731: «اماده کن» (no آ) and «تمرین روزانه ... می‌خوام» (no word «برنامه») are wishes too."""
     t = " ".join((text or "").split())
-    if not t or "?" in t or "؟" in t or _REMINDER.search(t):
+    f = fold(text)
+    if not t or "?" in t or "؟" in t or _REMINDER.search(t) or _ASKING.search(f):
         return None
-    if not (_PROGRAMME_WORD.search(t) and _INTENT.search(t)):
+    programme = _PROGRAMME_WORD.search(t) or _FA_PROGRAMME.search(f)
+    intent = _INTENT.search(t) or _FA_INTENT.search(f)
+    exercise_wish = bool(_FA_EXERCISE.search(f) and _FA_INTENT.search(f))
+    if not ((programme and intent) or exercise_wish):
         return None
-    ex, nu = bool(_EXERCISE_WORD.search(t)), bool(_NUTRITION_WORD.search(t))
+    ex = _EXERCISE_WORD.search(t) or _FA_EXERCISE.search(f)
+    nu = _NUTRITION_WORD.search(t)
     if ex and not nu:
         return "exercise"
     if nu and not ex:
         return "nutrition"
     if ex and nu:
         # the nutrition seed says «برنامهٔ غذایی», the exercise seed «تمرین / ورزش»: the first of the two words in the message decides
-        e, n = _EXERCISE_WORD.search(t), _NUTRITION_WORD.search(t)
-        return "exercise" if e.start() <= n.start() else "nutrition"
+        e = _EXERCISE_WORD.search(t)
+        n = _NUTRITION_WORD.search(t)
+        return "exercise" if (e is None or e.start() <= n.start()) else "nutrition"
     return None
 
 
@@ -152,19 +189,40 @@ def _int_in(text: str, low: int, high: int) -> Optional[int]:
     return None
 
 
+_CLOCK_PHRASE = re.compile(r"ساعت\s*\d{1,2}(?:[:.]\d{2})?(?:\s*(?:تا|-|الی)\s*\d{1,2}(?:[:.]\d{2})?)?")
+_UNTIL_PHRASE = re.compile(r"تا\s*ساعت\s*\d{1,2}(?:[:.]\d{2})?")
+_DURATION_PHRASE = re.compile(r"\d{1,3}\s*(?:دقیقه|دقيقة|دقائق|\bmin(?:ute)?s?\b)")
+_A_PROGRAMME = re.compile(r"(?:یک|یه)\s*برنامه")
+
+
+def _no_clock(text: Any) -> str:
+    """The text without clock phrases («ساعت ۷ تا ۸», «تا ساعت ۱۰») and the «a programme» of «یک برنامه»: what is left may hold a COUNT or a DURATION."""
+    t = " ".join(str(text or "").translate(_DIGITS).replace("‌", " ").lower().split())
+    t = _UNTIL_PHRASE.sub(" ", t)
+    t = _CLOCK_PHRASE.sub(" ", t)
+    return _A_PROGRAMME.sub(" ", t)
+
+
+def _no_duration(text: Any) -> str:
+    """The text without durations («۲۰ دقیقه») and «until» phrases: what is left may hold a CLOCK time."""
+    t = " ".join(str(text or "").translate(_DIGITS).replace("‌", " ").lower().split())
+    return _UNTIL_PHRASE.sub(" ", _DURATION_PHRASE.sub(" ", t))
+
+
 def parse_days(text: str) -> Optional[int]:
     t = " ".join(str(text or "").lower().split())
-    if re.search(r"(?:هر\s*روز|همه\s*روز|\bevery\s*day\b|\bdaily\b|كل\s*يوم|يوميًا|يوميا)", t):
+    if re.search(r"(?:هر\s*روز|همه\s*روز|روزانه|\bevery\s*day\b|\bdaily\b|كل\s*يوم|يوميًا|يوميا)", t):
         return 7
-    return _int_in(text, 1, 7)
+    return _int_in(_no_clock(text), 1, 7)
 
 
 def parse_minutes(text: str) -> Optional[int]:
     from backend.app.services.i8 import today as td
 
-    value = td.parse_minutes(text)
+    clean = _no_clock(text)
+    value = td.parse_minutes(clean)
     if value is None:
-        value = _int_in(text, 10, 180)
+        value = _int_in(clean, 10, 180)
     return value if value is not None and 10 <= value <= 180 else None
 
 
@@ -200,7 +258,8 @@ def parse_times(text: str, limit: int = 4, *, bare: bool = False) -> list:
 
 
 def parse_time(text: str) -> Optional[str]:
-    found = parse_times(text, 1, bare=True)
+    text = _no_duration(text)
+    found = parse_times(text, 1) or parse_times(text, 1, bare=True)
     if found:
         return found[0]
     t = " ".join(str(text or "").lower().split())
@@ -254,6 +313,8 @@ def parse_athlete(text: str) -> Optional[str]:
     words = _athlete_words(t)
     if words:
         return words
+    if len(t.split()) > 4:
+        return None  # D-731: a long message holds many facts; its yes/no words are not the answer to «athlete or beginner?»
     yn = ei.parse_yes_no(t)
     return None if yn is None else ("athlete" if yn else "beginner")
 
@@ -262,7 +323,7 @@ def parse_goal_exercise(text: str) -> Optional[str]:
     t = " ".join(str(text or "").lower().split())
     for goal, rx in (("rehab", r"(?:بازتوان|درمان|آسیب|\brehab|\brecover|\binjur|تأهيل|إصابة)"),
                      ("weight_loss", r"(?:لاغر|کاهش\s*وزن|چربی|\blose\b|\bweight\s*loss|\bslim|إنقاص|انقاص|تخسيس)"),
-                     ("muscle", r"(?:عضله|عضلات|حجم|قدرت|بدن\s*سازی|\bmuscle|\bstrength|\bbulk|عضل)"),
+                     ("muscle", r"(?:عضله|عضلات|حجم|قدرت|تقویت|بدن\s*سازی|\bmuscle|\bstrength|\bbulk|عضل)"),
                      ("endurance", r"(?:استقامت|دوندگی|\bendurance|\bstamina|تحمل|تحمّل)"),
                      ("fitness", r"(?:تناسب|سلامت|\bfit|\bhealth|لياقة|صحة)")):
         if re.search(rx, t):
@@ -270,10 +331,16 @@ def parse_goal_exercise(text: str) -> Optional[str]:
     return None
 
 
+_RECOVERED = re.compile(r"(?:خوب شد|بهتر شد|بهبود(?: یافت| پیدا)?|دیگه درد ندارم|درد ندارم|دردی ندارم|درد نمی ?کند|درد نمی ?کنه|محدودیتی (?:ندارم|ندارد|نیست|تعریف نکرده|نداده)|"
+                        r"مشکلی (?:ندارم|ندارد|نیست)|\bhealed\b|\brecovered\b|\bno longer\b|\bno restrictions?\b|\bno limits?\b)")
+
+
 def parse_limit(text: str) -> Optional[dict]:
     t = " ".join(str(text or "").split())
     if not t:
         return None
+    if _RECOVERED.search(fold(t)) and not _has_pain(_RECOVERED.sub(" ", fold(t))):
+        return {"limit": False}  # D-731: «محدودیتی تعریف نکرده / زانویم خوب شده» is NO limit, not a limit with that text
     if _NONE.match(t.lower()) and not _PAIN.search(t):
         return {"limit": False}
     if len(t) >= 2:
@@ -366,7 +433,7 @@ def _has_pain(text: str) -> bool:
 
 def _x_days(text: str) -> Optional[dict]:
     t = " ".join(str(text or "").replace("\u200c", " ").split())
-    if re.search(r"(?:هر\s*روز|همه\s*روز|\bevery\s*day\b|\bdaily\b|كل\s*يوم)", t, re.I):
+    if re.search(r"(?:هر\s*روز|همه\s*روز|روزانه|\bevery\s*day\b|\bdaily\b|كل\s*يوم)", t, re.I):
         return {"days": 7}
     m = _DAYS_STRICT.search(t.translate(_DIGITS))
     n = _int_in(m.group(1), 1, 7) if m else None
@@ -380,7 +447,7 @@ def _x_minutes(text: str) -> Optional[dict]:
 
 
 def _x_time(text: str) -> Optional[dict]:
-    found = parse_times(text, 1)
+    found = parse_times(_no_duration(text), 1)
     return {"time": found[0]} if found else None
 
 
@@ -412,6 +479,36 @@ def _x_meals(text: str) -> Optional[dict]:
     return {"meals": n} if n else None
 
 
+_FOCUS = (("back", r"(?:\bکمر|\bپشت\b|دیسک|\bback\b)"), ("shoulders", r"(?:\bشانه|سرشانه|\bshoulders?\b|كتف)"),
+          ("legs", r"(?:\bپا\b|\bپاها|\bپاهای|\bپایم|\bران\b|\bساق|\blegs?\b|\bquads?\b|ساق|رجل)"), ("core", r"(?:\bشکم|مرکز بدن|\bcore\b|\babs\b|بطن)"),
+          ("arms", r"(?:\bبازو|\barms?\b|ذراع)"), ("chest", r"(?:\bسینه|\bchest\b|صدر)"))
+
+
+def _x_focus(text: str) -> Optional[dict]:
+    """The body areas the user wants to work on («تقویت کمر و سرشانه و پاها»), in the order of the table."""
+    f = fold(text)
+    found = [key for key, rx in _FOCUS if re.search(rx, f)]
+    return {"focus": found} if found else None
+
+
+def _absorb(text: str, a: dict, skip: tuple = ()) -> bool:
+    """D-731: EVERY message of an open exercise interview is read for everything it holds (areas, aim, time, minutes, days, limit, recovery) - not only
+    for the awaited slot - so one long message fills many slots and Sedi asks only what is still missing. True when something new was learned."""
+    before = repr(sorted((k, repr(v)) for k, v in a.items()))
+    recovered = bool(_RECOVERED.search(fold(text)))
+    if recovered:
+        a["limit"], a["recovered"] = False, True  # the user's own words beat an old memory («زانویم خوب شده», «محدودیتی تعریف نکرده»)
+        a.pop("limit_text", None)
+    pain = _x_limit(text)
+    if pain and not (recovered and not _has_pain(_RECOVERED.sub(" ", fold(text)))):
+        a.update(pain)  # a pain / injury the user states NOW always counts (even after «محدودیتی تعریف نکرده»)
+    eng.extract_extra(text, a, EXERCISE_EXTRACTORS, skip=tuple(skip) + ("limit",))
+    focus = _x_focus(text)
+    if focus:
+        a["focus"] = [k for k, _rx in _FOCUS if k in set(a.get("focus") or []) | set(focus["focus"])]
+    return repr(sorted((k, repr(v)) for k, v in a.items())) != before
+
+
 EXERCISE_EXTRACTORS = {"athlete": _x_athlete, "goal": _x_goal, "days": _x_days, "minutes": _x_minutes, "time": _x_time, "limit": _x_limit}
 NUTRITION_EXTRACTORS = {"meals": _x_meals}
 _NO_EXTRAS_FROM = ("own", "name", "energy", "allergies", "avoid", "times", "clearance")  # free-text / structured answers: nothing else is read from them
@@ -424,10 +521,49 @@ def _gentle(activity: str) -> str:
     return activity if activity in bo.GENTLE or activity == "stretching" else "brisk_walking"
 
 
-def build_exercise(a: dict) -> tuple:
-    """(kind, items, gentle) from the interview answers. One main step on the chosen days at the chosen time; a limit / a rehab aim / a beginner
-    keeps the load gentle and the session short."""
+# D-731: the moves of a home session, per body area. (id, activity, sets, reps) - the texts are catalog texts «programme.move.<id>» (three languages).
+_MOVES = {
+    "back": (("bird_dog", "home_workout", 2, 8), ("glute_bridge", "home_workout", 2, 12)),
+    "shoulders": (("scapula_squeeze", "home_workout", 2, 12), ("wall_push_up", "home_workout", 2, 10)),
+    "legs": (("chair_squat", "home_workout", 2, 10), ("calf_raise", "home_workout", 2, 15)),
+    "core": (("dead_bug", "home_workout", 2, 8), ("glute_bridge", "home_workout", 2, 12)),
+    "arms": (("wall_push_up", "home_workout", 2, 10), ("scapula_squeeze", "home_workout", 2, 12)),
+    "chest": (("wall_push_up", "home_workout", 2, 10), ("scapula_squeeze", "home_workout", 2, 12)),
+}
+_GENERAL_FOCUS = ("legs", "back", "shoulders")
+_WARM_MIN, _COOL_MIN, _MOVE_MIN = 5, 3, 3
+
+
+def _session_items(a: dict, lang: str) -> list:
+    """Warm-up (every chosen day, carries the reminder time) + one move per wanted area (strength days) + more moves while the minutes allow + a cool-down."""
+    minutes = int(a.get("minutes") or 30)
+    days = list(_DAY_PATTERN.get(int(a.get("days") or 3), _DAY_PATTERN[3]))
+    strength_days = list(_DAY_PATTERN[min(len(days), 3)] if len(days) > 3 else days)
+    gentle = bool(a.get("limit")) or a.get("goal") == "rehab" or bool(a.get("gentle_age")) or a.get("clearance") == "no"
+    budget = max(_MOVE_MIN, minutes - _WARM_MIN - _COOL_MIN)
+    wanted = [k for k in (a.get("focus") or []) if k in _MOVES] or list(_GENERAL_FOCUS)
+    picked: list = []
+    for rank in (0, 1):  # first one move per area, then the second move of each area while the minutes allow
+        for area in wanted:
+            move = _MOVES[area][rank]
+            if move[0] not in {m[0] for m in picked} and (len(picked) + 1) * _MOVE_MIN <= budget:
+                picked.append(move)
+    items = [{"activity": "stretching", "days": days, "minutes": _WARM_MIN, "time": a.get("time"), "note": sedi_copy.t("programme.move.warm_up", lang)}]
+    for move_id, activity, sets, reps in picked:
+        items.append({"activity": activity, "days": strength_days, "sets": sets, "reps": max(5, int(reps * 0.75)) if gentle else reps, "minutes": _MOVE_MIN,
+                      "time": None, "note": sedi_copy.t(f"programme.move.{move_id}", lang)})
+    items.append({"activity": "stretching", "days": days, "minutes": _COOL_MIN, "time": None, "note": sedi_copy.t("programme.move.cool_down", lang)})
+    return items
+
+
+def build_exercise(a: dict, lang: str = "fa") -> tuple:
+    """(kind, items, gentle) from the interview answers. A home / unspecified programme is a SESSION of named moves for the wanted body areas
+    (D-731); gym / physio / sport / walking keep one main step on the chosen days at the chosen time; a limit / a rehab aim / a beginner keeps the load
+    gentle and the session short."""
     kind = a.get("kind") or "other"
+    if kind in ("home", "other") and (a.get("focus") or kind == "home") and a.get("kind") != "own":
+        gentle_home = bool(a.get("limit")) or a.get("goal") == "rehab" or bool(a.get("gentle_age")) or a.get("clearance") == "no"
+        return "home", _session_items(a, lang), gentle_home
     if kind == "own" and a.get("items"):
         return "other", [{**i, "time": a.get("time")} for i in a["items"]], False
     days = list(_DAY_PATTERN.get(int(a.get("days") or 3), _DAY_PATTERN[3]))
@@ -510,8 +646,9 @@ def _proposal_lines(domain: str, items: list, lang: str) -> str:
     lines = []
     for it in items:
         if domain == "exercise":
-            lines.append(sedi_copy.t("programme.ix.line.exercise", lang, activity=bm.name("activity", it["activity"], lang), days=_day_text(it["days"], lang),
-                                     minutes=_digits(str(it["minutes"]), lang), time=_digits(it.get("time") or "", lang)))
+            line = sedi_copy.t("programme.ix.line.exercise" if it.get("time") else "programme.ix.line.exercise.notime", lang, activity=bm.name("activity", it["activity"], lang), days=_day_text(it["days"], lang),
+                               minutes=_digits(str(it["minutes"]), lang), time=_digits(it.get("time") or "", lang))
+            lines.append(line + (chr(10) + "   " + _digits(str(it["note"]), lang) if it.get("note") else ""))
         else:
             foods = ("، " if lang in ("fa", "ar") else ", ").join(
                 sedi_copy.t("today.food.item", lang, qty=_digits(f"{float(f.get('qty') or 1.0):g}", lang), unit=sedi_copy.t(f"today.food.unit.{fe.FOODS[f['food']]['unit']}", lang), name=fe.name(f["food"], lang))
@@ -587,6 +724,22 @@ def _prefill(db: Any, user_id: int, draft: dict, lang: str) -> str:
     return ""
 
 
+_RECOVERY_FACT = {"fa": "بدون درد یا محدودیت؛ بهبود یافته (گفتهٔ خودش)", "ar": "بلا ألم أو قيود؛ تعافى (بقوله)", "en": "no pain or limit; recovered (his own words)"}
+
+
+def _record_recovery(db: Any, user_id: int, lang: str) -> None:
+    """D-731: «زانویم خوب شده» updates the pain facts Sedi holds, so she never says «your knee still hurts» again (consent-gated, fail-open)."""
+    try:
+        from backend.app.services.i6.memory_writes import write_fact
+
+        memory = eng.memory_texts(db, user_id, _PAIN_KEYS)
+        for (domain, key), text in memory.items():
+            if _has_pain(text):
+                write_fact(db, int(user_id), domain, key, _RECOVERY_FACT.get(lang, _RECOVERY_FACT["fa"]), commit=True)
+    except Exception:  # noqa: BLE001
+        logger.info("programme_recovery_fact_failed")
+
+
 def _qkey(draft: dict, slot: str) -> str:
     """The catalog key of the question for ``slot`` («goal» is asked differently for a nutrition and an exercise programme)."""
     return QUESTION["n_goal"] if slot == "goal" and draft.get("domain") == "nutrition" else QUESTION[slot]
@@ -632,7 +785,7 @@ def _propose(db: Any, user_id: int, draft: dict, lang: str, *, prefix: str = "")
     domain, a = draft["domain"], draft.get("a") or {}
     note = ""
     if domain == "exercise":
-        kind, items, gentle = build_exercise(a)
+        kind, items, gentle = build_exercise(a, lang)
         if not items:
             _clear(db, user_id)
             return None
@@ -710,6 +863,10 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
     if slot == "name":
         if _NO.match(text):
             return _q("programme.ix.name.ask", lang)
+        if not _YES.match(text) and draft.get("domain") == "exercise" and len(text.split()) > 3 and _absorb(text, a):
+            draft.pop("proposal", None)  # D-731: «و من احتمالاً دیسک کمر دارم» after the proposal changes the programme, it is not a name
+            _why("PROPOSAL_REVISED")
+            return _propose(db, user_id, draft, lang, prefix=sedi_copy.t("programme.ix.revised", lang) + chr(10) * 2)
         name = draft["proposal"]["name"] if _YES.match(text) else _clean_name(text)
         return _create(db, user_id, draft, name, lang) if name else None
     if slot == "energy":
@@ -726,6 +883,8 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
         _write(db, user_id, draft)
         return reply
     if slot != "energy" and ("?" in text or "؟" in text):
+        if _TELL_ME.search(fold(text)):
+            return _ask(db, user_id, draft, lang)  # D-731: «what should I tell you?» is answered by Sedi's own next question
         return None  # a question of the user's own is not the answer: the normal conversation answers it, the interview waits
     value: Any = None
     if slot == "kind":
@@ -802,10 +961,17 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
         found = parse_times(text, 3, bare=True)
         a["times"] = found if found else list(_DEFAULT_TIMES)
         value = True
-    if value:
+    progressed = False
+    if slot not in _NO_EXTRAS_FROM and a.get("kind") != "own":
+        if draft["domain"] == "exercise":
+            progressed = _absorb(text, a, skip=(slot,))
+        else:
+            progressed = bool(eng.extract_extra(text, a, NUTRITION_EXTRACTORS, skip=(slot,)))
+    if slot == "kind" and not value and not a.get("kind") and draft["domain"] == "exercise" and (a.get("focus") or a.get("goal")):
+        a["kind"], value = "home", True  # «تقویت کمر و پا» names no place: a home session is the default
+    if value or progressed:
         draft["tries"] = {}
-        if slot not in _NO_EXTRAS_FROM and not draft.get("a", {}).get("kind") == "own":
-            eng.extract_extra(text, a, EXERCISE_EXTRACTORS if draft["domain"] == "exercise" else NUTRITION_EXTRACTORS, skip=(slot,))
+        _why("CONTINUE:" + str(slot))
         return _ask(db, user_id, draft, lang)
     tries = dict(draft.get("tries") or {})
     tries[slot] = int(tries.get(slot, 0)) + 1
@@ -826,10 +992,16 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
         lang = lang if lang in ("fa", "ar", "en") else "fa"
         draft = _read(db, user_id)
         domain = start_domain(text)
-        if domain:  # a fresh request always starts a fresh interview (a half-done one is replaced, never mixed)
+        if domain and draft and draft.get("await") and draft.get("domain") == domain:
+            domain = None  # D-731: the same wish while the interview is open CONTINUES it (never restarts, never asks again what it already has)
+            _why("SAME_WISH_CONTINUES")
+        if domain:  # a fresh request of ANOTHER kind starts a fresh interview (a half-done one is replaced, never mixed)
             draft = {"domain": domain, "a": {}, "tries": {}}
             known = _prefill(db, user_id, draft, lang)
-            eng.extract_extra(text, draft["a"], EXERCISE_EXTRACTORS if domain == "exercise" else NUTRITION_EXTRACTORS)
+            if domain == "exercise":
+                _absorb(text, draft["a"])
+            else:
+                eng.extract_extra(text, draft["a"], NUTRITION_EXTRACTORS)
             if domain == "exercise":
                 kind = parse_kind(text)
                 if kind:  # a wish that already names the kind («برنامهٔ باشگاه») needs no «which kind» question
@@ -841,8 +1013,11 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
             return _ask(db, user_id, draft, lang, prefix=known)
         if not draft or not draft.get("await"):
             return None
-        if not _asked(_previous_reply(db, user_id)):
-            return None  # Sedi's previous turn was not our question: the message belongs to another conversation
+        if not (_asked(_previous_reply(db, user_id)) or _on_topic(text)):
+            _why("DROP_OFF_TOPIC")
+            return None  # not our question and not about the programme: the message belongs to another conversation (the draft waits)
+        if draft.get("domain") == "exercise" and _RECOVERED.search(fold(text)):
+            _record_recovery(db, user_id, lang)
         return _answer(db, user_id, draft, text, lang)
     except Exception:  # noqa: BLE001 - never break the chat
         logger.info("programme_interview_failed")

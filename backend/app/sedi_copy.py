@@ -3828,6 +3828,16 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': '• {activity}: {days}، {minutes} دقيقة، الساعة {time}',
         'en': '• {activity}: {days}, {minutes} minutes, at {time}',
     },
+    'programme.ix.line.exercise.notime': {
+        'fa': '• {activity}: {days}، {minutes} دقیقه',
+        'ar': '• {activity}: {days}، {minutes} دقيقة',
+        'en': '• {activity}: {days}, {minutes} minutes',
+    },
+    'programme.ix.revised': {
+        'fa': 'با چیزی که الان گفتی برنامه را اصلاح کردم.',
+        'ar': 'عدّلت البرنامج وفق ما قلته الآن.',
+        'en': 'I adjusted the programme to what you just told me.',
+    },
     'programme.ix.line.nutrition': {
         'fa': '• {slot}، ساعت {time}: {foods} (حدود {kcal} کالری)',
         'ar': '• {slot}، الساعة {time}: {foods} (نحو {kcal} سعرة)',
@@ -3884,6 +3894,51 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'en': 'Then write the name you prefer for this programme.',
     },
     'programme.ix.limit.none': {'fa': 'ندارد', 'ar': 'لا يوجد', 'en': 'none'},
+    'programme.move.warm_up': {
+        'fa': 'گرم\u200cکردن: چرخش آرام شانه\u200cها و مچ پا و قدم\u200cزدن درجا.',
+        'ar': 'الإحماء: تدوير الكتفين والكاحلين برفق مع المشي في المكان.',
+        'en': 'Warm-up: slow shoulder and ankle circles and marching on the spot.',
+    },
+    'programme.move.bird_dog': {
+        'fa': 'پرنده\u200cسگ برای تقویت کمر: روی دست و زانو، دست راست و پای چپ را هم\u200cزمان دراز کن و دو ثانیه نگه دار؛ ۲ نوبت ۸ تکرار برای هر طرف.',
+        'ar': 'تمرين الطائر والكلب لتقوية الظهر: على اليدين والركبتين، مدّ اليد اليمنى والقدم اليسرى معًا وثبّت ثانيتين؛ جولتان من 8 تكرارات لكل جهة.',
+        'en': 'Bird-dog for your lower back: on hands and knees, stretch the right arm and the left leg together and hold two seconds; 2 rounds of 8 each side.',
+    },
+    'programme.move.glute_bridge': {
+        'fa': 'پل باسن: به پشت بخواب، زانوها را خم کن، باسن را آرام بالا ببر و دو ثانیه نگه دار؛ ۲ نوبت ۱۲ تکرار.',
+        'ar': 'جسر الحوض: استلقِ على ظهرك مع ثني الركبتين، ارفع الحوض ببطء وثبّت ثانيتين؛ جولتان من 12 تكرارًا.',
+        'en': 'Glute bridge: lie on your back with bent knees, lift the hips slowly and hold two seconds; 2 rounds of 12.',
+    },
+    'programme.move.scapula_squeeze': {
+        'fa': 'جمع\u200cکردن کتف\u200cها برای شانه: نشسته یا ایستاده، کتف\u200cها را به هم نزدیک کن و سه ثانیه نگه دار؛ ۲ نوبت ۱۲ تکرار.',
+        'ar': 'ضمّ لوحي الكتف للكتفين: وأنت جالس أو واقف قرّب لوحي الكتف من بعضهما وثبّت ثلاث ثوانٍ؛ جولتان من 12 تكرارًا.',
+        'en': 'Shoulder-blade squeeze for your shoulders: sitting or standing, bring the shoulder blades together and hold three seconds; 2 rounds of 12.',
+    },
+    'programme.move.wall_push_up': {
+        'fa': 'شنای دیواری برای شانه و سینه: دست\u200cها روی دیوار و بدن صاف، آرام نزدیک شو و برگرد؛ ۲ نوبت ۱۰ تکرار.',
+        'ar': 'ضغط الحائط للكتف والصدر: اليدان على الحائط والجسم مستقيم، اقترب ببطء ثم ارجع؛ جولتان من 10 تكرارات.',
+        'en': 'Wall push-up for shoulders and chest: hands on the wall and the body straight, lean in slowly and come back; 2 rounds of 10.',
+    },
+    'programme.move.chair_squat': {
+        'fa': 'نشست و برخاست روی صندلی برای پاها: روی لبهٔ صندلی آرام بنشین و برخیز؛ ۲ نوبت ۱۰ تکرار.',
+        'ar': 'القرفصاء على الكرسي للساقين: اجلس على حافة الكرسي ببطء ثم قف؛ جولتان من 10 تكرارات.',
+        'en': 'Chair squat for your legs: sit slowly on the edge of a chair and stand up; 2 rounds of 10.',
+    },
+    'programme.move.calf_raise': {
+        'fa': 'بالا رفتن روی پنجه برای ساق پا: کنار دیوار بایست، پاشنه را بالا ببر و آرام پایین بیاور؛ ۲ نوبت ۱۵ تکرار.',
+        'ar': 'رفع الكعبين لعضلة السمانة: قف مستندًا إلى الحائط، ارفع الكعبين ثم أنزلهما ببطء؛ جولتان من 15 تكرارًا.',
+        'en': 'Calf raise: stand beside a wall, lift the heels and lower them slowly; 2 rounds of 15.',
+    },
+    'programme.move.dead_bug': {
+        'fa': 'حشرهٔ مرده برای شکم و کمر: به پشت بخواب، دست و پای مخالف را آرام دراز کن؛ ۲ نوبت ۸ تکرار.',
+        'ar': 'تمرين الخنفساء الميتة للبطن: استلقِ على ظهرك ومدّ اليد والقدم المتقابلتين ببطء؛ جولتان من 8 تكرارات.',
+        'en': 'Dead bug for your core: lie on your back and stretch the opposite arm and leg slowly; 2 rounds of 8.',
+    },
+    'programme.move.cool_down': {
+        'fa': 'کشش آرام: پشت ران و شانه\u200cها، هر حالت سی ثانیه و بدون فشار.',
+        'ar': 'إطالة هادئة: خلف الفخذ والكتفين، ثلاثين ثانية لكل وضع بلا ضغط.',
+        'en': 'Gentle stretch: the back of the thighs and the shoulders, thirty seconds each, without strain.',
+    },
     'programme.ix.athlete.athlete': {'fa': 'ورزشکار حرفه‌ای', 'ar': 'رياضي محترف', 'en': 'a professional athlete'},
     'programme.ix.athlete.regular': {'fa': 'گاهی ورزش می‌کند', 'ar': 'يتمرن أحيانًا', 'en': 'exercises sometimes'},
     'programme.ix.athlete.beginner': {'fa': 'تازه شروع کرده است', 'ar': 'بدأ للتو', 'en': 'is just starting'},
