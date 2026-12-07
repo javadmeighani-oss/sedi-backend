@@ -20,6 +20,7 @@ import logging
 import math
 import re
 import uuid
+import zlib
 from datetime import date, datetime, timedelta
 from typing import Any, Optional
 
@@ -35,6 +36,10 @@ logger = logging.getLogger(__name__)
 FACT_DOMAIN = "preferences"
 FACT_KEY = "programmes"
 LEDGER_FEEDBACK = "lifestyle_programme_feedback"
+LEDGER_SKIP = "lifestyle_programme_skip"  # R-159: «not done» + the bounded reason
+SKIP_REASONS = ("no_time", "tired", "pain", "too_hard", "other")
+MAX_SKIPS = 90
+LOG_DAYS = 7
 
 DOMAINS = ("nutrition", "exercise")
 KINDS = {
@@ -302,6 +307,55 @@ def add_feedback(db: Session, user_id: int, programme_id: str, rating: str, text
     return {"programme": programme, "line": feedback_line(rating, lang or "fa")}
 
 
+def record_skip(db: Session, user_id: int, programme_id: str, item_key: str, reason: str, *, channel: str = "schedule", now: Optional[datetime] = None,
+                lang: Optional[str] = None) -> dict:
+    """R-159 / R-160: the user did NOT do an item today, with a bounded reason. Kept on the card, in the ledger Sedi reads in chat and notifications, and in I7
+    («not done» + reason, the same memory the tray answers use). A hard / painful reason also becomes the programme feedback, so tomorrow's load and the care line
+    follow it. Once per item and day; a DONE item is never turned into «not done». Returns ``{"programme", "line"}``."""
+    if reason not in SKIP_REASONS:
+        raise ProgrammeError("REASON_INVALID")
+    if channel not in td.CHANNELS:
+        raise ProgrammeError("CHANNEL_INVALID")
+    programme = find(db, user_id, programme_id)
+    if programme is None:
+        raise ProgrammeError("PROGRAMME_NOT_FOUND")
+    if programme.get("status") != "active":
+        raise ProgrammeError("PROGRAMME_NOT_ACTIVE")
+    if item_key not in {i.get("key") for i in programme.get("items") or []}:
+        raise ProgrammeError("ITEM_NOT_FOUND")
+    day = _today(db, user_id, now)
+    if any(r.get("item") == item_key for r in _done_rows(db, user_id, programme, day, day)):
+        raise ProgrammeError("ITEM_ALREADY_DONE")
+    skips = [s for s in programme.get("skips") or [] if not (s.get("day") == day.isoformat() and s.get("item") == item_key)]
+    skips.append({"day": day.isoformat(), "item": item_key, "reason": reason})
+    programme["skips"] = skips[-MAX_SKIPS:]
+    programme["updated_at"] = (now or datetime.utcnow()).replace(microsecond=0).isoformat()
+    _replace(db, user_id, programme)
+    try:
+        _event(db, user_id, LEDGER_SKIP, f"programme:{programme_id}:{item_key}:{day.isoformat()}",
+               {"programme_id": programme_id, "domain": programme["domain"], "item": item_key, "reason": reason, "day": day.isoformat()}, channel)
+    except Exception:  # noqa: BLE001 - the card already holds it
+        logger.info("programme_skip_ledger_failed")
+    try:  # I7: the same «not done» + reason memory the notification answers write
+        from backend.app.services.i7 import user_done
+
+        user_done.record_not_done(db, user_id, kind="plan", ref_id=zlib.crc32(f"{programme_id}:{item_key}".encode()) % 2_000_000_000, day=day, hhmm=None,
+                                  domain="plan", reason=reason)
+        db.commit()
+    except Exception:  # noqa: BLE001
+        logger.info("programme_skip_i7_failed")
+        try:
+            db.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+    if reason in ("pain", "too_hard"):
+        try:
+            programme = add_feedback(db, user_id, programme_id, "pain" if reason == "pain" else "hard", item_key=item_key, channel=channel, now=now, lang=lang)["programme"]
+        except Exception:  # noqa: BLE001
+            logger.info("programme_skip_feedback_failed")
+    return {"programme": programme, "line": sedi_copy.t(f"programme.skip.{reason}", lang if lang in ("fa", "ar", "en") else "fa")}
+
+
 def feedback_line(rating: str, lang: str) -> str:
     lang = lang if lang in ("fa", "ar", "en") else "fa"
     return sedi_copy.t(f"programme.feedback.{rating}", lang)
@@ -383,13 +437,45 @@ def _item_name(programme: dict, item: dict, lang: str) -> str:
         return ""
 
 
+def _item_logs(db: Session, user_id: int, programme: dict, today: date) -> dict:
+    """Per item, the last LOG_DAYS days on which it was planned: ``[{"day", "state": done|skipped|missed|today, "reason"}]`` (oldest first)."""
+    try:
+        first = today - timedelta(days=LOG_DAYS - 1)
+        try:
+            created = date.fromisoformat(str(programme.get("created_day")))
+        except ValueError:
+            created = first
+        done = {(r["_day"], r.get("item")) for r in _done_rows(db, user_id, programme, first, today)}
+        skipped = {(s.get("day"), s.get("item")): s.get("reason") for s in programme.get("skips") or []}
+        out: dict = {}
+        for it in programme.get("items") or []:
+            rows = []
+            d = max(first, created)
+            while d <= today:
+                if d.isoweekday() in (it.get("days") or []):
+                    key = (d.isoformat(), it.get("key"))
+                    if (d, it.get("key")) in done or key in done:
+                        state, reason = "done", None
+                    elif key in skipped:
+                        state, reason = "skipped", skipped[key]
+                    else:
+                        state, reason = ("today" if d == today else "missed"), None
+                    rows.append({"day": d.isoformat(), "state": state, "reason": reason})
+                d += timedelta(days=1)
+            out[it.get("key")] = rows
+        return out
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def view(db: Session, user_id: int, programme: dict, *, today: Optional[date] = None, weight: Optional[float] = None, now: Optional[datetime] = None,
          lang: str = "fa") -> dict:
     """The card: the programme with the session kcal + name of every item and its weekly / monthly progress percent."""
     day = today or _today(db, user_id, now)
     if weight is None:
         weight = td._profile(db, user_id, day).get("weight_kg")
-    items = [{**it, "kcal": _item_kcal(programme, it, weight), "name": _item_name(programme, it, lang)} for it in programme.get("items") or []]
+    logs = _item_logs(db, user_id, programme, day)
+    items = [{**it, "kcal": _item_kcal(programme, it, weight), "name": _item_name(programme, it, lang), "log": logs.get(it.get("key"), [])} for it in programme.get("items") or []]
     week, month = _adherence(db, user_id, programme, day, 7), _adherence(db, user_id, programme, day, 30)
     return {"id": programme["id"], "domain": programme["domain"], "kind": programme["kind"], "title": programme["title"], "label": programme.get("label"),
             "status": programme.get("status", "active"), "source": programme.get("source", "chat"), "note": programme.get("note"),
@@ -461,4 +547,7 @@ def summary_lines(db: Session, user_id: int, lang: Optional[str] = None) -> list
             continue
         pct = card["week"]["percent"]
         out.append(sedi_copy.t("programme.summary.week" if pct is not None else "programme.summary.new", code, title=card["title"], percent=pct if pct is not None else 0))
+        recent = sorted((r for it in card["items"] for r in it.get("log") or [] if r["state"] == "skipped"), key=lambda r: r["day"])
+        if recent:  # R-160: what the user said about the last skipped session is known to chat and notifications
+            out.append(sedi_copy.t("programme.summary.skipped", code, title=card["title"], reason=sedi_copy.t(f"programme.skip.reason.{recent[-1]['reason']}", code)))
     return out
