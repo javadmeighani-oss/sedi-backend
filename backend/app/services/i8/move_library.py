@@ -241,7 +241,7 @@ def list_reply(message: str, lang: str) -> Optional[str]:
     wanted = "physio" if physio and not home else ("home" if home and not physio else None)
     groups: dict = {}
     for mid, cat in CATEGORY.items():
-        if wanted and cat != wanted:
+        if wanted and cat != wanted and not (wanted == "home" and cat == "warmup"):  # R-159: the warm-up moves are home moves in the list
             continue
         groups.setdefault(REGION.get(mid, ""), []).append(sedi_copy.t(f"move.{mid}.name", lang))
     sep = "، " if lang in ("fa", "ar") else ", "

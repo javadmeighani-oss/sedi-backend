@@ -310,7 +310,9 @@ def test_warm_up_moves_are_library_moves_with_their_own_how_to():
         assert mid in ml.find_moves(sedi_copy.t(f"move.{mid}.name", "fa"))
         assert "slow repetitions" in ml.answer(mid, "en") or "slow" in ml.answer(mid, "en")
     home_list = ml.handle(None, 1, "لیست حرکات تمرینی خانگی را بگو", "fa")
-    assert sedi_copy.t("move.arm_circles.name", "fa") not in home_list  # the home list stays strength / cardio / stretch
+    assert sedi_copy.t("move.arm_circles.name", "fa") in home_list  # R-159: the warm-up moves are in the home list
+    physio_list = ml.handle(None, 1, "چه حرکت‌های فیزیوتراپی بلدی؟", "fa")
+    assert sedi_copy.t("move.arm_circles.name", "fa") not in physio_list
 
 
 # ---------------------------------------------------------------- Codex round (PR 269 / 270 / 271 comments)
