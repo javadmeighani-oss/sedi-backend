@@ -108,3 +108,68 @@ def test_session_items_are_valid_for_the_programme_store():
     _k, items, _g = pi.build_exercise({"kind": "home", "focus": ["core", "chest", "arms", "legs", "back"], "minutes": 60, "days": 3, "time": "07:00"}, "fa")
     for idx, it in enumerate(items):
         pg._clean_exercise_item(it, idx)
+
+
+# ---------------------------------------------------------------- part 2: Sedi searches sports / general sites and stores what she finds
+def test_exercise_search_request_is_classified_into_the_exercise_lane():
+    from backend.app.services.i5 import health_research as hr
+
+    for text, topic in (("پلانک رو سرچ کن", "Plank"), ("search for how to do a push-up", "Push-up"), ("درباره یوگا سرچ کن", "yoga"), ("ابحث عن تمرين البلانك", "Plank")):
+        req = hr.classify(text, None)
+        assert req and req.lane == hr.LANE_EXERCISE and req.topic == topic, (text, req)
+        assert "form" in req.query and len(req.query) <= 120
+    health = hr.classify("درباره دیابت سرچ کن", "fa")
+    assert health and health.lane == hr.LANE_HEALTH
+    assert hr.classify("پلانک چطور است", None) is None  # no explicit search request
+
+
+def test_exercise_query_carries_nothing_of_the_sentence():
+    from backend.app.services.i5 import health_research as hr
+
+    req = hr.classify("من علی هستم، شماره‌ام 09123456789 است، پلانک را سرچ کن", "fa")
+    assert req and "علی" not in req.query and "0912" not in req.query and req.query.startswith("Plank")
+
+
+class _Client:
+    def __init__(self, results):
+        import json
+        from types import SimpleNamespace
+
+        self.seen = {}
+        self.responses = SimpleNamespace(create=lambda **kw: (self.seen.update(kw) or SimpleNamespace(output_text=json.dumps({"results": results}))))
+
+
+def test_exercise_research_turn_uses_the_exercise_rules_and_cards(monkeypatch):
+    from backend.app.services.i5 import health_research as hr
+
+    hr._cache.clear()
+    hr._usage.clear()
+    monkeypatch.setenv(hr.FLAG, "1")
+    raw = [{"title": "How to plank", "fact": "Keep the body in a straight line from head to heels and tighten the stomach.", "observed_date": "2025-01-10", "source_url": "https://www.nhs.uk/live-well/exercise/plank/"}]
+    client = _Client(raw)
+    block, links = hr.research_turn(None, None, "پلانک رو سرچ کن", "fa", client)
+    assert block and "EXERCISE RESEARCH" in block and "nhs.uk" in block
+    assert "EXERCISE EDUCATION" in client.seen["instructions"] and client.seen["input"].startswith("Plank")
+    assert links and links[0]["kind"] == "article" and links[0]["url"].startswith("https://www.nhs.uk/")
+
+
+def test_exercise_findings_are_stored_as_candidates_in_their_own_domain(monkeypatch):
+    from backend.app import models
+    from backend.app.services.i5 import health_research_store as st
+    from backend.tests.test_r153_health_research_store import FakeDB
+
+    monkeypatch.setenv(st.STORE_FLAG, "1")
+    db = FakeDB()
+    item = {"title": "Plank", "fact": "Keep a straight line from head to heels.", "observed_date": "", "source_url": "https://www.nhs.uk/live-well/exercise/plank/", "tier": 1}
+    assert st.store_findings(db, "Plank", "fa", [item], lane="exercise") == 1
+    ku = db.rows[models.KnowledgeUnit][0]
+    assert ku.domain == st.EXERCISE_DOMAIN and ku.runtime_eligibility == "REVIEW_REQUIRED" and ku.topic_taxonomy == "web_research/exercise/plank"
+
+
+def test_library_answer_steps_aside_for_an_explicit_search_when_the_flag_is_on(monkeypatch):
+    from backend.app.services.i5 import health_research as hr
+
+    monkeypatch.setenv(hr.FLAG, "1")
+    assert ml.handle(None, 1, "پلانک را سرچ کن و بگو چطور انجام بدهم", "fa") is None
+    monkeypatch.delenv(hr.FLAG)
+    assert ml.handle(None, 1, "پلانک را سرچ کن و بگو چطور انجام بدهم", "fa")  # flag off: the library still answers

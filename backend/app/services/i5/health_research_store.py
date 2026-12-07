@@ -37,6 +37,7 @@ STORE_FLAG = "SEDI_HEALTH_RESEARCH_STORE_ENABLED"
 DAILY_CAP_ENV = "SEDI_HEALTH_RESEARCH_STORE_DAILY_CAP"
 DEFAULT_DAILY_CAP = 100
 DOMAIN = "health_education_web"
+EXERCISE_DOMAIN = "exercise_howto_web"  # R-158: how a home / sports move is done (own library domain; never ELIGIBLE until reviewed)
 RETRIEVAL_METHOD = "health_research_web_search"
 SOURCE_KEY_PREFIX = "web_research:"
 MAX_STATEMENT_CHARS = 400
@@ -64,7 +65,7 @@ def _statement(topic: str, item: dict) -> str:
 
 
 def _dedupe_key(topic: str, url: str) -> str:
-    return hashlib.sha256(f"r153:web_research:{topic.strip().lower()}|{url.split('#')[0]}".encode("utf-8")).hexdigest()
+    return hashlib.sha256(f"r153:web_research:{topic.strip().lower()}|{url.split('#')[0]}".encode("utf-8")).hexdigest()  # the lane is part of the topic text («plank» vs a condition)
 
 
 def _stored_today(db: Any) -> int:
@@ -82,11 +83,12 @@ def _source_profile(db: Any, host: str) -> models.GovernedSourceProfile:
     return ensure_gsp(db, canonical_key=f"{SOURCE_KEY_PREFIX}{host}", locator=f"https://{host}/")
 
 
-def store_findings(db: Any, topic: str, language: str, results: Sequence[dict]) -> int:
+def store_findings(db: Any, topic: str, language: str, results: Sequence[dict], lane: str = "health") -> int:
     """Store the validated findings of one search as candidates. Returns how many NEW units were written (0 when off / capped / failed)."""
     try:
         if db is None or not enabled() or not topic or not results:
             return 0
+        domain = EXERCISE_DOMAIN if lane == "exercise" else DOMAIN
         room = _daily_cap() - _stored_today(db)
         written = 0
         for item in results:
@@ -105,8 +107,8 @@ def store_findings(db: Any, topic: str, language: str, results: Sequence[dict]) 
                 ku = models.KnowledgeUnit(
                     canonical_unit_id=dedupe[:32],
                     immutable_version_id="v1",
-                    domain=DOMAIN,
-                    topic_taxonomy=f"web_research/{topic.strip().lower()}"[:256],
+                    domain=domain,
+                    topic_taxonomy=(f"web_research/exercise/{topic.strip().lower()}" if lane == "exercise" else f"web_research/{topic.strip().lower()}")[:256],
                     disease_or_health_condition=topic.strip()[:256],
                     language=(language or "en")[:32],
                     knowledge_type=KnowledgeType.FACT.value,

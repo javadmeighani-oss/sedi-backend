@@ -129,6 +129,13 @@ def handle(db: Any, user_id: int, message: str, lang: str) -> Optional[str]:
     text = " ".join(str(message or "").split())
     if not text or not _HOW.search(_fold(text)):
         return None
+    try:  # R-158 part 2: an EXPLICIT «search it» request with the search flag on goes to the research lane (sources + date), not to this table
+        from backend.app.services.i5 import health_research as hr
+
+        if hr.enabled() and hr.is_explicit_request(text):
+            return None
+    except Exception:  # noqa: BLE001
+        pass
     move_id = find_move(text)
     if move_id is None:
         f = _fold(text)
