@@ -78,7 +78,9 @@ def test_swim_is_understood_from_the_sentences_never_asked(monkeypatch):
     fa = "شنا و دراز نشست را چطور انجام بدهم"  # a list of floor moves: the push-up
     assert ml.swim_or_push_up(None, 1, fa) == "push_up"
     reply = ml.handle(None, 1, fa, "fa")
-    assert reply and sedi_copy.t("move.push_up.name", "fa") in reply or ml.find_move(fa) == "sit_up"
+    assert ml.find_moves(fa) == ["push_up", "sit_up"] or ml.find_moves(fa, None, 1) == ["push_up", "sit_up"]
+    assert reply and sedi_copy.t("move.push_up.name", "fa") in reply and sedi_copy.t("move.sit_up.name", "fa") in reply
+    assert reply.count(sedi_copy.t("move.answer.close", "fa")) == 1  # one closing line for the whole answer
     assert ml.swim_or_push_up(None, 1, "شنا در استخر را چطور یاد بگیرم") == "swim"
     assert ml.handle(None, 1, "چطور در استخر شنا کنم", "fa") is None  # swimming: the normal conversation answers
     assert ml.handle(None, 1, "شنا رو چطور انجام بدم", "fa") is None  # nothing decides: no question, the conversation (which sees the chat) answers
@@ -189,3 +191,65 @@ def test_library_answer_steps_aside_for_an_explicit_search_when_the_flag_is_on(m
     assert ml.handle(None, 1, "پلانک را سرچ کن و بگو چطور انجام بدهم", "fa") is None
     monkeypatch.delenv(hr.FLAG)
     assert ml.handle(None, 1, "پلانک را سرچ کن و بگو چطور انجام بدهم", "fa")  # flag off: the library still answers
+
+
+# ---------------------------------------------------------------- the complete list (R-158 am.2): home + physiotherapy, all known by name
+def test_the_library_is_complete_and_consistent():
+    from backend.app.services.i8 import body_model as bm
+
+    homes = [m for m, c in ml.CATEGORY.items() if c == "home"]
+    physios = [m for m, c in ml.CATEGORY.items() if c == "physio"]
+    assert len(homes) >= 45 and len(physios) >= 20 and len(ml.MOVES) >= 65
+    for mid, row in ml.MOVES.items():
+        assert row[0] in bm.ACTIVITIES, mid  # every activity is a real, measurable one
+        assert row[1] in ("reps", "hold") and row[2] >= 1 and row[3] >= 1
+    for region in ("knee", "back", "neck", "shoulders", "hips", "ankle", "wrist", "balance"):
+        assert any(ml.REGION[m] == region and ml.CATEGORY[m] == "physio" for m in ml.MOVES) or region in ("back", "neck", "hips"), region
+    for need in ("knee", "back", "neck", "shoulders", "hips", "ankle", "wrist"):
+        assert [m for m in ml.MOVES if ml.REGION[m] == need and ml.MOVES[m][5]], need  # a gentle move for every region
+
+
+@pytest.mark.parametrize("lang", ["fa", "ar", "en"])
+def test_every_move_is_found_by_its_own_name_and_has_a_short_note(lang):
+    for mid in ml.MOVES:
+        name = sedi_copy.t(f"move.{mid}.name", lang)
+        for part in ("how", "mistake", "easier"):
+            assert sedi_copy.t(f"move.{mid}.{part}", lang).strip()
+        found = ml.find_moves(name)
+        assert mid in found, (lang, mid, name, found)
+        note = ml.note(mid, lang, 2, 8)
+        assert len(note) <= 300 and name in note
+
+
+def test_the_list_question_is_answered_from_the_library():
+    fa = ml.handle(None, 1, "چه حرکت‌های فیزیوتراپی بلدی؟", "fa")
+    assert fa and sedi_copy.t("move.quad_set.name", "fa") in fa and sedi_copy.t("move.plank.name", "fa") not in fa
+    home = ml.handle(None, 1, "لیست حرکات تمرینی خانگی را بگو", "fa")
+    assert home and sedi_copy.t("move.plank.name", "fa") in home and sedi_copy.t("move.quad_set.name", "fa") not in home
+    en = ml.handle(None, 1, "which home exercises do you know?", "en")
+    assert en and "Plank" in en
+    assert ml.handle(None, 1, "سلام امروز حالم خوب است", "fa") is None
+
+
+def test_physio_programme_is_a_set_of_rehabilitation_moves_for_the_sore_area():
+    a = {"kind": "physio", "limit": True, "limit_text": "درد زانو", "minutes": 20, "days": 7, "time": "08:00"}
+    kind, items, gentle = pi.build_exercise(a, "fa")
+    assert kind == "physio" and gentle is True and 2 <= len(items) <= 6
+    assert items[0]["time"] == "08:00" and all(i["time"] is None for i in items[1:])
+    joined = " ".join(i["note"] for i in items)
+    assert sedi_copy.t("move.quad_set.name", "fa") in joined or sedi_copy.t("move.straight_leg_raise.name", "fa") in joined
+    from backend.app.services.i8 import programmes as pg
+
+    for idx, it in enumerate(items):
+        pg._clean_exercise_item(it, idx)
+    neck = pi.build_exercise({"kind": "physio", "limit": True, "limit_text": "گردن درد", "minutes": 15}, "en")[1]
+    assert any("chin" in i["note"].lower() or "neck" in i["note"].lower() for i in neck)
+    # no known sore area: the single-step programme stays
+    assert len(pi.build_exercise({"kind": "physio", "minutes": 30, "days": 3, "time": "07:00"}, "fa")[1]) == 1
+
+
+def test_several_moves_in_one_question_are_all_answered_in_order(monkeypatch):
+    monkeypatch.setattr(ml, "_history", lambda db, u: [])
+    assert ml.find_moves("پلانک و اسکات و لانج را چطور انجام بدهم") == ["plank", "squat", "lunge"]
+    assert ml.find_moves("how do I do a side plank and a plank") == ["side_plank", "plank"]  # the longer name wins its own words
+    assert ml.find_moves("سلام") == []

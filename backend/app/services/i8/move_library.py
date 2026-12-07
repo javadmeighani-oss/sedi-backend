@@ -16,26 +16,13 @@ from typing import Any, Optional
 
 from backend.app import sedi_copy
 
+from backend.app.services.i8.move_catalog import SPECS
+
 # id -> (activity, dose kind, sets, default reps / seconds, body areas that need care, gentle enough for an unknown limit)
-MOVES: dict = {
-    "push_up": ("home_workout", "reps", 2, 8, ("wrist", "shoulder", "elbow"), False),
-    "knee_push_up": ("home_workout", "reps", 2, 8, ("wrist", "shoulder", "elbow"), False),
-    "crunch": ("home_workout", "reps", 2, 10, ("back", "neck"), False),
-    "sit_up": ("home_workout", "reps", 2, 10, ("back", "neck", "hip"), False),
-    "plank": ("home_workout", "hold", 2, 20, ("shoulder", "wrist"), False),
-    "side_plank": ("home_workout", "hold", 2, 15, ("shoulder", "wrist", "elbow"), False),
-    "lunge": ("home_workout", "reps", 2, 8, ("knee", "hip", "ankle"), False),
-    "squat": ("home_workout", "reps", 2, 12, ("knee", "hip", "ankle"), False),
-    "superman": ("home_workout", "reps", 2, 10, ("back", "neck"), False),
-    "cat_cow": ("stretching", "reps", 2, 10, (), True),
-    "hamstring_stretch": ("stretching", "hold", 2, 30, (), True),
-    "quad_stretch": ("stretching", "hold", 2, 30, ("knee",), False),
-    "chest_stretch": ("stretching", "hold", 2, 30, ("shoulder",), True),
-    "jumping_jack": ("home_workout", "reps", 2, 20, ("knee", "ankle", "back", "hip"), False),
-    "mountain_climber": ("home_workout", "reps", 2, 20, ("wrist", "shoulder", "back", "knee"), False),
-}
-# moves of the older session table (copy under ``programme.move.*``): all gentle, nothing to avoid
-LEGACY = {"bird_dog", "glute_bridge", "scapula_squeeze", "wall_push_up", "chair_squat", "calf_raise", "dead_bug"}
+MOVES: dict = {mid: row[:6] for mid, row in SPECS.items()}
+CATEGORY: dict = {mid: row[6] for mid, row in SPECS.items()}  # «home» | «physio»
+REGION: dict = {mid: row[7] for mid, row in SPECS.items()}  # the body part it works / rehabilitates (legs, back, core, chest, shoulders, arms, hips, neck, knee, ankle, wrist, balance, cardio)
+LEGACY: set = set()  # the older session moves are ordinary library moves now (kept for imports)
 
 # folded (programme_interview.fold) names, longest first; «شنا» alone is NOT here: it is swimming OR a push-up and is asked once
 _ALIASES: tuple = (
@@ -67,6 +54,32 @@ _PUSH_CUES = re.compile(
 )
 _SWIM_CUES = re.compile(r"(?:استخر|آب|دریا|کرال|قورباغه|پروانه|شناگر|شناور|سونا|swim|swimming|pool|laps|freestyle|breaststroke|سباحة|مسبح|بركة)")
 _HISTORY_TURNS = 6
+
+
+_SHORT = 4
+
+
+def _name_aliases() -> tuple:
+    """Every move is also recognised by its own name in fa / ar / en (and the part before a bracket) - folded, not shorter than 4 letters."""
+    out: list = []
+    for mid in MOVES:
+        names: list = []
+        for lang in ("fa", "ar", "en"):
+            full = sedi_copy.t(f"move.{mid}.name", lang)
+            names += [full, re.sub(r"\s*\(.*?\)", "", full)]
+            names += [x.strip() for x in re.findall(r"\((.*?)\)", full)]
+        out.append((mid, tuple(dict.fromkeys(n for n in names if len(n.strip()) >= _SHORT))))
+    return tuple(out)
+
+
+_ALL: list = []
+
+
+def _aliases() -> tuple:
+    """The explicit names people use + every move's own names (built once)."""
+    if not _ALL:
+        _ALL.append(tuple(_ALIASES) + _name_aliases())
+    return _ALL[0]
 
 
 def _fold(text: str) -> str:
@@ -122,7 +135,7 @@ def find_move(text: str) -> Optional[str]:
     if not t:
         return None
     best: tuple = (0, None)
-    for move_id, names in _ALIASES:
+    for move_id, names in _aliases():
         for name in names:
             n = _fold(name)
             if n and re.search(r"(?<![\w])" + re.escape(n) + r"(?![\w])", t) and len(n) > best[0]:
@@ -130,11 +143,37 @@ def find_move(text: str) -> Optional[str]:
     return best[1]
 
 
+def find_moves(text: str, db: Any = None, user_id: int = 0, limit: int = 3) -> list:
+    """Every library move a message names, in the order said (the longest name wins an overlap); a bare «شنا» that the sentences decide to be the push-up joins them."""
+    t = _fold(text)
+    spans: list = []
+    for move_id, names in _aliases():
+        for name in names:
+            n = _fold(name)
+            if not n:
+                continue
+            for m in re.finditer(r"(?<![\w])" + re.escape(n) + r"(?![\w])", t):
+                spans.append((m.start(), m.end(), move_id))
+    for m in _SWIM.finditer(t):
+        if swim_or_push_up(db, user_id, text) == "push_up":
+            spans.append((m.start(), m.end(), "push_up"))
+    spans.sort(key=lambda x: (-(x[1] - x[0]), x[0]))
+    taken: list = []
+    for st, en, mid in spans:
+        if all(en <= a or st >= b for a, b, _ in taken):
+            taken.append((st, en, mid))
+    out: list = []
+    for _st, _en, mid in sorted(taken):
+        if mid not in out:
+            out.append(mid)
+    return out[:limit]
+
+
 def suitable(move_id: str, limit: bool, limit_areas: set) -> bool:
     """Is the move fine for this user? A known sensitive area removes the moves that load it; an unknown limit keeps only the gentle ones."""
     spec = MOVES.get(move_id)
     if spec is None:
-        return move_id in LEGACY
+        return False
     _act, _kind, _sets, _reps, avoid, gentle = spec
     if not limit:
         return True
@@ -150,12 +189,18 @@ def dose(move_id: str, lang: str, sets: Optional[int] = None, reps: Optional[int
 
 def note(move_id: str, lang: str, sets: int, reps: int) -> str:
     """The text on a programme item: the steps + the dose (one card per move, the note stays under the 300 characters of the item)."""
-    if move_id in MOVES:
-        return (sedi_copy.t(f"move.{move_id}.how", lang) + " " + dose(move_id, lang, sets, reps))[:300]
-    return sedi_copy.t(f"programme.move.{move_id}", lang, sets=sets, reps=reps)
+    head = sedi_copy.t(f"move.{move_id}.name", lang) + ": "
+    tail = " " + dose(move_id, lang, sets, reps)
+    how = sedi_copy.t(f"move.{move_id}.how", lang)
+    room = 300 - len(head) - len(tail)
+    if len(how) > room:  # the dose always survives: cut the steps at the last full sentence that fits
+        cut = how[:room]
+        stop = max(cut.rfind(". "), cut.rfind("؛"), cut.rfind("."))
+        how = cut[: stop + 1] if stop > 40 else cut.rstrip()
+    return head + how + tail
 
 
-def answer(move_id: str, lang: str, areas_of_user: Optional[set] = None) -> str:
+def answer(move_id: str, lang: str, areas_of_user: Optional[set] = None, close: bool = True) -> str:
     """The deterministic «how do I do it» answer: name, steps, common mistake, easier version, a suggested start, and - only when the user's own
     memory names a sensitive area this move loads - one line of care."""
     spec = MOVES[move_id]
@@ -164,17 +209,49 @@ def answer(move_id: str, lang: str, areas_of_user: Optional[set] = None) -> str:
         name=sedi_copy.t(f"move.{move_id}.name", lang), how=sedi_copy.t(f"move.{move_id}.how", lang),
         mistake=sedi_copy.t(f"move.{move_id}.mistake", lang), easier=sedi_copy.t(f"move.{move_id}.easier", lang), dose=dose(move_id, lang),
     )
+    if CATEGORY.get(move_id) == "physio":
+        text += "\n\n" + sedi_copy.t("move.physio.note", lang)
     hit = [a for a in spec[4] if a in (areas_of_user or set())]
     if hit:
         text += "\n\n" + sedi_copy.t("move.caution", lang, area=sedi_copy.t(f"move.area.{hit[0]}", lang))
-    return text + "\n\n" + sedi_copy.t("move.answer.close", lang)
+    return text + ("\n\n" + sedi_copy.t("move.answer.close", lang) if close else "")
+
+
+_LIST_ASK = re.compile(
+    r"(?:(?:لیست|فهرست|چه حرکت|کدام حرکت|چه تمرین|کدام تمرین|حرکات|تمرینات|تمرین ها|حرکت ها|(?:which|what)\s+(?:\w+\s+){0,2}(?:moves|exercises)|list of|"
+    r"أي تمارين|ما هي التمارين|قائمة)\s*)", re.I)
+_LIST_SCOPE_PHYSIO = re.compile(r"(?:فیزیوتراپی|توانبخشی|physio|rehab|علاج طبيعي|فيزيو)", re.I)
+_LIST_SCOPE_HOME = re.compile(r"(?:خانگی|خونه|خانه|منزل|home|بیت|بيت|منزلي)", re.I)
+_LIST_VERB = re.compile(r"(?:بلدی|می ?دانی|میدونی|داری|بگو|نشان بده|بده|بشناسی|know|show|give|list|tell|تعرف|اعرض)", re.I)
+
+
+def list_reply(message: str, lang: str) -> Optional[str]:
+    """«Which home / physiotherapy moves do you know?» - the library's own list, grouped by body part (names only; ask for one by name to get its steps)."""
+    f = _fold(message)
+    if not _LIST_ASK.search(f) or not _LIST_VERB.search(f):
+        return None
+    physio = bool(_LIST_SCOPE_PHYSIO.search(f))
+    home = bool(_LIST_SCOPE_HOME.search(f))
+    if not physio and not home:
+        return None
+    wanted = "physio" if physio and not home else ("home" if home and not physio else None)
+    groups: dict = {}
+    for mid, cat in CATEGORY.items():
+        if wanted and cat != wanted:
+            continue
+        groups.setdefault(REGION.get(mid, ""), []).append(sedi_copy.t(f"move.{mid}.name", lang))
+    sep = "، " if lang in ("fa", "ar") else ", "
+    lines = [f"{sedi_copy.t(f'move.region.{r}', lang)}: " + sep.join(names) for r, names in sorted(groups.items())]
+    return sedi_copy.t("move.list.head", lang) + "\n" + "\n".join(lines) + "\n\n" + sedi_copy.t("move.list.tail", lang)
 
 
 def handle(db: Any, user_id: int, message: str, lang: str) -> Optional[str]:
     """«How do I do a plank / push-up / ...?» -> the library answer; «شنا» alone with a how-question -> ONE question (pool or push-up).
     None = not a how-to question about a library move (the normal conversation goes on)."""
     text = " ".join(str(message or "").split())
-    if not text or not _HOW.search(_fold(text)):
+    if text and not _HOW.search(_fold(text)):
+        return list_reply(text, lang)  # «which home / physiotherapy moves do you know?»
+    if not text:
         return None
     try:  # R-158 part 2: an EXPLICIT «search it» request with the search flag on goes to the research lane (sources + date), not to this table
         from backend.app.services.i5 import health_research as hr
@@ -183,12 +260,9 @@ def handle(db: Any, user_id: int, message: str, lang: str) -> Optional[str]:
             return None
     except Exception:  # noqa: BLE001
         pass
-    move_id = find_move(text)
-    if move_id is None:
-        if _SWIM.search(_fold(text)) and swim_or_push_up(db, user_id, text) == "push_up":
-            move_id = "push_up"  # «شنا» understood from the sentences before: the push-up (no question asked)
-        else:
-            return None
+    moves = find_moves(text, db, user_id)  # «شنا و دراز و نشست»: every move named, the bare «شنا» read from the conversation (no question)
+    if not moves:
+        return None
     sensitive: set = set()
     try:  # R-115: what Sedi already knows about the user's pain is used, never asked again
         from backend.app.services.i8 import interview_engine as eng
@@ -198,4 +272,4 @@ def handle(db: Any, user_id: int, message: str, lang: str) -> Optional[str]:
         sensitive = pi._areas_in(known) | pi._areas_in(text)
     except Exception:  # noqa: BLE001 - memory is optional here
         sensitive = set()
-    return answer(move_id, lang, sensitive)
+    return "\n\n".join(answer(m, lang, sensitive, close=(n == len(moves) - 1)) for n, m in enumerate(moves))

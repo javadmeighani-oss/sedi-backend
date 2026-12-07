@@ -530,10 +530,6 @@ _MOVES = {  # area -> candidate moves in rank order; the library (R-158) adds th
     "arms": ("wall_push_up", "scapula_squeeze", "knee_push_up", "push_up"),
     "chest": ("wall_push_up", "scapula_squeeze", "knee_push_up", "push_up"),
 }
-_LEGACY_MOVE = {  # move id -> (activity, sets, reps) of the older session table
-    "bird_dog": ("home_workout", 2, 8), "glute_bridge": ("home_workout", 2, 12), "scapula_squeeze": ("home_workout", 2, 12), "wall_push_up": ("home_workout", 2, 10),
-    "chair_squat": ("home_workout", 2, 10), "calf_raise": ("home_workout", 2, 15), "dead_bug": ("home_workout", 2, 8),
-}
 _GENERAL_FOCUS = ("legs", "back", "shoulders")
 _WARM_MIN, _COOL_MIN, _MOVE_MIN = 5, 3, 3
 
@@ -558,7 +554,7 @@ def _session_items(a: dict, lang: str) -> list:
             move_id = options[area][rank]
             if move_id in {m[0] for m in picked} or (len(picked) + 1) * _MOVE_MIN > budget:
                 continue
-            activity, sets, reps = _LEGACY_MOVE.get(move_id) or (ml.MOVES[move_id][0], ml.MOVES[move_id][2], ml.MOVES[move_id][3])
+            activity, sets, reps = ml.MOVES[move_id][0], ml.MOVES[move_id][2], ml.MOVES[move_id][3]
             picked.append((move_id, activity, sets, reps))
     items = [{"activity": "stretching", "days": days, "minutes": _WARM_MIN, "time": a.get("time"), "note": sedi_copy.t("programme.move.warm_up", lang)}]
     for move_id, activity, sets, reps in picked:
@@ -569,11 +565,44 @@ def _session_items(a: dict, lang: str) -> list:
     return items
 
 
+_PHYSIO_REGION = {"knee": "knee", "back": "back", "neck": "neck", "shoulder": "shoulders", "hip": "hips", "ankle": "ankle", "foot": "ankle", "wrist": "wrist", "elbow": "wrist"}
+_PHYSIO_MOVE_MIN = 3
+
+
+def _physio_items(a: dict, lang: str) -> list:
+    """R-158: a physiotherapy programme for the user's own sore area(s) - the library's rehabilitation moves of that region (physio first, then the gentle home
+    moves of the same region), each its own item, every day, the first one carrying the reminder time. [] when no sore area is known (the single-step programme)."""
+    from backend.app.services.i8 import move_library as ml
+
+    areas = _areas_in(str(a.get("limit_text") or "") + " " + " ".join(str(x) for x in (a.get("focus") or [])))
+    regions = [r for r in dict.fromkeys(_PHYSIO_REGION[x] for x in sorted(areas) if x in _PHYSIO_REGION)][:2]
+    if not regions:
+        return []
+    minutes = int(a.get("minutes") or 20)
+    per_region = max(2, min(4, (minutes // _PHYSIO_MOVE_MIN) // len(regions)))
+    picked: list = []
+    for region in regions:
+        pool = [m for m in ml.MOVES if ml.REGION.get(m) == region and ml.MOVES[m][5]]  # gentle only
+        pool.sort(key=lambda m: ml.CATEGORY.get(m) != "physio")  # rehabilitation moves first (stable)
+        picked += [m for m in pool if m not in picked][:per_region]
+    days = [1, 2, 3, 4, 5, 6, 7] if int(a.get("days") or 7) >= 6 else list(_DAY_PATTERN.get(int(a.get("days") or 3), _DAY_PATTERN[3]))
+    items = []
+    for n, mid in enumerate(picked):
+        activity, _kind, sets, reps = ml.MOVES[mid][0], ml.MOVES[mid][1], ml.MOVES[mid][2], ml.MOVES[mid][3]
+        items.append({"activity": activity, "days": days, "sets": sets, "reps": reps, "minutes": _PHYSIO_MOVE_MIN, "time": a.get("time") if n == 0 else None,
+                      "note": ml.note(mid, lang, sets, reps)})
+    return items
+
+
 def build_exercise(a: dict, lang: str = "fa") -> tuple:
     """(kind, items, gentle) from the interview answers. A home / unspecified programme is a SESSION of named moves for the wanted body areas
     (D-731); gym / physio / sport / walking keep one main step on the chosen days at the chosen time; a limit / a rehab aim / a beginner keeps the load
     gentle and the session short."""
     kind = a.get("kind") or "other"
+    if kind == "physio":
+        physio = _physio_items(a, lang)
+        if physio:
+            return "physio", physio, True
     if kind in ("home", "other") and (a.get("focus") or kind == "home") and a.get("kind") != "own":
         gentle_home = bool(a.get("limit")) or a.get("goal") == "rehab" or bool(a.get("gentle_age")) or a.get("clearance") == "no"
         return "home", _session_items(a, lang), gentle_home
