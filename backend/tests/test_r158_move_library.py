@@ -253,3 +253,61 @@ def test_several_moves_in_one_question_are_all_answered_in_order(monkeypatch):
     assert ml.find_moves("پلانک و اسکات و لانج را چطور انجام بدهم") == ["plank", "squat", "lunge"]
     assert ml.find_moves("how do I do a side plank and a plank") == ["side_plank", "plank"]  # the longer name wins its own words
     assert ml.find_moves("سلام") == []
+
+
+# ---------------------------------------------------------------- R-158 am.3: the body warm-up comes BEFORE the exercises
+@pytest.mark.parametrize("lang", ["fa", "ar", "en"])
+def test_every_programme_opens_with_the_explained_warm_up(lang):
+    for a in (
+        {"kind": "home", "focus": ["core", "legs"], "minutes": 40, "days": 3, "time": "07:00"},
+        {"kind": "home", "focus": ["back"], "minutes": 30, "days": 3, "limit": True, "limit_text": "دیسک کمر", "time": "07:00"},
+        {"kind": "physio", "limit": True, "limit_text": "knee pain" if lang == "en" else "درد زانو", "minutes": 20, "days": 7, "time": "08:00"},
+    ):
+        _k, items, _g = pi.build_exercise(a, lang)
+        first = items[0]
+        assert first["note"].startswith(sedi_copy.t("programme.move.warm_up", lang)[:12]) or first["minutes"] in (3, 5)
+        assert first["time"] == a["time"] and all(i["time"] is None for i in items[1:])
+        assert first["activity"] == "stretching" and len(first["note"]) <= 300
+        assert items[0] is first and len(items) >= 2  # the warm-up is first, real moves follow
+
+
+def test_the_warm_up_variants_follow_the_users_limit():
+    base = sedi_copy.t("programme.move.warm_up", "en")
+    gentle = sedi_copy.t("programme.move.warm_up.gentle", "en")
+    assert base != gentle
+    plain = pi.build_exercise({"kind": "home", "focus": ["legs"], "minutes": 40, "days": 3, "time": "07:00"}, "en")[1][0]["note"]
+    limited = pi.build_exercise({"kind": "home", "focus": ["legs"], "minutes": 40, "days": 3, "limit": True, "limit_text": "knee", "time": "07:00"}, "en")[1][0]["note"]
+    assert plain == base and limited == gentle
+    physio = pi.build_exercise({"kind": "physio", "limit": True, "limit_text": "neck pain", "minutes": 15}, "en")[1][0]["note"]
+    assert physio == sedi_copy.t("programme.move.warm_up.physio", "en")
+
+
+@pytest.mark.parametrize("text,lang", [
+    ("گرم کردن بدن قبل از ورزش چطور است؟", "fa"), ("قبل از تمرین چطور بدنم را گرم کنم", "fa"), ("how should I warm up before working out?", "en"),
+    ("what is a good warm-up?", "en"), ("كيف أقوم بالإحماء قبل التمرين؟", "ar"), ("توضیح گرم کردن بدن را بده", "fa"),
+])
+def test_a_warm_up_question_is_answered_with_why_and_steps(text, lang):
+    reply = ml.handle(None, 1, text, lang)
+    assert reply == sedi_copy.t("warmup.answer", lang)
+    assert len(reply) > 250
+
+
+@pytest.mark.parametrize("text", ["غذا را گرم کن", "can you warm up my food?", "آب گرم می‌خواهم، چطور گرم کنم؟", "سلام امروز هوا گرم است"])
+def test_a_warm_up_word_in_another_meaning_is_left_alone(text):
+    assert ml.warmup_reply(text, "fa") is None
+
+
+def test_strength_how_to_carries_the_warm_up_reminder_and_stretches_do_not():
+    plank = ml.answer("plank", "en")
+    assert sedi_copy.t("move.warmup.remind", "en") in plank
+    assert sedi_copy.t("move.warmup.remind", "en") not in ml.answer("hamstring_stretch", "en")
+    assert sedi_copy.t("move.warmup.remind", "en") not in ml.answer("quad_set", "en")  # a rehabilitation move has its own care line
+
+
+def test_warm_up_moves_are_library_moves_with_their_own_how_to():
+    for mid in ("arm_circles", "hip_circles", "torso_twist", "leg_swing", "ankle_circles"):
+        assert ml.CATEGORY[mid] == "warmup" and ml.REGION[mid] == "warmup"
+        assert mid in ml.find_moves(sedi_copy.t(f"move.{mid}.name", "fa"))
+        assert "slow repetitions" in ml.answer(mid, "en") or "slow" in ml.answer(mid, "en")
+    home_list = ml.handle(None, 1, "لیست حرکات تمرینی خانگی را بگو", "fa")
+    assert sedi_copy.t("move.arm_circles.name", "fa") not in home_list  # the home list stays strength / cardio / stretch

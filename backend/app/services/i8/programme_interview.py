@@ -556,7 +556,8 @@ def _session_items(a: dict, lang: str) -> list:
                 continue
             activity, sets, reps = ml.MOVES[move_id][0], ml.MOVES[move_id][2], ml.MOVES[move_id][3]
             picked.append((move_id, activity, sets, reps))
-    items = [{"activity": "stretching", "days": days, "minutes": _WARM_MIN, "time": a.get("time"), "note": sedi_copy.t("programme.move.warm_up", lang)}]
+    items = [{"activity": "stretching", "days": days, "minutes": _WARM_MIN, "time": a.get("time"),
+              "note": sedi_copy.t("programme.move.warm_up.gentle" if gentle else "programme.move.warm_up", lang)}]  # R-158 am.3: the explained warm-up opens every session
     for move_id, activity, sets, reps in picked:
         real_reps = max(5, int(reps * 0.75)) if gentle else reps  # Codex P2: the note states the SAME load as the structured item
         items.append({"activity": activity, "days": strength_days, "sets": sets, "reps": real_reps, "minutes": _MOVE_MIN,
@@ -567,6 +568,7 @@ def _session_items(a: dict, lang: str) -> list:
 
 _PHYSIO_REGION = {"knee": "knee", "back": "back", "neck": "neck", "shoulder": "shoulders", "hip": "hips", "ankle": "ankle", "foot": "ankle", "wrist": "wrist", "elbow": "wrist"}
 _PHYSIO_MOVE_MIN = 3
+_PHYSIO_WARM_MIN = 3
 
 
 def _physio_items(a: dict, lang: str) -> list:
@@ -586,10 +588,10 @@ def _physio_items(a: dict, lang: str) -> list:
         pool.sort(key=lambda m: ml.CATEGORY.get(m) != "physio")  # rehabilitation moves first (stable)
         picked += [m for m in pool if m not in picked][:per_region]
     days = [1, 2, 3, 4, 5, 6, 7] if int(a.get("days") or 7) >= 6 else list(_DAY_PATTERN.get(int(a.get("days") or 3), _DAY_PATTERN[3]))
-    items = []
+    items = [{"activity": "stretching", "days": days, "minutes": _PHYSIO_WARM_MIN, "time": a.get("time"), "note": sedi_copy.t("programme.move.warm_up.physio", lang)}]  # R-158 am.3
     for n, mid in enumerate(picked):
         activity, _kind, sets, reps = ml.MOVES[mid][0], ml.MOVES[mid][1], ml.MOVES[mid][2], ml.MOVES[mid][3]
-        items.append({"activity": activity, "days": days, "sets": sets, "reps": reps, "minutes": _PHYSIO_MOVE_MIN, "time": a.get("time") if n == 0 else None,
+        items.append({"activity": activity, "days": days, "sets": sets, "reps": reps, "minutes": _PHYSIO_MOVE_MIN, "time": None,
                       "note": ml.note(mid, lang, sets, reps)})
     return items
 

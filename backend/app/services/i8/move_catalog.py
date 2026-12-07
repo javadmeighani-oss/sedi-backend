@@ -1,7 +1,7 @@
 """R-158: the move catalogue - ONE row per move (generated once from the reviewed list; texts live in the copy catalog ``move.<id>.*``).
 
 row = (activity, dose kind, sets, default reps / seconds, body areas that need care, gentle enough for an unknown limit, category, region).
-category = «home» (home / bodyweight / cardio / stretch) or «physio» (rehabilitation exercise); region = the body part it works or rehabilitates.
+category = «home» (home / bodyweight / cardio / stretch), «physio» (rehabilitation exercise) or «warmup» (body warm-up, R-158 am.3); region = the body part it works or rehabilitates.
 ``activity`` is always a key of ``body_model.ACTIVITIES``."""
 from __future__ import annotations
 
@@ -76,4 +76,9 @@ SPECS: dict = {
     'towel_scrunch': ('stretching', 'reps', 2, 10, (), True, 'physio', 'ankle'),
     'single_leg_stand': ('home_workout', 'hold', 3, 20, (), True, 'physio', 'balance'),
     'wrist_flexor_stretch': ('stretching', 'hold', 2, 20, (), True, 'physio', 'wrist'),
+    'arm_circles': ('stretching', 'reps', 1, 10, (), True, 'warmup', 'warmup'),
+    'hip_circles': ('stretching', 'reps', 1, 10, ('hip',), True, 'warmup', 'warmup'),
+    'torso_twist': ('stretching', 'reps', 1, 10, ('back',), True, 'warmup', 'warmup'),
+    'leg_swing': ('stretching', 'reps', 1, 10, ('hip', 'knee'), True, 'warmup', 'warmup'),
+    'ankle_circles': ('stretching', 'reps', 1, 10, (), True, 'warmup', 'warmup'),
 }

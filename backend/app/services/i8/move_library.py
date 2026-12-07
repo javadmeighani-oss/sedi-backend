@@ -184,6 +184,8 @@ def suitable(move_id: str, limit: bool, limit_areas: set) -> bool:
 
 def dose(move_id: str, lang: str, sets: Optional[int] = None, reps: Optional[int] = None) -> str:
     spec = MOVES[move_id]
+    if CATEGORY.get(move_id) == "warmup":  # R-158 am.3: a warm-up move is slow circles / swings, not rounds
+        return sedi_copy.t("move.dose.warmup", lang, reps=reps or spec[3])
     return sedi_copy.t(f"move.dose.{spec[1]}", lang, sets=sets or spec[2], reps=reps or spec[3])
 
 
@@ -214,6 +216,8 @@ def answer(move_id: str, lang: str, areas_of_user: Optional[set] = None, close: 
     hit = [a for a in spec[4] if a in (areas_of_user or set())]
     if hit:
         text += "\n\n" + sedi_copy.t("move.caution", lang, area=sedi_copy.t(f"move.area.{hit[0]}", lang))
+    if CATEGORY.get(move_id) == "home" and spec[0] == "home_workout":  # R-158 am.3: a strength / cardio move never starts cold
+        text += "\n\n" + sedi_copy.t("move.warmup.remind", lang)
     return text + ("\n\n" + sedi_copy.t("move.answer.close", lang) if close else "")
 
 
@@ -245,10 +249,26 @@ def list_reply(message: str, lang: str) -> Optional[str]:
     return sedi_copy.t("move.list.head", lang) + "\n" + "\n".join(lines) + "\n\n" + sedi_copy.t("move.list.tail", lang)
 
 
+_WARM = re.compile(r"(?:گرم کردن|گرم کنم|گرم بشم|گرم شدن|گرم کنیم|warm up|warmup|warming up|احماء|إحماء|اسخن|تسخین)")
+_WARM_NOT = re.compile(r"(?:غذا|شام|ناهار|صبحانه|آب|اب |چای|نان|سوپ|food|water|meal|soup|dinner|lunch|tea|طعام|(?<![\w])الماء)")
+_WARM_ASK = re.compile(r"(?:چطور|چگونه|چجور|چه جور|طرز|نحوه|روش|آموزش|اموزش|یاد|توضیح|بگو|چیست|چیه|چی |چه |لازم|باید|مهم|\bhow\b|\bwhat\b|explain|should|need|\bwhy\b|کیف|كيف|اشرح|علمني|لماذا|ما هو|[?؟])", re.I)
+
+
+def warmup_reply(message: str, lang: str) -> Optional[str]:
+    """R-158 am.3: a question about warming the body up before exercise -> the explained five-minute warm-up (why + steps + the gentle variant)."""
+    f = _fold(message)
+    if not _WARM.search(f) or _WARM_NOT.search(f) or not _WARM_ASK.search(f):
+        return None
+    return sedi_copy.t("warmup.answer", lang)
+
+
 def handle(db: Any, user_id: int, message: str, lang: str) -> Optional[str]:
     """«How do I do a plank / push-up / ...?» -> the library answer; «شنا» alone with a how-question -> ONE question (pool or push-up).
     None = not a how-to question about a library move (the normal conversation goes on)."""
     text = " ".join(str(message or "").split())
+    warm = warmup_reply(text, lang) if text else None
+    if warm:
+        return warm
     if text and not _HOW.search(_fold(text)):
         return list_reply(text, lang)  # «which home / physiotherapy moves do you know?»
     if not text:
