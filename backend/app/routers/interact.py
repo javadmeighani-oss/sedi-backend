@@ -453,7 +453,7 @@ async def chat(
 
             _today_text = _today_chat(db, user.id, message, response_language)
             if _today_text:
-                override = ChatResponseOverride(assistant_message=_today_text)
+                override = ChatResponseOverride(assistant_message=_today_text, links=list(getattr(_today_text, "links", None) or []) or None)
         if override is not None:
             mem_obj = None
             try:
@@ -480,6 +480,16 @@ async def chat(
                 expire_relationship_discovery_marker_on_early_return(db, user.id)
             except Exception:
                 pass
+            _override_links = None
+            if override.links:  # R-158 am.2: the move's pictures / videos below the bubble (also kept with the stored turn for the history view)
+                try:
+                    from backend.app.services.i5.provider_links import reply_with_links
+                    from backend.app.services.i7.governed_raw import attach_reply_links
+
+                    _override_text, _override_links = reply_with_links(override.assistant_message, override.links, payload.supports_links, response_language)
+                    attach_reply_links(db, user_id=user.id, sedi_response=override.assistant_message.strip(), links=list(override.links))
+                except Exception:  # noqa: BLE001
+                    _override_links = None
             return InteractionResponse(
                 message=override.assistant_message,
                 language=response_language,
@@ -490,6 +500,7 @@ async def chat(
                 continued_from_notification=continued_from_notification or None,
                 source_notification_id=response_source_notification_id,
                 conversation_id=response_conversation_id,
+                links=_override_links,
             )
 
         # Section 15-I1/I4: connected orchestration gateway (always invoked).

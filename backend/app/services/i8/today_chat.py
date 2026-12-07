@@ -58,6 +58,27 @@ _ASK_TODAY = re.compile(
 )
 
 
+class LinkedText(str):
+    """A chat reply that also carries cards (R-158 am.2: pictures / videos of the explained move, each shown in its own bubble with a blue link)."""
+
+    links: list = []
+
+
+def _with_media(db, user_id: int, message: str, reply: str, lang: str):
+    try:
+        from backend.app.services.i5 import exercise_media as em
+        from backend.app.services.i8 import move_library as ml
+
+        links = em.media_links(db, ml.media_targets(db, user_id, message), lang)
+        if links:
+            out = LinkedText(reply)
+            out.links = links
+            return out
+    except Exception:  # noqa: BLE001 - media is an extra
+        pass
+    return reply
+
+
 def _is_report(text: str) -> bool:
     return (bool(_PAST.search(text)) and not _OTHER.search(text) and not _NOT_REPORT.search(text)
             and "?" not in text and "؟" not in text)
@@ -80,7 +101,7 @@ def handle(db, user_id: Optional[int], message: str, language: Optional[str]) ->
 
         how_to = ml.handle(db, int(user_id), text, lang)  # R-158: «how do I do a plank / push-up?» - the library answer (steps, mistake, easier version, care for a known sore area)
         if how_to:
-            return how_to
+            return _with_media(db, int(user_id), text, how_to, lang)
         from backend.app.services.i8 import programme_interview as pi
 
         interview = pi.handle(db, int(user_id), text, lang)  # R-149: a programme is built WITH the user, by questions (I6 draft, real reminders, the card on the Lifestyle icon)

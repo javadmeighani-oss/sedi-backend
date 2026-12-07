@@ -1379,6 +1379,12 @@ def run_weekly_scheduled_job(
 
             # R-044 step 1: controlled link discovery first (flag-gated, never breaks the run).
             maybe_run_link_discovery(session, loaded_models, http_get=live_http_get)
+            try:  # R-158 am.2: the weekly growth of the exercise picture / video library (own flags, default OFF, fail-open)
+                from backend.app.services.i5.exercise_media import maybe_run_weekly_growth
+
+                maybe_run_weekly_growth(session)
+            except Exception:  # noqa: BLE001
+                pass
             resolved = resolve_weekly_candidates(session, loaded_models)
         run_key, start, end, cfg_hash = build_scheduled_logical_identity(
             candidates=resolved, now=now

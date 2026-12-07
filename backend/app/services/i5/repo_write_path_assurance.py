@@ -259,6 +259,11 @@ PATH_CLASSIFICATION: dict[str, tuple[str, str, str]] = {
         "PRODUCTION_REACHABLE",
         "Catalog-12 derived-knowledge one-shot persist; weekly not joined",
     ),
+    "app/services/i5/exercise_media.py": (
+        "SPECIALIZED_CANONICAL_WRITER",
+        "PRODUCTION_REACHABLE",
+        "R-158 am.2: approved exercise video / picture references kept as NOT_ELIGIBLE pointers (physio = clinical_review PENDING), flags SEDI_EXERCISE_MEDIA_ENABLED + SEDI_EXERCISE_LIBRARY_GROWTH_ENABLED",
+    ),
     "app/services/i5/health_research_store.py": (
         "SPECIALIZED_CANONICAL_WRITER",
         "PRODUCTION_REACHABLE",

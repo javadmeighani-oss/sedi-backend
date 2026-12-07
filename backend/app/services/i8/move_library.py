@@ -262,6 +262,14 @@ def warmup_reply(message: str, lang: str) -> Optional[str]:
     return sedi_copy.t("warmup.answer", lang)
 
 
+def media_targets(db: Any, user_id: int, message: str) -> list:
+    """The library moves a how-to / warm-up reply was about - the pictures and videos of these are shown below it (R-158 am.2)."""
+    text = " ".join(str(message or "").split())
+    if warmup_reply(text, "en"):
+        return ["march_in_place", "arm_circles"]
+    return find_moves(text, db, user_id) if text and _HOW.search(_fold(text)) else []
+
+
 def handle(db: Any, user_id: int, message: str, lang: str) -> Optional[str]:
     """«How do I do a plank / push-up / ...?» -> the library answer; «شنا» alone with a how-question -> ONE question (pool or push-up).
     None = not a how-to question about a library move (the normal conversation goes on)."""
