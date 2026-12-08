@@ -283,6 +283,9 @@ _NONE = re.compile(r"^\W*(?:ندارم|نه|خیر|نیست|هیچ(?:ی)?|no|non
 _PAIN = re.compile(r"(?:درد|آسیب|زانو|کمر|گردن|شانه|مچ|دیسک|جراحی|\bpain|injur|\bknee|\bback\b|\bneck\b|\bshoulder|surgery|ألم|اصابة|إصابة|ركبة|ظهر|رقبة)", re.I)
 
 
+_LIGHT_WORDS = re.compile(r"(?:سبک|ساده|آسان|اسان|ملایم|روزانه|\blight\b|\beasy\b|\bsimple\b|\bgentle\b|\bdaily\b|\bcasual\b|خفيف|بسيط|سهل|لطيف|يومي)", re.I)
+
+
 def parse_kind(text: str) -> Optional[tuple]:
     """(kind, activity|None): own / physio / gym / home / sport (+ the sport) / walking."""
     from backend.app.services.i8 import body_model as bm
@@ -303,6 +306,8 @@ def parse_kind(text: str) -> Optional[tuple]:
         return ("home", None)
     if re.search(r"(?:پیاده|\bwalk|المشي|مشي)", t) or activity in ("walking", "brisk_walking"):
         return ("walking", None)
+    if _LIGHT_WORDS.search(t):
+        return ("home", None)  # R-162 pilot: «a light / simple / daily programme» names no place - the plain home session is the default, never a re-asked question
     return None
 
 
@@ -1065,6 +1070,11 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
             progressed = bool(eng.extract_extra(text, a, NUTRITION_EXTRACTORS, skip=(slot,)))
     if slot == "kind" and not value and not a.get("kind") and draft["domain"] == "exercise" and (a.get("focus") or a.get("goal")):
         a["kind"], value = "home", True  # «تقویت کمر و پا» names no place: a home session is the default
+    if slot == "kind" and not a.get("kind") and progressed and draft["domain"] == "exercise":
+        a["kind"], value = "home", True  # R-162 pilot: the reply gave other facts («daily» = every day) but no place: a home session, never the same question again
+    if (value or progressed) and _next_slot(draft) == slot and not value:
+        progressed = False  # the engine would ask the SAME question word for word: that is a re-ask (below), not progress
+        _write(db, user_id, draft)  # what the reply did give stays in the draft
     if value or progressed:
         draft["tries"] = {}
         _why("CONTINUE:" + str(slot))
