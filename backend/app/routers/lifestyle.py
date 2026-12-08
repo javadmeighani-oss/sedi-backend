@@ -443,6 +443,15 @@ class ProgrammeDoneRequest(BaseModel):
     channel: str = Field("schedule", description="chat | notification | schedule")
 
 
+class ProgrammeSkipRequest(BaseModel):
+    """«I did NOT do this item today» + the bounded reason (no_time | tired | pain | too_hard | other)."""
+
+    model_config = ConfigDict(extra="forbid")
+    item: str = Field(..., max_length=16)
+    reason: str = Field(..., max_length=12)
+    channel: str = Field("schedule", description="chat | notification | schedule")
+
+
 class ProgrammeStatusRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     status: str = Field(..., max_length=12, description="active | paused | done | archived")
@@ -529,6 +538,41 @@ def lifestyle_programme_done(
     card = pg.find(db, auth_user.id, programme_id)
     return APIResponse(ok=True, data={"report": result.get("report"), "line": pg.feedback_line(payload.feedback, lang) if payload.feedback else "",
                                       "programme": pg.view(db, auth_user.id, card, lang=lang) if card else None})
+
+
+@router.post("/programmes/{programme_id}/skip", response_model=APIResponse)
+def lifestyle_programme_skip(
+    programme_id: str,
+    payload: ProgrammeSkipRequest,
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """R-159: «not done» with the reason - on the card, in the ledger, in I7; pain / too hard also adjust tomorrow's load."""
+    from backend.app.services.i8 import programmes as pg
+
+    lang = (getattr(auth_user, "preferred_language", None) or "fa")
+    try:
+        result = pg.record_skip(db, auth_user.id, programme_id, payload.item, payload.reason, channel=payload.channel, lang=lang)
+    except Exception as exc:  # noqa: BLE001 - mapped below
+        return _programme_error(exc)
+    return APIResponse(ok=True, data={"line": result["line"], "programme": pg.view(db, auth_user.id, result["programme"], lang=lang)})
+
+
+@router.get("/programmes/{programme_id}/nutrition", response_model=APIResponse)
+def lifestyle_programme_nutrition(
+    programme_id: str,
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """R-160: the food suggestions that go with this exercise programme - a light bite BEFORE and a recovery bite AFTER the session."""
+    from backend.app.services.i8 import programme_nutrition as pn
+    from backend.app.services.i8 import programmes as pg
+
+    lang = (getattr(auth_user, "preferred_language", None) or "fa")
+    card = pg.find(db, auth_user.id, programme_id)
+    if card is None:
+        raise HTTPException(status_code=404, detail="PROGRAMME_NOT_FOUND")
+    return APIResponse(ok=True, data=pn.pairing(db, auth_user.id, card, lang))
 
 
 @router.patch("/programmes/{programme_id}", response_model=APIResponse)

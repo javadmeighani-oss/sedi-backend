@@ -7154,6 +7154,34 @@
         "title": "ProgrammeFeedbackRequest",
         "type": "object"
       },
+      "ProgrammeSkipRequest": {
+        "additionalProperties": false,
+        "description": "«I did NOT do this item today» + the bounded reason (no_time | tired | pain | too_hard | other).",
+        "properties": {
+          "channel": {
+            "default": "schedule",
+            "description": "chat | notification | schedule",
+            "title": "Channel",
+            "type": "string"
+          },
+          "item": {
+            "maxLength": 16,
+            "title": "Item",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 12,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "reason"
+        ],
+        "title": "ProgrammeSkipRequest",
+        "type": "object"
+      },
       "ProgrammeStatusRequest": {
         "additionalProperties": false,
         "properties": {
@@ -16329,6 +16357,54 @@
         ]
       }
     },
+    "/lifestyle/programmes/{programme_id}/nutrition": {
+      "get": {
+        "description": "R-160: the food suggestions that go with this exercise programme - a light bite BEFORE and a recovery bite AFTER the session.",
+        "operationId": "lifestyle_programme_nutrition_lifestyle_programmes__programme_id__nutrition_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "programme_id",
+            "required": true,
+            "schema": {
+              "title": "Programme Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Programme Nutrition",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      }
+    },
     "/lifestyle/programmes/{programme_id}/progress": {
       "get": {
         "description": "R-148: the chart OF THIS programme (done vs planned sessions, energy / minutes or intake, weekly + monthly percent, feedback counts).",
@@ -16384,6 +16460,64 @@
           }
         ],
         "summary": "Lifestyle Programme Progress",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      }
+    },
+    "/lifestyle/programmes/{programme_id}/skip": {
+      "post": {
+        "description": "R-159: «not done» with the reason - on the card, in the ledger, in I7; pain / too hard also adjust tomorrow's load.",
+        "operationId": "lifestyle_programme_skip_lifestyle_programmes__programme_id__skip_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "programme_id",
+            "required": true,
+            "schema": {
+              "title": "Programme Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgrammeSkipRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Programme Skip",
         "tags": [
           "Lifestyle Data"
         ]

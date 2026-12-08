@@ -3228,6 +3228,56 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'برنامج «{title}»: أُنجز {percent}٪ هذا الأسبوع.',
         'en': 'Programme "{title}": {percent}% done this week.',
     },
+    'programme.skip.no_time': {
+        'fa': 'ثبت شد. فردا جای کوتاه‌تری برایش پیدا می‌کنیم؛ همین که خبر دادی کافی است.',
+        'ar': 'تم التسجيل. غدًا نجد له وقتًا أقصر؛ يكفي أنك أخبرتني.',
+        'en': 'Noted. Tomorrow we will find a shorter slot for it; telling me is enough.',
+    },
+    'programme.skip.tired': {
+        'fa': 'ثبت شد. امروز استراحت کن؛ فردا با بار سبک‌تر ادامه می‌دهیم.',
+        'ar': 'تم التسجيل. ارتح اليوم؛ وغدًا نكمل بحمل أخف.',
+        'en': 'Noted. Rest today; tomorrow we continue with a lighter load.',
+    },
+    'programme.skip.pain': {
+        'fa': 'ثبت شد. اگر درد یا سرگیجه داری، تمرین را متوقف کن و استراحت کن. اگر ادامه پیدا کرد یا شدید بود، به پزشک مراجعه کن.',
+        'ar': 'تم التسجيل. إذا شعرت بألم أو دوار فأوقف التمرين واسترح. وإن استمر أو اشتد فراجع الطبيب.',
+        'en': 'Noted. If you feel pain or dizziness, stop and rest. If it continues or is severe, see a doctor.',
+    },
+    'programme.skip.too_hard': {
+        'fa': 'ثبت شد. این حرکت را برایت سبک‌تر می‌کنم و فردا آسان‌تر شروع می‌کنیم.',
+        'ar': 'تم التسجيل. سأخفف هذه الحركة لك ونبدأ غدًا بشكل أسهل.',
+        'en': 'Noted. I will make this move lighter for you and start easier tomorrow.',
+    },
+    'programme.skip.other': {
+        'fa': 'ثبت شد. هر وقت خواستی بگو چه شد تا برنامه را با تو هماهنگ کنم.',
+        'ar': 'تم التسجيل. أخبرني متى شئت ما حدث لأنسّق البرنامج معك.',
+        'en': 'Noted. Tell me what happened whenever you like and I will fit the programme to you.',
+    },
+    'programme.skip.reason.no_time': {'fa': 'وقت نداشتی', 'ar': 'لم يكن لديك وقت', 'en': 'you had no time'},
+    'programme.skip.reason.tired': {'fa': 'خسته بودی', 'ar': 'كنت متعبًا', 'en': 'you were tired'},
+    'programme.skip.reason.pain': {'fa': 'درد داشتی', 'ar': 'شعرت بألم', 'en': 'you felt pain'},
+    'programme.skip.reason.too_hard': {'fa': 'حرکت سخت بود', 'ar': 'كانت الحركة صعبة', 'en': 'the move was too hard'},
+    'programme.skip.reason.other': {'fa': 'دلیل دیگری داشتی', 'ar': 'لسبب آخر', 'en': 'for another reason'},
+    'programme.summary.skipped': {
+        'fa': 'آخرین جلسهٔ نشده‌ی برنامهٔ «{title}»: {reason}.',
+        'ar': 'آخر جلسة لم تُنفَّذ من برنامج «{title}»: {reason}.',
+        'en': 'The last skipped session of programme "{title}": {reason}.',
+    },
+    'programme.nutrition.before.tip': {
+        'fa': 'یک ساعت تا نیم‌ساعت پیش از تمرین یک میان‌وعدهٔ سبک بخور تا انرژی داشته باشی.',
+        'ar': 'تناول وجبة خفيفة قبل التمرين بنصف ساعة إلى ساعة لتحصل على الطاقة.',
+        'en': 'Eat a light bite thirty to sixty minutes before the session so you have energy.',
+    },
+    'programme.nutrition.after.tip': {
+        'fa': 'تا یک ساعت بعد از تمرین یک میان‌وعده با پروتئین بخور تا عضله‌ها بازسازی شوند.',
+        'ar': 'تناول خلال ساعة بعد التمرين وجبة خفيفة فيها بروتين لتعيد العضلات بناءها.',
+        'en': 'Within an hour after the session have a snack with protein so the muscles can recover.',
+    },
+    'programme.nutrition.ask_allergy': {
+        'fa': 'قبل از پیشنهاد خوراکی بگو: به غذا یا خوراکی خاصی آلرژی داری؟',
+        'ar': 'قبل أن أقترح الطعام أخبرني: هل لديك حساسية من طعام معين؟',
+        'en': 'Before I suggest foods, tell me: do you have an allergy to any food?',
+    },
     'programme.summary.new': {
         'fa': 'برنامهٔ «{title}» تازه شروع شده است.',
         'ar': 'برنامج «{title}» بدأ للتو.',
