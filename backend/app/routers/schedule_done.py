@@ -75,6 +75,12 @@ def _mark_event(db: Session, user: models.User, body: ScheduleDoneIn, zone) -> t
         ev.status = "completed" if body.done else "scheduled"
         ev.updated_at = datetime.utcnow()
     user_done.record(db, user.id, kind="event", ref_id=ev.id, day=day, hhmm=None, domain=domain, done=body.done)
+    # Codex P2: only today's occurrence ticks the programme (a ticked past day must not credit today's account).
+    if body.done and str(ev.notes or "").startswith("programme:") and day == datetime.now(zone).date():
+        db.flush()
+        from backend.app.services.i8 import programmes as pg  # R-162: a programme reminder ticked on the schedule page ticks the programme too
+
+        pg.tick_from_event_notes(db, user.id, ev.notes, done=True, channel="schedule")
     return user_done.occurrence_id("event", ev.id, day), domain
 
 

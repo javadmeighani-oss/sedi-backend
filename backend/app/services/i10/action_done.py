@@ -173,14 +173,31 @@ def complete(db: Session, user_id: int, target: Target, *, source: str = "USER_T
         if target.kind == "plan":
             # the I8 owner commits its own work (record_review / completion): it must not run inside a savepoint (Codex P2 PR #147)
             return _complete_plan(db, user_id, target.original)
+        if target.kind == "event":
+            with db.begin_nested():
+                ok = _complete_event(db, user_id, target.original)
+            if ok:
+                _tick_programme(db, user_id, target.original, True, None)  # R-162: outside the savepoint - the I8 owner commits its own work
+            return ok
         with db.begin_nested():
             if target.kind == "medication":
                 return _complete_medication(db, user_id, target.original, source)
-            if target.kind == "event":
-                return _complete_event(db, user_id, target.original)
     except Exception:
         logger.exception("[R-070] done not recorded")
     return False
+
+
+def _tick_programme(db: Session, user_id: int, original: models.Notification, done: bool, reason: Optional[str]) -> None:
+    """R-162: a reminder that belongs to a nutrition / exercise programme (marker in the event notes) also ticks the programme: card, chart, ledger, I7."""
+    try:
+        ev = _event_of(db, user_id, original)
+        if ev is None or not str(ev.notes or "").startswith("programme:"):
+            return
+        from backend.app.services.i8 import programmes as pg
+
+        pg.tick_from_event_notes(db, user_id, ev.notes, done=done, reason=reason, channel="notification")
+    except Exception:
+        logger.exception("[R-162] programme tick failed")
 
 
 def mark_not_done(db: Session, user_id: int, target: Target, reason: Optional[str]) -> bool:
@@ -220,6 +237,8 @@ def mark_not_done(db: Session, user_id: int, target: Target, reason: Optional[st
                     db, user_id, kind="event", ref_id=int(ev.id), day=_event_day(db, user_id, ev), hhmm=None,
                     domain=user_done.domain_for("event", ev.event_type, ev.event_domain), reason=reason,
                 )
+        if target.kind == "event":
+            _tick_programme(db, user_id, original, False, reason)  # R-162: the programme step gets the same «not done» + reason
         return True
     except Exception:
         logger.exception("[R-070] not-done not recorded")

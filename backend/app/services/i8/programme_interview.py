@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import uuid
 from datetime import datetime, timedelta
 from typing import Any, Optional
 
@@ -36,7 +37,7 @@ QUESTION = {"kind": "programme.ix.kind", "own": "programme.ix.own", "athlete": "
             "minutes": "programme.ix.minutes", "time": "programme.ix.time", "limit": "programme.ix.limit", "n_goal": "programme.ix.n.goal",
             "meals": "programme.ix.n.meals", "avoid": "programme.ix.n.avoid", "times": "programme.ix.n.times", "allergies": "today.energy.ask.allergies",
             "clearance": "programme.ix.clearance"}
-_OUR_KEYS = ("programme.ix.kind", "programme.ix.own", "programme.ix.athlete", "programme.ix.goal", "programme.ix.days", "programme.ix.minutes", "programme.ix.clearance",
+_OUR_KEYS = ("programme.ix.scope", "programme.ix.kind", "programme.ix.own", "programme.ix.athlete", "programme.ix.goal", "programme.ix.days", "programme.ix.minutes", "programme.ix.clearance",
              "programme.ix.time", "programme.ix.limit", "programme.ix.n.goal", "programme.ix.n.meals", "programme.ix.n.avoid", "programme.ix.n.times",
              "programme.ix.propose.exercise", "programme.ix.propose.nutrition", "programme.ix.name.ask", "programme.ix.reask", "programme.ix.n.condition",
              "today.energy.ask.allergies")
@@ -84,6 +85,11 @@ _FA_INTENT = re.compile(r"(?:می ?خوا(?:ه|ا)م|میخوام|بساز|بچ�
 _FA_PROGRAMME = re.compile(r"(?:برنامه|پلن|رژیم)")
 _FA_EXERCISE = re.compile(r"(?:ورزش|تمرین|حرکات|باشگاه|فیزیوتراپی)")
 _ASKING = re.compile(r"(?:بدانم|بدونم|بپرسم|بفهمم|توضیح بده)")
+_FITNESS_WORD = re.compile(r"(?:تناسب اندام|فیتنس|\bfitness\b|لیاقة|لياقة|لياقه)")
+_MERGE_WORD = re.compile(r"(?:ادغام|هر دو|هردو|با هم|همزمان|توام|\bboth\b|\btogether\b|\bcombined\b|\bmerged\b|معا\b|كلاهما|الاثنين|دمج)")
+_SCOPE_BOTH = re.compile(r"(?:هر دو|هردو|ادغام|با هم|همزمان|توام|\bboth\b|\btogether\b|\bcombined\b|\bmerged?\b|كلاهما|الاثنين|معا\b|دمج)")
+_SCOPE_NUTRITION = re.compile(r"(?:غذا|تغذیه|رژیم|\bnutrition|\bdiet\b|\bmeal|غذائ|تغذية|وجبات|اكل)")
+_SCOPE_EXERCISE = re.compile(r"(?:ورزش|تمرین|باشگاه|فیزیوتراپی|\bexercise|\bworkout|\btraining|\bgym\b|رياض|تمرين|تمارين)")
 
 
 def fold(text: Any) -> str:
@@ -105,6 +111,10 @@ def start_domain(text: str) -> Optional[str]:
         return None
     ex = _EXERCISE_WORD.search(t) or _FA_EXERCISE.search(f)
     nu = _NUTRITION_WORD.search(t)
+    if ex and nu and _MERGE_WORD.search(f):
+        return "both"  # R-162: «a nutrition and exercise programme together» builds the exercise part, then the nutrition part, as ONE merged plan
+    if _FITNESS_WORD.search(f) and not (ex or nu):
+        return "fitness"  # R-162: the Fitness box's plain wish - Sedi first asks which programme the user wants
     if ex and not nu:
         return "exercise"
     if nu and not ex:
@@ -561,7 +571,7 @@ def _session_items(a: dict, lang: str) -> list:
     for move_id, activity, sets, reps in picked:
         real_reps = max(5, int(reps * 0.75)) if gentle else reps  # Codex P2: the note states the SAME load as the structured item
         items.append({"activity": activity, "days": strength_days, "sets": sets, "reps": real_reps, "minutes": _MOVE_MIN,
-                      "time": None, "note": ml.note(move_id, lang, sets, real_reps)})
+                      "time": None, "note": ml.note(move_id, lang, sets, real_reps), "move": move_id})
     items.append({"activity": "stretching", "days": days, "minutes": _COOL_MIN, "time": None, "note": sedi_copy.t("programme.move.cool_down", lang)})
     return items
 
@@ -592,7 +602,7 @@ def _physio_items(a: dict, lang: str) -> list:
     for n, mid in enumerate(picked):
         activity, _kind, sets, reps = ml.MOVES[mid][0], ml.MOVES[mid][1], ml.MOVES[mid][2], ml.MOVES[mid][3]
         items.append({"activity": activity, "days": days, "sets": sets, "reps": reps, "minutes": _PHYSIO_MOVE_MIN, "time": None,
-                      "note": ml.note(mid, lang, sets, reps)})
+                      "note": ml.note(mid, lang, sets, reps), "move": mid})
     return items
 
 
@@ -870,7 +880,11 @@ def _propose(db: Any, user_id: int, draft: dict, lang: str, *, prefix: str = "")
         if not items:
             _clear(db, user_id)
             return None
-    draft["proposal"] = {"kind": kind, "items": items, "name": _suggested_name(domain, lang), "note": note.strip()}
+    name = _suggested_name(domain, lang)
+    bundle = draft.get("bundle") or {}
+    if domain == "nutrition" and bundle.get("title"):
+        name = sedi_copy.t("programme.bundle.nutrition.name", lang, title=bundle["title"])  # the nutrition part carries the merged plan's name
+    draft["proposal"] = {"kind": kind, "items": items, "name": name, "note": note.strip()}
     draft["await"] = "name"
     _write(db, user_id, draft)
     return prefix + sedi_copy.t(f"programme.ix.propose.{domain}", lang, lines=_proposal_lines(domain, items, lang), note=note, name=draft["proposal"]["name"])
@@ -882,8 +896,9 @@ def _create(db: Any, user_id: int, draft: dict, name: str, lang: str) -> Optiona
 
     domain, proposal = draft["domain"], draft["proposal"]
     try:
+        bundle = draft.get("bundle") or {}
         programme = pg.create_programme(db, user_id, domain=domain, kind=proposal["kind"], title=name, items=proposal["items"], source="chat",
-                                        note=proposal.get("note") or None)
+                                        note=proposal.get("note") or None, group=bundle.get("group"))
     except pg.ProgrammeError as exc:
         if exc.args and exc.args[0] in ("GOAL_NOT_ALLOWED", "EATING_DISORDER_SIGNAL") and proposal["kind"] in ("weight_loss", "weight_gain"):
             draft["a"]["goal"] = "maintain"  # the guard of the energy owner: the same budget that refuses the goal proposes keeping the weight
@@ -909,8 +924,22 @@ def _create(db: Any, user_id: int, draft: dict, name: str, lang: str) -> Optiona
                    "reminders": reminders, "day": programme.get("created_day")}, "chat")
     except Exception:  # noqa: BLE001
         logger.info("programme_created_event_failed")
+    saved = sedi_copy.t("programme.ix.saved", lang, name=name, reminders=sedi_copy.t("programme.ix.saved.reminders", lang) if reminders else "")
+    bundle = draft.get("bundle") or {}
+    if domain == "exercise" and bundle.get("group") and not bundle.get("title"):
+        # R-162: the merged plan - the exercise part is saved, now its nutrition part is built the same way (same group, name derived from this one)
+        try:
+            nxt = {"domain": "nutrition", "a": {}, "tries": {}, "bundle": {"group": bundle["group"], "title": name}}
+            known = _prefill(db, user_id, nxt, lang)
+            nxt["await"] = _next_slot(nxt) or "goal"
+            _write(db, user_id, nxt)
+            ask = _ask(db, user_id, nxt, lang, prefix=known)
+            if ask:
+                return saved + "\n\n" + sedi_copy.t("programme.ix.bundle.next", lang) + "\n\n" + ask
+        except Exception:  # noqa: BLE001 - the exercise part exists; the nutrition part can be asked for again in chat
+            logger.info("programme_bundle_next_failed")
     _clear(db, user_id)
-    return sedi_copy.t("programme.ix.saved", lang, name=name, reminders=sedi_copy.t("programme.ix.saved.reminders", lang) if reminders else "")
+    return saved
 
 
 def _clean_name(text: str) -> Optional[str]:
@@ -925,6 +954,8 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
     from backend.app.services.i8 import energy_intake as ei
 
     slot, a = draft.get("await"), draft.setdefault("a", {})
+    if slot == "scope" or draft.get("domain") == "fitness":
+        return _answer_scope(db, user_id, draft, text, lang)
     if slot == "name":
         if _NO.match(text):
             return _q("programme.ix.name.ask", lang)
@@ -1048,6 +1079,47 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
     return None
 
 
+def _begin(db: Any, user_id: int, domain: str, text: str, lang: str, bundle: Optional[dict] = None) -> Optional[str]:
+    """A fresh interview of one domain (a half-done one is replaced, never mixed); ``bundle`` ties the programme to a merged fitness plan (R-162)."""
+    draft = {"domain": domain, "a": {}, "tries": {}}
+    if bundle:
+        draft["bundle"] = bundle
+    known = _prefill(db, user_id, draft, lang)
+    if domain == "exercise":
+        _absorb(text, draft["a"])
+    else:
+        eng.extract_extra(text, draft["a"], NUTRITION_EXTRACTORS)
+    if domain == "exercise":
+        kind = parse_kind(text)
+        if kind:  # a wish that already names the kind («برنامهٔ باشگاه») needs no «which kind» question
+            draft["a"]["kind"] = kind[0]
+            if kind[1]:
+                draft["a"]["activity"] = kind[1]
+    draft["await"] = _next_slot(draft) or ("kind" if domain == "exercise" else "goal")
+    _write(db, user_id, draft)  # raises without memory consent: then there is no store for the programme either -> normal chat
+    return _ask(db, user_id, draft, lang, prefix=known)
+
+
+def _answer_scope(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optional[str]:
+    """R-162: the answer to «which programme?» - nutrition, exercise (simple or professional is asked next) or BOTH merged into one plan."""
+    f = fold(text)
+    both = bool(_SCOPE_BOTH.search(f))
+    nu, ex = bool(_SCOPE_NUTRITION.search(f)), bool(_SCOPE_EXERCISE.search(f))
+    if both or (nu and ex):
+        return _begin(db, user_id, "exercise", text, lang, bundle={"group": uuid.uuid4().hex[:12], "title": None})
+    if nu:
+        return _begin(db, user_id, "nutrition", text, lang)
+    if ex:
+        return _begin(db, user_id, "exercise", text, lang)
+    tries = draft.setdefault("tries", {})
+    tries["scope"] = int(tries.get("scope", 0)) + 1
+    if tries["scope"] > 2:
+        _clear(db, user_id)
+        return None
+    _write(db, user_id, draft)
+    return _q("programme.ix.scope", lang)
+
+
 def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[str]:
     """Sedi's next interview turn, or None (not an interview turn / unclear / error / no memory consent): the normal answer then runs."""
     try:
@@ -1060,22 +1132,14 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
         if domain and draft and draft.get("await") and draft.get("domain") == domain:
             domain = None  # D-731: the same wish while the interview is open CONTINUES it (never restarts, never asks again what it already has)
             _why("SAME_WISH_CONTINUES")
+        if domain == "fitness":  # R-162: the Fitness box's wish - first ask which programme (nutrition / exercise / both merged)
+            draft = {"domain": "fitness", "a": {}, "tries": {}, "await": "scope"}
+            _write(db, user_id, draft)
+            return _q("programme.ix.scope", lang)
         if domain:  # a fresh request of ANOTHER kind starts a fresh interview (a half-done one is replaced, never mixed)
-            draft = {"domain": domain, "a": {}, "tries": {}}
-            known = _prefill(db, user_id, draft, lang)
-            if domain == "exercise":
-                _absorb(text, draft["a"])
-            else:
-                eng.extract_extra(text, draft["a"], NUTRITION_EXTRACTORS)
-            if domain == "exercise":
-                kind = parse_kind(text)
-                if kind:  # a wish that already names the kind («برنامهٔ باشگاه») needs no «which kind» question
-                    draft["a"]["kind"] = kind[0]
-                    if kind[1]:
-                        draft["a"]["activity"] = kind[1]
-            draft["await"] = _next_slot(draft) or ("kind" if domain == "exercise" else "goal")
-            _write(db, user_id, draft)  # raises without memory consent: then there is no store for the programme either -> normal chat
-            return _ask(db, user_id, draft, lang, prefix=known)
+            if domain == "both":
+                return _begin(db, user_id, "exercise", text, lang, bundle={"group": uuid.uuid4().hex[:12], "title": None})
+            return _begin(db, user_id, domain, text, lang)
         if not draft or not draft.get("await"):
             return None
         if not (_asked(_previous_reply(db, user_id)) or _on_topic(text)):
