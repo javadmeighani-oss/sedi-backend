@@ -149,8 +149,18 @@ def _clean_exercise_item(raw: Any, index: int) -> dict:
     time = raw.get("time")
     if time not in (None, "") and _valid_hhmm(time) is None:
         raise ProgrammeError("TIME_INVALID")
-    return {"key": f"i{index + 1}", "activity": activity, "days": _days(raw.get("days")), "time": _valid_hhmm(time),
+    item = {"key": f"i{index + 1}", "activity": activity, "days": _days(raw.get("days")), "time": _valid_hhmm(time),
             "sets": sets, "reps": reps, "minutes": total, "note": _clip(raw.get("note"), MAX_TEXT) or None}
+    move = str(raw.get("move") or "").strip()
+    if move:  # R-162: the library move behind the step, so the card can show HOW to do it (unknown ids are dropped, never an error)
+        try:
+            from backend.app.services.i8 import move_library as ml
+
+            if move in ml.MOVES:
+                item["move"] = move
+        except Exception:  # noqa: BLE001
+            pass
+    return item
 
 
 def _clean_nutrition_item(raw: Any, index: int, allergens: set) -> dict:
@@ -198,7 +208,7 @@ def _guard_goal(db: Session, user_id: int, kind: str, today: date) -> None:
 
 def create_programme(db: Session, user_id: int, *, domain: str, kind: str, title: str, items: list, source: str = "chat",
                      label: Optional[str] = None, note: Optional[str] = None, safety_cleared: bool = False,
-                     now: Optional[datetime] = None) -> dict:
+                     now: Optional[datetime] = None, group: Optional[str] = None) -> dict:
     """Validate and store ONE programme (the conversation layer's door). A second call with the same domain + kind + title REPLACES it
     (its id, creation day and feedback history stay). Raises :class:`ProgrammeError`; consent errors propagate from the I6 write."""
     if domain not in DOMAINS:
@@ -239,7 +249,8 @@ def create_programme(db: Session, user_id: int, *, domain: str, kind: str, title
     programme = {"id": same["id"] if same else uuid.uuid4().hex[:12], "domain": domain, "kind": kind, "title": title, "label": label,
                  "status": "active", "source": source, "note": _clip(note, MAX_TEXT) or None, "items": clean,
                  "created_day": same.get("created_day") if same else day.isoformat(), "created_at": same.get("created_at") if same else stamp,
-                 "updated_at": stamp, "feedback": list(same.get("feedback") or []) if same else []}
+                 "updated_at": stamp, "feedback": list(same.get("feedback") or []) if same else [],
+                 "group": (_clip(group, 40) or None) if group else (same.get("group") if same else None)}  # R-162: programmes of one merged fitness plan share a group
     programmes = [p for p in programmes if p.get("id") != programme["id"]] + [programme]
     _write(db, user_id, {"v": 1, "items": programmes})
     return programme
@@ -376,6 +387,13 @@ def record_done(db: Session, user_id: int, programme_id: str, item_key: str, *, 
     item = next((i for i in programme.get("items") or [] if i.get("key") == item_key), None)
     if item is None:
         raise ProgrammeError("ITEM_NOT_FOUND")
+    day_now = _today(db, user_id, now)
+    if any(r.get("item") == item_key for r in _done_rows(db, user_id, programme, day_now, day_now)):
+        # R-162: the same item is ticked once a day, whoever ticks it first (the app, the chat or the notification) - never counted twice
+        out = {"report": None, "already": True}
+        if feedback:
+            out.update(add_feedback(db, user_id, programme_id, feedback, item_key=item_key, channel=channel, now=now))
+        return out
     extra = {"programme_id": programme_id, "item": item_key}
     try:
         if programme["domain"] == "exercise":
@@ -405,6 +423,113 @@ def record_done(db: Session, user_id: int, programme_id: str, item_key: str, *, 
             pass
     if feedback:
         out.update(add_feedback(db, user_id, programme_id, feedback, item_key=item_key, channel=channel, now=now))
+    return out
+
+
+# --------------------------------------------------------------------------------------------------------------------------- ticks from the chat and the notification
+_EVENT_MARK = "programme:"
+_TRAY_TO_SKIP = {"no_time": "no_time", "busy_now": "no_time", "wrong_timing": "no_time", "tired": "tired", "not_feeling_well": "tired", "rest_time": "tired",
+                 "pain": "pain", "too_hard": "too_hard", "dont_like": "other", "not_in_mood": "other"}
+
+
+def skip_reason_from(reason: Optional[str]) -> str:
+    """The bounded reason of a tray / chat answer mapped onto the five reasons of a programme item («other» when unknown)."""
+    return _TRAY_TO_SKIP.get(str(reason or "").strip().lower(), "other")
+
+
+def _planned_items(programme: dict, day: date) -> list:
+    return [it for it in programme.get("items") or [] if day.isoweekday() in (it.get("days") or [])]
+
+
+def tick(db: Session, user_id: int, programme_id: str, item_key: Optional[str] = None, *, done: bool, reason: Optional[str] = None, channel: str = "chat",
+         now: Optional[datetime] = None, lang: str = "fa") -> Optional[dict]:
+    """R-162: ONE door for the ticks that do not come from the app - Sedi's chat and the notification tray. ``item_key`` = the step the reminder / sentence is about;
+    a TIMED session step carries the whole session (its untimed sibling moves that day); no key = every step planned today. Idempotent (a step already done is
+    not counted again, a step already answered is not asked again). Returns ``{"programme", "items", "done"}`` (the steps changed) or None."""
+    try:
+        programme = find(db, user_id, programme_id)
+        if programme is None or programme.get("status") != "active":
+            return None
+        day = _today(db, user_id, now)
+        planned = _planned_items(programme, day)
+        if item_key:
+            lead = next((it for it in programme.get("items") or [] if it.get("key") == item_key), None)
+            if lead is None:
+                return None
+            steps = [lead]
+            if programme.get("domain") == "exercise" and lead.get("time"):
+                steps += [it for it in planned if it is not lead and not it.get("time")]
+        else:
+            steps = planned
+        changed = []
+        for it in steps:
+            try:
+                if done:
+                    out = record_done(db, user_id, programme_id, it["key"], channel=channel, now=now)
+                    if not out.get("already"):
+                        changed.append(it)
+                else:
+                    record_skip(db, user_id, programme_id, it["key"], skip_reason_from(reason), channel=channel, now=now, lang=lang)
+                    changed.append(it)
+            except ProgrammeError:
+                continue  # already done / not planned: nothing to record for this step
+        return {"programme": find(db, user_id, programme_id) or programme, "items": changed, "done": done}
+    except Exception:  # noqa: BLE001 - the answer itself was recorded by its owner; the programme copy is an extra
+        logger.info("programme_tick_failed")
+        try:
+            db.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        return None
+
+
+def tick_from_event_notes(db: Session, user_id: int, notes: Optional[str], *, done: bool, reason: Optional[str] = None, channel: str = "notification",
+                          now: Optional[datetime] = None) -> Optional[dict]:
+    """The reminder (a UserEvent whose notes carry ``programme:<id>:<item>``) was answered done / not done: the programme itself is ticked too."""
+    text = str(notes or "")
+    if not text.startswith(_EVENT_MARK):
+        return None
+    parts = text.split(":")
+    if len(parts) < 3 or not parts[1]:
+        return None
+    return tick(db, user_id, parts[1], parts[2] or None, done=done, reason=reason, channel=channel, now=now)
+
+
+def find_open_for_chat(db: Session, user_id: int, *, activity: Optional[str] = None, domain: str = "exercise", slot: Optional[str] = None,
+                       now: Optional[datetime] = None) -> Optional[tuple]:
+    """(programme, item) planned TODAY and still open that a sentence in the chat is about: an exercise step of the named activity, or a meal step of the named
+    slot. None when nothing matches exactly (then the chat records a free report as before, or asks)."""
+    try:
+        day = _today(db, user_id, now)
+        for p in sorted(_items(db, user_id), key=lambda x: str(x.get("created_at") or ""), reverse=True):
+            if p.get("status") != "active" or p.get("domain") != domain:
+                continue
+            done = {r.get("item") for r in _done_rows(db, user_id, p, day, day)}
+            for it in _planned_items(p, day):
+                if it.get("key") in done:
+                    continue
+                if domain == "exercise" and activity and it.get("activity") == activity:
+                    return p, it
+                if domain == "nutrition" and slot and it.get("slot") == slot:
+                    return p, it
+        return None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def open_today(db: Session, user_id: int, domain: str = "exercise", *, now: Optional[datetime] = None) -> list:
+    """Active programmes of a domain that have steps planned today that are not done yet (newest first)."""
+    out = []
+    try:
+        day = _today(db, user_id, now)
+        for p in sorted(_items(db, user_id), key=lambda x: str(x.get("created_at") or ""), reverse=True):
+            if p.get("status") != "active" or p.get("domain") != domain:
+                continue
+            done = {r.get("item") for r in _done_rows(db, user_id, p, day, day)}
+            if any(it.get("key") not in done for it in _planned_items(p, day)):
+                out.append(p)
+    except Exception:  # noqa: BLE001
+        return []
     return out
 
 
@@ -482,6 +607,22 @@ def _item_logs(db: Session, user_id: int, programme: dict, today: date) -> dict:
         return {}
 
 
+def _how(item: dict, lang: str) -> Optional[str]:
+    """R-162: how to do the step - the library answer of its move (steps, common mistake, easier version, dose); None when the step has no library move."""
+    slot = item.get("slot")
+    if slot in SLOTS:  # R-162: a meal step - how to eat it, with Sedi's own portion and calories (the numbers sit on the step itself)
+        return sedi_copy.t(f"programme.how.meal.{slot}", lang if lang in ("fa", "ar", "en") else "fa")
+    move = item.get("move")
+    if not move:
+        return None
+    try:
+        from backend.app.services.i8 import move_library as ml
+
+        return ml.answer(move, lang if lang in ("fa", "ar", "en") else "fa", None, close=False)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def view(db: Session, user_id: int, programme: dict, *, today: Optional[date] = None, weight: Optional[float] = None, now: Optional[datetime] = None,
          lang: str = "fa") -> dict:
     """The card: the programme with the session kcal + name of every item and its weekly / monthly progress percent."""
@@ -489,11 +630,12 @@ def view(db: Session, user_id: int, programme: dict, *, today: Optional[date] = 
     if weight is None:
         weight = td._profile(db, user_id, day).get("weight_kg")
     logs = _item_logs(db, user_id, programme, day)
-    items = [{**it, "kcal": _item_kcal(programme, it, weight), "name": _item_name(programme, it, lang), "log": logs.get(it.get("key"), [])} for it in programme.get("items") or []]
+    items = [{**it, "kcal": _item_kcal(programme, it, weight), "name": _item_name(programme, it, lang), "log": logs.get(it.get("key"), []),
+              "how": _how(it, lang)} for it in programme.get("items") or []]
     week, month = _adherence(db, user_id, programme, day, 7), _adherence(db, user_id, programme, day, 30)
     return {"id": programme["id"], "domain": programme["domain"], "kind": programme["kind"], "title": programme["title"], "label": programme.get("label"),
             "status": programme.get("status", "active"), "source": programme.get("source", "chat"), "note": programme.get("note"),
-            "created_day": programme.get("created_day"), "items": items, "week": week, "month": month,
+            "created_day": programme.get("created_day"), "group": programme.get("group"), "items": items, "week": week, "month": month,
             "last_feedback": (programme.get("feedback") or [None])[-1]}
 
 

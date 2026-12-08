@@ -3238,6 +3238,66 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'تم التسجيل. ارتح اليوم؛ وغدًا نكمل بحمل أخف.',
         'en': 'Noted. Rest today; tomorrow we continue with a lighter load.',
     },
+    'programme.chat.done': {
+        'fa': 'ثبت کردم: «{title}» امروز انجام شد ({items}). حدود {kcal} کیلوکالری مصرف شد و حافظه‌ام را به‌روز کردم.',
+        'ar': 'سجلت: «{title}» تم اليوم ({items}). حُرق نحو {kcal} سعرة وحدثت ذاكرتي.',
+        'en': 'Recorded: "{title}" is done today ({items}). About {kcal} kcal spent, and my memory is updated.',
+    },
+    'programme.chat.meal.done': {
+        'fa': 'ثبت کردم: وعدهٔ برنامهٔ «{title}» را خوردی ({items}). حدود {kcal} کیلوکالری به حساب امروزت اضافه شد.',
+        'ar': 'سجلت: تناولت وجبة برنامج «{title}» ({items}). أضيف نحو {kcal} سعرة إلى حسابك اليوم.',
+        'en': 'Recorded: you had the meal from "{title}" ({items}). About {kcal} kcal added to your day.',
+    },
+    'programme.chat.week': {
+        'fa': 'این هفته {percent}٪ برنامه را انجام داده‌ای.',
+        'ar': 'أنجزت هذا الأسبوع {percent}٪ من البرنامج.',
+        'en': 'This week you have done {percent}% of the programme.',
+    },
+    'programme.chat.skipped': {
+        'fa': 'ثبت کردم که امروز «{title}» انجام نشد.',
+        'ar': 'سجلت أن «{title}» لم يتم اليوم.',
+        'en': 'Recorded that "{title}" was not done today.',
+    },
+    'programme.ix.scope': {
+        'fa': 'برنامهٔ تناسب اندام را چگونه بسازیم؟ یک برنامهٔ غذایی مستقل، تمرینات ورزشی روزانهٔ سبک یا حرفه‌ای، یا هر دو در یک برنامهٔ ادغامی؟',
+        'ar': 'كيف نبني برنامج اللياقة؟ برنامج غذائي مستقل، أم تمارين رياضية يومية خفيفة أو احترافية، أم كلاهما في برنامج واحد مدمج؟',
+        'en': 'How should we build your fitness programme? A separate meal programme, daily exercise (light or professional), or both merged into one programme?',
+    },
+    'programme.ix.bundle.next': {
+        'fa': 'حالا بخش تغذیهٔ همین برنامه را هماهنگ با روزهای تمرینت می‌سازیم.',
+        'ar': 'الآن نبني الجزء الغذائي لهذا البرنامج بما يتوافق مع أيام تمرينك.',
+        'en': 'Now we build the nutrition part of this same programme, matched to your training days.',
+    },
+    'programme.bundle.nutrition.name': {
+        'fa': '{title} (تغذیه)',
+        'ar': '{title} (التغذية)',
+        'en': '{title} (nutrition)',
+    },
+    'programme.how.meal.breakfast': {
+        'fa': 'آرام و بدون عجله بخور و کنارش یک لیوان آب بنوش. اگر امروز تمرین داری، صبحانه را حدود یک تا دو ساعت پیش از تمرین بخور. مقدار و کیلوکالری را صدی برایت تعیین کرده است؛ همان را در حافظه ثبت می\u200cکنم.',
+        'ar': 'كل ببطء وبلا استعجال واشرب كوب ماء معه. وإن كان لديك تمرين اليوم فتناول الإفطار قبله بساعة إلى ساعتين. الكمية والسعرات حددتها صدي لك وأسجلها في الذاكرة.',
+        'en': 'Eat slowly and drink a glass of water with it. If you train today, have breakfast one to two hours before the session. Sedi set the portion and the calories for you, and I record them in your memory.',
+    },
+    'programme.how.meal.lunch': {
+        'fa': 'سر ساعت و آرام بخور؛ ابتدا سالاد یا سبزی و بعد غذای اصلی. مقدار و کیلوکالری را صدی برایت تعیین کرده است. اگر پس از ناهار تمرین داری، بین غذا و تمرین دست\u200cکم دو ساعت فاصله بگذار.',
+        'ar': 'كل في موعدك وبهدوء؛ ابدأ بالسلطة أو الخضار ثم الطبق الرئيسي. الكمية والسعرات حددتها صدي لك. وإن كان لديك تمرين بعد الغداء فاترك ساعتين على الأقل بين الوجبة والتمرين.',
+        'en': 'Eat on time and slowly: salad or vegetables first, then the main dish. Sedi set the portion and the calories for you. If you train after lunch, leave at least two hours between the meal and the session.',
+    },
+    'programme.how.meal.dinner': {
+        'fa': 'شام را سبک\u200cتر از ناهار و دست\u200cکم دو ساعت پیش از خواب بخور. مقدار و کیلوکالری را صدی برایت تعیین کرده است؛ پس از خوردن، بگو «شام را خوردم» تا ثبت کنم.',
+        'ar': 'اجعل العشاء أخف من الغداء وتناوله قبل النوم بساعتين على الأقل. الكمية والسعرات حددتها صدي لك؛ وبعد الأكل قل «تناولت العشاء» لأسجله.',
+        'en': 'Keep dinner lighter than lunch and finish it at least two hours before bed. Sedi set the portion and the calories for you; after eating, tell me "I had dinner" and I record it.',
+    },
+    'programme.how.meal.snack': {
+        'fa': 'میان\u200cوعده را بین دو وعدهٔ اصلی بخور؛ اگر امروز تمرین داری، آن را یک ساعت پیش از تمرین یا بلافاصله پس از آن مصرف کن. مقدار و کیلوکالری را صدی تعیین کرده است.',
+        'ar': 'تناول الوجبة الخفيفة بين وجبتين رئيسيتين؛ وإن كان لديك تمرين اليوم فتناولها قبله بساعة أو بعده مباشرة. الكمية والسعرات حددتها صدي.',
+        'en': 'Have the snack between two main meals; if you train today, take it an hour before the session or right after it. Sedi set the portion and the calories.',
+    },
+    'programme.how.meal.drink': {
+        'fa': 'آرام بنوش و بین جرعه\u200cها مکث کن. مقدار و کیلوکالری را صدی تعیین کرده است و در حساب امروزت ثبت می\u200cشود.',
+        'ar': 'اشرب ببطء وعلى جرعات. الكمية والسعرات حددتها صدي وتسجل في حسابك اليوم.',
+        'en': 'Sip it slowly. Sedi set the portion and the calories, and they are added to your day.',
+    },
     'programme.skip.pain': {
         'fa': 'ثبت شد. اگر درد یا سرگیجه داری، تمرین را متوقف کن و استراحت کن. اگر ادامه پیدا کرد یا شدید بود، به پزشک مراجعه کن.',
         'ar': 'تم التسجيل. إذا شعرت بألم أو دوار فأوقف التمرين واسترح. وإن استمر أو اشتد فراجع الطبيب.',
