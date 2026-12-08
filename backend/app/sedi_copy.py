@@ -3368,6 +3368,86 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'الحركة القصيرة اليومية أفضل من حصة ثقيلة واحدة في الأسبوع؛ يكتسب الجسم المرونة والقوة تدريجيًا ويقلّ التيبّس والتشنّج.',
         'en': 'Short movement every day beats one heavy session a week; the body gains flexibility and strength step by step and stiffness fades.',
     },
+    'programme.ix.offer.breakfast': {
+        'fa': 'کنار این تمرین روزانه، اگر بخواهی یک صبحانهٔ پیشنهادی با کالری مشخص هم برایت می‌چینم؛ برنامهٔ غذایی کامل لازم نیست. می‌خواهی؟',
+        'ar': 'بجانب هذا التمرين اليومي، إن أردت أرتّب لك فطورًا مقترحًا بسعرات محددة؛ لا حاجة لبرنامج غذائي كامل. هل تريد؟',
+        'en': 'Beside this daily exercise, if you want I put together a suggested breakfast with a set calorie figure; a full meal plan is not needed. Do you want it?',
+    },
+    'programme.ix.offer.train': {
+        'fa': 'برای اینکه برای این تمرین انرژی کافی داشته باشی، می‌توانم یک برنامهٔ غذایی متناسب با همین تمرین و با کالری دقیق برایت بچینم. می‌خواهی؟',
+        'ar': 'لتحصل على الطاقة الكافية لهذا التمرين، أستطيع أن أرتّب لك برنامجًا غذائيًا يناسب هذا التمرين بسعرات دقيقة. هل تريد؟',
+        'en': 'To give you enough energy for this training, I can put together a meal plan matched to exactly this training, with precise calories. Do you want it?',
+    },
+    'programme.ix.offer.declined': {
+        'fa': 'باشه، برنامهٔ ورزشی‌ات سر جایش است؛ هر وقت غذا هم خواستی بگو.',
+        'ar': 'حسنًا، برنامجك الرياضي في مكانه؛ قل لي متى أردت الطعام أيضًا.',
+        'en': 'All right, your exercise programme stays as it is; tell me whenever you want food too.',
+    },
+    'programme.ix.protein': {
+        'fa': 'مکمل پروتئین، مثل پودر وی، مصرف می‌کنی یا نه؟ اگر مصرف می‌کنی نوعش را هم بگو.',
+        'ar': 'هل تتناول مكمّل بروتين، مثل مسحوق الواي، أم لا؟ وإن كنت تتناوله فاذكر نوعه.',
+        'en': 'Do you take a protein supplement, such as whey powder, or not? If you do, tell me which kind.',
+    },
+    'programme.ix.ability': {
+        'fa': 'برای اینکه برنامه‌ای بسازم که واقعاً اجرا شود: غذا را خودت می‌پزی یا بیشتر آماده می‌خوری، و روزهای کاری برای تهیهٔ غذا وقتت کم است، متوسط یا زیاد؟',
+        'ar': 'لأبني برنامجًا يُنفَّذ فعلًا: هل تطبخ بنفسك أم تأكل غالبًا طعامًا جاهزًا، وهل وقتك لتحضير الطعام في أيام العمل قليل أم متوسط أم كثير؟',
+        'en': 'So that I build a plan you can really carry out: do you cook yourself or mostly eat ready-made food, and on workdays is your time for preparing food little, medium or plenty?',
+    },
+    'programme.ix.motivation': {
+        'fa': 'برای اجرای این برنامه چقدر انگیزه داری: خیلی زیاد، متوسط، یا فعلاً مطمئن نیستی؟ هرچه راست‌تر بگویی بهتر می‌توانم متناسب با تو بچینم.',
+        'ar': 'ما مدى دافعيتك لتنفيذ هذا البرنامج: كبيرة جدًا، متوسطة، أم لست متأكدًا الآن؟ كلما كنت أصدق كان ترتيبي لك أنسب.',
+        'en': 'How motivated are you to follow this plan: very, medium, or not sure right now? The more honest you are, the better I can fit it to you.',
+    },
+    'programme.ix.line.alt': {
+        'fa': '   جانشین‌ها: {alts}',
+        'ar': '   البدائل: {alts}',
+        'en': '   Substitutes: {alts}',
+    },
+    'programme.ix.slot.pre': {
+        'fa': 'قبل از تمرین',
+        'ar': 'قبل التمرين',
+        'en': 'Before training',
+    },
+    'programme.ix.slot.post': {
+        'fa': 'بعد از تمرین',
+        'ar': 'بعد التمرين',
+        'en': 'After training',
+    },
+    'programme.ix.note.breakfast': {
+        'fa': 'این فقط یک صبحانهٔ پیشنهادی کنار تمرین روزانهٔ توست؛ هر وقت برنامهٔ غذایی کامل خواستی بگو. اعداد کالری برآورد من از انرژی روزانه و فعالیت تو هستند.',
+        'ar': 'هذا مجرد فطور مقترح بجانب تمرينك اليومي؛ قل لي متى أردت برنامجًا غذائيًا كاملًا. أرقام السعرات تقدير مني لطاقتك اليومية ونشاطك.',
+        'en': 'This is only a suggested breakfast beside your daily exercise; tell me whenever you want a full meal plan. The calorie figures are my estimate from your daily energy and activity.',
+    },
+    'programme.ix.note.train': {
+        'fa': 'کالری را با تمرینت هماهنگ کرده‌ام: حدود {kcal} کالری که در هر جلسه می‌سوزانی با یک میان‌وعدهٔ قبل و یک میان‌وعدهٔ بعد از تمرین پوشش داده می‌شود. اعداد برآورد من هستند، نه اندازه‌گیری.',
+        'ar': 'نسّقت السعرات مع تمرينك: نحو {kcal} سعرة تحرقها في كل جلسة تُغطّى بوجبة خفيفة قبل التمرين وأخرى بعده. الأرقام تقدير مني وليست قياسًا.',
+        'en': 'I matched the calories to your training: about {kcal} kcal you burn in a session are covered by a snack before and a snack after it. The figures are my estimate, not a measurement.',
+    },
+    'programme.ix.note.supplement': {
+        'fa': 'مکمل پروتئینت را همان وقتِ بعد از تمرین و طبق دستور روی بسته مصرف کن؛ من فقط کالری تقریبی آن را در نظر گرفته‌ام و دوزی تعیین نمی‌کنم.',
+        'ar': 'تناول مكمّل البروتين في وقت ما بعد التمرين وفق تعليمات العبوة؛ احتسبت سعراته التقريبية فقط ولا أحدد جرعة.',
+        'en': 'Take your protein supplement at the after-training time, as the label says; I only counted its approximate energy and I do not set a dose.',
+    },
+    'programme.ix.note.supplement.short': {
+        'fa': 'مکمل پروتئین',
+        'ar': 'مكمّل البروتين',
+        'en': 'protein supplement',
+    },
+    'programme.name.breakfast': {
+        'fa': 'صبحانهٔ پیشنهادی',
+        'ar': 'الفطور المقترح',
+        'en': 'Suggested breakfast',
+    },
+    'programme.ix.note.simple': {
+        'fa': 'چون وقت یا آمادگی‌ات برای تهیهٔ غذا محدود است، برنامه را ساده گرفتم: حداکثر سه وعده و برای هر وعده دو جانشین آماده؛ برنامه‌ای که اجرا شود از برنامهٔ کامل ولی رهاشده بهتر است.',
+        'ar': 'لأن وقتك أو استعدادك لتحضير الطعام محدود، جعلت البرنامج بسيطًا: ثلاث وجبات على الأكثر ولكل وجبة بديلان جاهزان؛ برنامج يُنفَّذ أفضل من برنامج كامل يُترك.',
+        'en': 'Because your time or readiness to prepare food is limited, I kept the plan simple: at most three meals and two ready substitutes for each; a plan that is carried out beats a complete one that is dropped.',
+    },
+    'programme.ix.note.motivation': {
+        'fa': 'الان انگیزه‌ات کم است و اشکالی ندارد؛ از همین برنامهٔ سبک شروع کن، من پیگیری می‌کنم و هر وقت آماده شدی کامل‌ترش می‌کنیم.',
+        'ar': 'دافعيتك الآن قليلة ولا بأس؛ ابدأ بهذا البرنامج الخفيف وأنا أتابع، ومتى استعددت نكمّله.',
+        'en': 'Your motivation is low right now and that is fine; start with this light plan, I follow up, and when you are ready we make it fuller.',
+    },
     'programme.skip.pain': {
         'fa': 'ثبت شد. اگر درد یا سرگیجه داری، تمرین را متوقف کن و استراحت کن. اگر ادامه پیدا کرد یا شدید بود، به پزشک مراجعه کن.',
         'ar': 'تم التسجيل. إذا شعرت بألم أو دوار فأوقف التمرين واسترح. وإن استمر أو اشتد فراجع الطبيب.',

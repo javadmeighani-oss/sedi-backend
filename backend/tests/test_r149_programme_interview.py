@@ -121,7 +121,8 @@ def test_exercise_interview_end_to_end_builds_card_memory_event_and_reminders(w)
     assert w.reminders == [cards[0]["id"]]  # the timed step became a real reminder
     assert ("lifestyle", "training_profile") in w.facts and "60" in w.facts[("lifestyle", "training_profile")] or "۶۰" in w.facts[("lifestyle", "training_profile")]
     assert [e for e, _ in w.ledger if e == pi.LEDGER_CREATED] == [pi.LEDGER_CREATED]  # I7 knows the programme was made
-    assert not w.draft  # the interview is over
+    assert saved.endswith(_fa("programme.ix.offer.train")) and w.draft["domain"] == "nutrition" and w.draft["await"] == "offer_ok"  # R-163: professional training -> a matched meal plan is offered
+    assert _say(w, "نه") == _fa("programme.ix.offer.declined") and not w.draft  # a refusal ends it; the exercise programme stays
 
 
 def test_the_user_names_the_programme_and_a_limit_makes_it_gentle(w):
@@ -174,7 +175,9 @@ def test_nutrition_interview_end_to_end_real_foods_sized_to_the_energy_range(w):
     assert w.recorded == [("goal", "maintain")]  # the SAME energy profile the calorie questions read
     assert _say(w, "چهار وعده") == _fa("programme.ix.n.avoid")
     assert _say(w, "ندارم") == _fa("programme.ix.n.times")
-    proposal = _say(w, "صبحانه ۷، ناهار ۱۳، شام ۲۰")
+    assert _say(w, "صبحانه ۷، ناهار ۱۳، شام ۲۰") == _fa("programme.ix.ability")  # R-163: a plan the user cannot or will not run is no plan
+    assert _say(w, "وقتم متوسط است") == _fa("programme.ix.motivation")
+    proposal = _say(w, "انگیزه‌ام متوسط است")
     assert _fa("programme.slot.breakfast") in proposal and "«" + _fa("programme.name.nutrition") + "»" in proposal
     saved = _say(w, "آره")
     card = pg.list_programmes(_Db(), 1)[0]
@@ -190,7 +193,7 @@ def test_foods_the_user_avoids_never_appear(w):
     avoid_id = next(iter(fe.find("نان")), {}).get("food")
     assert avoid_id
     _say(w, NU_ASK)
-    for answer in ("حفظ وزن", "سه وعده", "نان نمی‌خورم", "نمی‌دانم"):
+    for answer in ("حفظ وزن", "سه وعده", "نان نمی‌خورم", "نمی‌دانم", "وقتم متوسط است", "انگیزه‌ام متوسط است"):
         _say(w, answer)
     _say(w, "بله")
     foods = {f["food"] for i in pg.list_programmes(_Db(), 1)[0]["items"] for f in i["foods"]}
@@ -213,7 +216,7 @@ def test_the_energy_guard_turns_a_refused_goal_into_a_keep_weight_proposal(w, mo
     monkeypatch.setattr(eb, "effective_goal", refuse)
     monkeypatch.setattr(td, "today_state", lambda db, uid, lang="fa", **kw: {"energy": dict(w.energy, goal_effective="maintain" if refused["yes"] else "lose"), "energy_line": "x"})
     _say(w, NU_ASK)
-    for answer in ("کاهش وزن", "سه وعده", "ندارم", "معمولی"):
+    for answer in ("کاهش وزن", "سه وعده", "ندارم", "معمولی", "وقتم متوسط است", "انگیزه‌ام متوسط است"):
         _say(w, answer)
     assert w.draft["await"] == "name"
     reply = _say(w, "بله")
@@ -399,7 +402,7 @@ def test_reminder_sync_never_raises_and_makes_one_event_per_timed_step(monkeypat
 
 def test_the_nutrition_proposal_shows_the_portion_not_only_the_food(w):
     _say(w, NU_ASK)
-    for answer in ("حفظ وزن", "سه وعده", "ندارم", "صبحانه ۷، ناهار ۱۳، شام ۲۰"):
+    for answer in ("حفظ وزن", "سه وعده", "ندارم", "صبحانه ۷، ناهار ۱۳، شام ۲۰", "وقتم متوسط است", "انگیزه‌ام متوسط است"):
         proposal = _say(w, answer)
     items = w.draft["proposal"]["items"]
     for it in items:
