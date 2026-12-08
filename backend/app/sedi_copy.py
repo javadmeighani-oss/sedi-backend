@@ -2252,6 +2252,11 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': '{when} تحدثنا عن حالك ووعدتك بمتابعته. كيف حالك الآن؟',
         'en': '{when} we talked about how you feel and I said I would follow it up. How are you feeling now?',
     },
+    'opener.last.programme': {
+        'fa': '{when} برنامهٔ «{title}» را با هم ساختیم. تا الان چطور پیش رفته؟',
+        'ar': '{when} أعددنا معاً برنامج «{title}». كيف سار الأمر حتى الآن؟',
+        'en': '{when} we built the programme “{title}” together. How has it gone so far?',
+    },
     'opener.last.question': {
         'fa': '{when} از تو پرسیده بودم: «{question}»',
         'ar': '{when} سألتك: «{question}»',
@@ -3487,6 +3492,55 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'fa': 'قبل از پیشنهاد خوراکی بگو: به غذا یا خوراکی خاصی آلرژی داری؟',
         'ar': 'قبل أن أقترح الطعام أخبرني: هل لديك حساسية من طعام معين؟',
         'en': 'Before I suggest foods, tell me: do you have an allergy to any food?',
+    },
+    'programme.content.days.all': {'fa': 'هر روز', 'ar': 'كل يوم', 'en': 'every day'},
+    'programme.content.days.n': {'fa': '{n} روز در هفته', 'ar': '{n} أيام في الأسبوع', 'en': '{n} days a week'},
+    'programme.content.at': {'fa': 'ساعت {time}', 'ar': 'الساعة {time}', 'en': 'at {time}'},
+    'programme.content.exercise': {
+        'fa': 'برنامهٔ «{title}»: {sessions}.',
+        'ar': 'برنامج «{title}»: {sessions}.',
+        'en': 'Programme "{title}": {sessions}.',
+    },
+    'programme.content.session': {
+        'fa': '{when}، {minutes} دقیقه — {moves}',
+        'ar': '{when}، {minutes} دقيقة — {moves}',
+        'en': '{when}, {minutes} minutes — {moves}',
+    },
+    'programme.content.meal.nokcal': {'fa': '{slot}{at}: {foods}', 'ar': '{slot}{at}: {foods}', 'en': '{slot}{at}: {foods}'},
+    'programme.content.nutrition': {
+        'fa': 'برنامهٔ «{title}»: {meals}.',
+        'ar': 'برنامج «{title}»: {meals}.',
+        'en': 'Programme "{title}": {meals}.',
+    },
+    'programme.content.meal': {
+        'fa': '{slot}{at}: {foods} (حدود {kcal} کیلوکالری)',
+        'ar': '{slot}{at}: {foods} (نحو {kcal} سعرة)',
+        'en': '{slot}{at}: {foods} (about {kcal} kcal)',
+    },
+    'programme.ask.head': {
+        'fa': 'این برنامه‌هایی است که در حافظه‌ام برایت ثبت شده است:',
+        'ar': 'هذه البرامج المسجلة لك في ذاكرتي:',
+        'en': 'These are the programmes I have recorded for you in my memory:',
+    },
+    'programme.ask.none': {
+        'fa': 'هنوز برنامه‌ای برایت ثبت نکرده‌ام. بگو برنامهٔ ورزشی یا غذایی بسازم، همین‌جا با هم آماده‌اش می‌کنیم.',
+        'ar': 'لم أسجل لك أي برنامج بعد. قولي إنك تريدين برنامج رياضة أو غذاء، ونعدّه معاً هنا.',
+        'en': "I haven't recorded a programme for you yet. Tell me you want an exercise or meal programme and we will build it together right here.",
+    },
+    'programme.ix.consent_off': {
+        'fa': 'برای اینکه برنامه‌ات را نگه دارم و فردا هم یادم باشد، حافظه‌ام باید روشن باشد. از بخش «حافظه و حریم خصوصی» در پروفایل آن را روشن کن و دوباره بگو؛ من همین‌جا برنامه را ثبت می‌کنم. ممنون از لطفت.',
+        'ar': 'لكي أحتفظ ببرنامجك وأتذكره غداً، يجب أن تكون الذاكرة مفعّلة. من فضلك فعّليها من «الذاكرة والخصوصية» في الملف الشخصي وأعيدي الطلب، وسأسجل البرنامج هنا. شكراً لك.',
+        'en': 'To keep your programme and remember it tomorrow, my memory needs to be on. Please switch it on under "Memory and privacy" in your profile and tell me again; I will record the programme right here. Thank you.',
+    },
+    'session.origin.programme_step': {
+        'fa': 'الان وقت «{item}» از برنامهٔ «{title}» است. انجامش دادی؟ اگر نشد، بگو چه چیزی مانع شد.',
+        'ar': 'حان وقت «{item}» من برنامج «{title}». هل أنجزتِه؟ وإن لم تفعلي، فما الذي أعاق؟',
+        'en': 'It is time for "{item}" from your programme "{title}". Did you do it? If not, tell me what got in the way.',
+    },
+    'session.origin.programme_feedback': {
+        'fa': 'جلسهٔ امروزِ «{title}» تمام شد. چطور بود؟ اگر چیزی سخت یا دردناک بود، بگو تا برنامه را برایت مناسب‌تر کنم.',
+        'ar': 'انتهت جلسة اليوم من «{title}». كيف كانت؟ وإن كان شيء صعباً أو مؤلماً فأخبريني لأجعل البرنامج أنسب لك.',
+        'en': 'Today\'s session of "{title}" is over. How was it? If anything was hard or painful, tell me and I will make the programme fit you better.',
     },
     'programme.summary.new': {
         'fa': 'برنامهٔ «{title}» تازه شروع شده است.',

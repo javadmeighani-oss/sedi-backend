@@ -108,3 +108,38 @@ def handle(db, user_id: int, text: str, lang: str, now=None) -> Optional[str]:
     except Exception:  # noqa: BLE001 - never break the chat
         logger.info("programme_chat_failed")
         return None
+
+
+# R-166: «برنامهٔ من چیست؟ / فردا چه تمرینی دارم؟ / what is my plan?» is answered from what Sedi RECORDED (the same content lines the chat context carries)
+_MINE = re.compile(r"(?:برنامه(?:‌ی)?\s*(?:\S+\s+)?(?:ام|من)\b|برنامهٔ?\s*من\b|برنامه‌ام|(?:چه|چی|کدام|کدوم)\s*(?:تمرین|ورزش|غذا|وعده)\w*\s*(?:دارم|داشتم)|"
+                   r"\bmy\s+(?:programme|program|plan|workout|workouts|exercise|meal\s*plan|diet)\b|\bwhat\s+(?:workout|exercise|meal|training)s?\s+do\s+i\s+have\b|"
+                   r"برنامجي|خطتي|ما\s+(?:هو|هي)\s+(?:برنامجي|خطتي)|أي\s+تمرين\s+لدي)", re.I)
+_ASKING = re.compile(r"(?:چیست|چیه|چی\s*هست|چی\s*بود|کدام|کدوم|بگو|بگویید|نشان\s*بده|نمایش|ببینم|یادآوری|یادم\s*بنداز|دارم\s*[؟?]|\bwhat\b|\bshow\b|\btell\b|\bremind\b|\bwhich\b|\bdo\s+i\s+have\b|"
+                     r"ما\s+هو|ما\s+هي|أخبر|اعرض|ذكر|لدي)", re.I)
+_BUILD = re.compile(r"(?:می\s*[‌ ]?خوا(?:هم|م)|میخوام|بساز|آماده\s*کن|درست\s*کن|تغییر|عوض|حذف|پاک|\bbuild\b|\bmake\b|\bcreate\b|\bchange\b|\bdelete\b|\bremove\b|\bi\s+want\b|أريد|اريد|أنشئ|احذف)", re.I)
+_FOOD_WORD = re.compile(r"(?:غذا|وعده|تغذیه|رژیم|صبحانه|ناهار|شام|meal|diet|food|breakfast|lunch|dinner|غذاء|وجبة)", re.I)
+_MOVE_WORD = re.compile(r"(?:تمرین|ورزش|حرکت|workout|exercise|training|gym|تمرين|رياضة|تمارين)", re.I)
+
+
+def ask(db, user_id: int, text: str, lang: str) -> Optional[str]:
+    """The recorded programmes (content, not only titles) when the user asks what their programme is; None for anything else. Fail-open."""
+    try:
+        t = " ".join((text or "").split())
+        if not t or len(t) > 120 or not _MINE.search(t) or _BUILD.search(t):
+            return None
+        if not (_ASKING.search(t) or "?" in t or "؟" in t):
+            return None
+        from backend.app.services.i8 import programmes as pg
+
+        code = lang if lang in ("fa", "ar", "en") else "fa"
+        cards = pg.list_programmes(db, user_id, lang=code)
+        food, move = bool(_FOOD_WORD.search(t)), bool(_MOVE_WORD.search(t))
+        if food != move:
+            cards = [c for c in cards if c.get("domain") == ("nutrition" if food else "exercise")]
+        lines = pg.content_lines(db, user_id, code, cards=cards)
+        if not lines:
+            return sedi_copy.t("programme.ask.none", code)
+        return sedi_copy.t("programme.ask.head", code) + chr(10) * 2 + (chr(10) * 2).join(lines)
+    except Exception:  # noqa: BLE001 - never break the chat
+        logger.info("programme_ask_failed")
+        return None

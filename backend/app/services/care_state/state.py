@@ -65,6 +65,7 @@ class CareState:
     preferences: tuple = ()  # R-124: ((field, ((slot, text), …)), …) - what the user told Sedi about pool / gym / salon …
     household: Optional[str] = None  # R-124: «مجرد است», «فرزند ندارد», «با همسرم زندگی می‌کند» (I6 social.household_context)
     conditions: tuple = ()  # R-153: ((name, status), ...) - what the user said about their diseases and how it is verified (stated / doctor_confirmed / document_supported)
+    programme_plan: tuple = ()  # R-166: one content line per ACTIVE programme (days, time, moves / meals) - notifications, openers and reports read the same plan
     programmes: tuple = ()  # R-149: the titles of the user's ACTIVE exercise / nutrition programmes (I8 store) - every consumer can continue them
 
     @property
@@ -239,6 +240,15 @@ def _programmes(db: Any, user_id: int) -> tuple:
         return ()
 
 
+def _programme_plan(db: Any, user_id: int) -> tuple:
+    try:
+        from backend.app.services.i8 import programmes as pg
+
+        return tuple(_clip(line, 320) for line in pg.content_lines(db, user_id)[:3])
+    except Exception:  # noqa: BLE001
+        return ()
+
+
 def get_care_state(db: Any, user_id: int, *, now: Optional[datetime] = None) -> Optional[CareState]:
     """The user's care state through its owners; an empty state without memory-read consent; None when ``db`` is missing or on error."""
     if db is None:
@@ -256,6 +266,7 @@ def get_care_state(db: Any, user_id: int, *, now: Optional[datetime] = None) -> 
             preferences=prefs,
             household=_household(db, user_id),
             programmes=_programmes(db, user_id),
+            programme_plan=_programme_plan(db, user_id),
             user_id=user_id,
             consent=True,
             home_area=area,

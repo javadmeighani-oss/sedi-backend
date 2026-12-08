@@ -204,6 +204,37 @@ def _care(db: Any, user_id: int, chain: list, now: datetime, lang: str) -> Optio
     return sedi_copy.t("opener.last.care_generic", lang, when=when)
 
 
+def _programme(db: Any, user_id: int, chain: list, now: datetime, lang: str) -> Optional[str]:
+    """R-166 (D-763 item 9): when the last chat BUILT a programme the welcome continues that programme - not the offer / question that ended the chat. Only an ACTIVE programme."""
+    import json
+
+    from backend.app import models
+    from backend.app.services.i8 import programmes as pg
+
+    start = _aware(chain[-1].created_at) - timedelta(minutes=2)
+    end = _aware(chain[0].created_at) + timedelta(minutes=2)
+    rows = (
+        db.query(models.InteractionEvent)
+        .filter(models.InteractionEvent.user_id == int(user_id), models.InteractionEvent.event_type == "lifestyle_programme_created")
+        .order_by(models.InteractionEvent.id.desc())
+        .limit(5)
+        .all()
+    )
+    for row in rows:
+        created = _aware(getattr(row, "created_at", None))
+        if created is None or not (start <= created <= end):
+            continue
+        try:
+            meta = json.loads(row.metadata_json or "{}")
+        except (TypeError, ValueError):
+            continue
+        programme = pg.find(db, user_id, str(meta.get("programme_id") or ""))
+        if programme is None or programme.get("status") != "active" or not str(programme.get("title") or "").strip():
+            continue
+        return sedi_copy.t("opener.last.programme", lang, when=_when(db, user_id, row.created_at, now, lang), title=" ".join(str(programme["title"]).split())[:60])
+    return None
+
+
 def _question(db: Any, user_id: int, chain: list, now: datetime, lang: str) -> Optional[str]:
     from backend.app.services.intelligence.answer_binding import last_question
 
@@ -233,6 +264,7 @@ def continuation(db: Any, user_id: int, language: Optional[str], *, now: Optiona
             return None
         for step in (
             lambda: _doctors(db, user_id, rows, chain, moment, lang),
+            lambda: _programme(db, user_id, chain, moment, lang),
             lambda: _reminder(db, user_id, chain, moment, lang),
             lambda: _care(db, user_id, chain, moment, lang),
             lambda: _question(db, user_id, chain, moment, lang),

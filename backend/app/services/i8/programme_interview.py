@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 
 DRAFT_DOMAIN, DRAFT_KEY = "preferences", "programme_draft"
 TTL = timedelta(hours=24)
+BUBBLE_BREAK = "\n\n⁣\n\n"  # the app shows the text after this line (an invisible separator alone on its line) as the NEXT bubble of the same reply
 LEDGER_CREATED = "lifestyle_programme_created"
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩٫٬،", "01234567890123456789.,,")
@@ -1150,6 +1151,12 @@ def _create(db: Any, user_id: int, draft: dict, name: str, lang: str) -> Optiona
             return _ask(db, user_id, draft, lang)
         logger.info("programme_interview_create_refused:%s", exc.args[:1])
         return _q("programme.ix.failed", lang)
+    except Exception as exc:  # noqa: BLE001
+        from backend.app.services.i6.consent_service import ConsentDenied
+
+        if isinstance(exc, ConsentDenied):  # R-166: memory is off - say so kindly and offer to switch it on; the draft stays so «بگو دوباره» continues
+            return _q("programme.ix.consent_off", lang)
+        raise
     reminders = pr.sync(db, user_id, programme, lang)
     for key in ("training_profile" if domain == "exercise" else "nutrition_profile",):
         try:
@@ -1182,7 +1189,7 @@ def _create(db: Any, user_id: int, draft: dict, name: str, lang: str) -> Optiona
     if domain == "exercise" and not bundle.get("group") and not bundle.get("title"):
         offer = _meal_offer(db, user_id, draft, programme, lang)  # R-163: a breakfast beside the light daily exercise / a plan matched to professional training
         if offer:
-            return saved + "\n\n" + offer
+            return saved + BUBBLE_BREAK + offer  # D-763 item 9: the offer is its OWN bubble in the app (older apps show an invisible line)
     _clear(db, user_id)
     return saved
 
