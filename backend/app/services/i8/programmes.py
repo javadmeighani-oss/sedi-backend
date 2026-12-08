@@ -56,6 +56,7 @@ MAX_ITEMS = 30
 MAX_FEEDBACK = 60
 MAX_TITLE = 80
 MAX_TEXT = 300
+MAX_NOTE = 1500  # R-163: the programme note carries the explained proposal (why for the job / area + the safety lines) whole
 MAX_MINUTES = 600
 SECONDS_PER_REP, REST_SECONDS_PER_SET = 4, 60  # the honest estimate of a set when only sets x reps are known
 
@@ -260,7 +261,7 @@ def create_programme(db: Session, user_id: int, *, domain: str, kind: str, title
     if same is None and len(programmes) >= MAX_PROGRAMMES:
         raise ProgrammeError("TOO_MANY_PROGRAMMES")
     programme = {"id": same["id"] if same else uuid.uuid4().hex[:12], "domain": domain, "kind": kind, "title": title, "label": label,
-                 "status": "active", "source": source, "note": _clip(note, MAX_TEXT) or None, "items": clean,
+                 "status": "active", "source": source, "note": _clip(note, MAX_NOTE) or None, "items": clean,
                  "created_day": same.get("created_day") if same else day.isoformat(), "created_at": same.get("created_at") if same else stamp,
                  "updated_at": stamp, "feedback": list(same.get("feedback") or []) if same else [],
                  "group": (_clip(group, 40) or None) if group else (same.get("group") if same else None)}  # R-162: programmes of one merged fitness plan share a group

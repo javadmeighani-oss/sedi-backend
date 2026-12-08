@@ -211,3 +211,35 @@ def test_arabic_and_persian_media_words_are_how_to_cues(text):
     from backend.app.services.i8 import move_library as ml
 
     assert ml._HOW.search(ml._fold(text)), text
+
+
+def test_a_stored_but_unclassified_occupation_is_an_answered_slot(monkeypatch):
+    monkeypatch.setattr(pi.eng, "memory_texts", lambda db, u, wanted: {("work", "occupation"): "I am a dentist"})
+    draft = {"domain": "exercise", "a": {}, "tries": {}}
+    pi._prefill(object(), 1, draft, "en")
+    assert draft["a"].get("job") == "general"  # Codex P2: the work is never asked again just because no regex knows it
+    answered = {**draft["a"], "kind": "home", "athlete": "beginner", "goal": "fitness", "days": 7, "minutes": 20, "time": "07:00"}
+    assert pi._next_slot({"domain": "exercise", "a": answered}) != "job"
+
+
+def test_the_saved_programme_keeps_the_whole_explained_note(monkeypatch):
+    from backend.app.services.i8 import programmes as pg
+
+    blob = {}
+    monkeypatch.setattr(pg, "_stored", lambda db, uid: blob)
+    monkeypatch.setattr(pg, "_write", lambda db, uid, b: blob.update(b))
+    from datetime import date
+
+    from backend.app.services.i8 import energy_budget as eb
+    from backend.app.services.i8 import food_chat as fc
+    from backend.app.services.i8 import today as td
+
+    monkeypatch.setattr(td, "_local_today", lambda db, uid, now: date(2026, 12, 7))
+    monkeypatch.setattr(fc, "_allergens", lambda db, uid: (True, set()))
+    monkeypatch.setattr(eb, "get_profile", lambda db, uid: {"goal": "maintain", "pregnant": None, "ed_signal": False})
+    why = (chr(10) * 2).join(sedi_copy.t(k, "fa") for k in ("programme.job.why.desk", "programme.area.why.neck", "programme.area.why.back", "programme.daily.benefit"))
+    note = why + chr(10) * 2 + sedi_copy.t("programme.ix.note.limit", "fa")
+    assert len(note) > pg.MAX_TEXT  # the old limit would have cut the safety lines off
+    items = [{"activity": "stretching", "days": [1, 2, 3], "minutes": 10, "time": "07:00"}]
+    programme = pg.create_programme(object(), 1, domain="exercise", kind="home", title="x", items=items, source="chat", note=note)
+    assert programme["note"].endswith(sedi_copy.t("programme.ix.note.limit", "fa").strip())
