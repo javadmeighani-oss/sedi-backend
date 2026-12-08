@@ -792,7 +792,8 @@ def _prefill(db: Any, user_id: int, draft: dict, lang: str) -> str:
                 from backend.app.services.i8 import programme_job as pj
 
                 for key in _JOB_KEYS:
-                    known = pj.job_of(memory.get(key, ""))
+                    said = " ".join(str(memory.get(key, "") or "").split())
+                    known = pj.job_of(said) or ("general" if said else None)  # Codex P2: a stored but unclassified occupation is an answered slot too
                     if known:
                         a["job"] = known
                         used.append(memory[key][:60])
