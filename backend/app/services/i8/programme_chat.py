@@ -36,6 +36,9 @@ _REASON = (
     ("tired", re.compile(r"(?:خسته|کسل|بی\s*حال|متعب|تعب|tired|exhausted|sick|مریض|مريض)", re.I)),
     ("no_time", re.compile(r"(?:وقت|فرصت|مشغول|وقت\s*نداشتم|مصروف|time|busy)", re.I)),
 )
+# Codex P2: an earlier day is not today's tick, and an explicit negation next to a done-word is a NOT-done answer.
+_PAST_DAY = re.compile(r"(?:دیروز|پریروز|هفتهٔ?\s*پیش|هفته\s*گذشته|شب\s*قبل|أمس|امس|البارحة|الأسبوع\s*الماضي|yesterday|last\s+(?:night|week|month)|days?\s+ago|\bago\b)", re.I)
+_NEGATION = re.compile(r"(?:\bnot\b|\bnever\b|n't\b|\bno\b|\bnone\b|\bلم\b|\bلن\b|\bلا\b|هرگز|اصلا|اصلاً|\bنه\b|\bنیست|\bنبود)", re.I)
 _TOMORROW_OR_FUTURE = re.compile(r"(?:فردا|بعدا|بعداً|می\s*خوام|میخوام|می‌خواهم|خواهم|سأ|غدا|غدًا|tomorrow|later|will|going\s+to|want\s+to)", re.I)
 
 
@@ -48,9 +51,9 @@ def _reason_of(text: str) -> str:
 
 def _kind(text: str) -> Optional[tuple]:
     """(domain, slot|None, done) when the sentence is a done / not-done answer about the programme, else None."""
-    if not text or "?" in text or "؟" in text or _TOMORROW_OR_FUTURE.search(text):
+    if not text or "?" in text or "؟" in text or _TOMORROW_OR_FUTURE.search(text) or _PAST_DAY.search(text):
         return None
-    not_done = bool(_NOT_DONE.search(text))
+    not_done = bool(_NOT_DONE.search(text)) or bool(_DONE.search(text) and _NEGATION.search(text))
     done = bool(_DONE.search(text)) and not not_done
     if not (done or not_done):
         return None

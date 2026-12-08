@@ -185,3 +185,20 @@ def test_the_session_builder_carries_the_move_id_of_every_strength_step():
 def test_a_meal_step_carries_how_to_eat_it(slot, lang):
     how = pg._how({"slot": slot, "foods": []}, lang)
     assert how and len(how) > 30
+
+
+# ---- Codex round 1 (PR #275): negation, past day, schedule day ----------------------------------------------------------------
+def test_negated_done_word_is_a_not_done_answer():
+    from backend.app.services.i8 import programme_chat as pc
+
+    for text in ("I have not done my workout today", "I never did my workout today", "I did not do my workout, I was tired"):
+        got = pc._kind(text)
+        assert got is not None and got[2] is False, text
+    assert pc._kind("I did my workout today")[2] is True
+
+
+def test_past_day_reports_do_not_tick_today():
+    from backend.app.services.i8 import programme_chat as pc
+
+    for text in ("I did my workout yesterday", "دیروز تمرین را انجام دادم", "أنهيت التمرين أمس", "I trained two days ago"):
+        assert pc._kind(text) is None, text
