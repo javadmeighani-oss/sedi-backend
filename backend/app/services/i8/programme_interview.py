@@ -36,9 +36,11 @@ _WORD_NUM = {"یک": 1, "یه": 1, "دو": 2, "سه": 3, "چهار": 4, "پنج"
 QUESTION = {"kind": "programme.ix.kind", "own": "programme.ix.own", "athlete": "programme.ix.athlete", "goal": "programme.ix.goal", "days": "programme.ix.days",
             "minutes": "programme.ix.minutes", "time": "programme.ix.time", "limit": "programme.ix.limit", "n_goal": "programme.ix.n.goal",
             "meals": "programme.ix.n.meals", "avoid": "programme.ix.n.avoid", "times": "programme.ix.n.times", "allergies": "today.energy.ask.allergies",
-            "clearance": "programme.ix.clearance", "job": "programme.ix.job"}
+            "clearance": "programme.ix.clearance", "job": "programme.ix.job", "protein": "programme.ix.protein",
+            "ability": "programme.ix.ability", "motivation": "programme.ix.motivation"}
 _OUR_KEYS = ("programme.ix.scope", "programme.ix.kind", "programme.ix.own", "programme.ix.athlete", "programme.ix.goal", "programme.ix.days", "programme.ix.minutes", "programme.ix.clearance",
-             "programme.ix.time", "programme.ix.limit", "programme.ix.job", "programme.ix.n.goal", "programme.ix.n.meals", "programme.ix.n.avoid", "programme.ix.n.times",
+             "programme.ix.time", "programme.ix.limit", "programme.ix.job", "programme.ix.offer.breakfast", "programme.ix.offer.train", "programme.ix.protein",
+             "programme.ix.ability", "programme.ix.motivation", "programme.ix.n.goal", "programme.ix.n.meals", "programme.ix.n.avoid", "programme.ix.n.times",
              "programme.ix.propose.exercise", "programme.ix.propose.nutrition", "programme.ix.name.ask", "programme.ix.reask", "programme.ix.n.condition",
              "today.energy.ask.allergies")
 
@@ -49,7 +51,12 @@ EXERCISE_TABLE = (Slot("kind"), Slot("own", lambda a: a.get("kind") == "own" and
                   Slot("days", _NOT_OWN), Slot("minutes", _NOT_OWN), Slot("time"), Slot("job", lambda a: a.get("kind") in (None, "home", "other") and not _wished_focus(a) and "job" not in a),
                   Slot("limit", _NOT_OWN),
                   Slot("clearance", lambda a: a.get("kind") != "own" and a.get("limit") is True))  # an injury / pain opens «did your doctor say anything about exercising»
-NUTRITION_TABLE = (Slot("goal"), Slot("allergies"), Slot("energy"), Slot("meals"), Slot("avoid"), Slot("times"))
+_NOT_BREAKFAST = lambda a: a.get("mode") != "breakfast"  # noqa: E731
+# R-163: «offer_ok» opens a nutrition draft that was OFFERED beside an exercise programme (breakfast only / a plan matched to professional training); the
+# protein supplement is asked for training plans and weight-gain plans; ability + motivation for every full plan (a plan the user cannot or will not run is no plan).
+NUTRITION_TABLE = (Slot("offer_ok", lambda a: a.get("mode") in ("breakfast", "training")), Slot("goal"), Slot("allergies"), Slot("energy"), Slot("meals", _NOT_BREAKFAST), Slot("avoid"),
+                   Slot("times", _NOT_BREAKFAST), Slot("protein", lambda a: a.get("mode") == "training" or a.get("goal") == "gain"), Slot("ability", _NOT_BREAKFAST),
+                   Slot("motivation", _NOT_BREAKFAST))
 _DAY_PATTERN = {1: [6], 2: [6, 3], 3: [6, 1, 3], 4: [6, 1, 3, 4], 5: [6, 7, 1, 3, 4], 6: [6, 7, 1, 2, 3, 4], 7: [1, 2, 3, 4, 5, 6, 7]}
 _DEFAULT_TIMES = ("08:00", "13:00", "20:00")
 _SNACK_TIME = "17:00"
@@ -527,7 +534,7 @@ def _absorb(text: str, a: dict, skip: tuple = ()) -> bool:
 
 EXERCISE_EXTRACTORS = {"athlete": _x_athlete, "goal": _x_goal, "days": _x_days, "minutes": _x_minutes, "time": _x_time, "limit": _x_limit}
 NUTRITION_EXTRACTORS = {"meals": _x_meals}
-_NO_EXTRAS_FROM = ("own", "name", "energy", "allergies", "avoid", "times", "clearance")  # free-text / structured answers: nothing else is read from them
+_NO_EXTRAS_FROM = ("own", "name", "energy", "allergies", "avoid", "times", "clearance", "offer_ok", "protein", "ability", "motivation")  # free-text / structured answers: nothing else is read from them
 
 
 # ------------------------------------------------------------------------------------------------------------------------------------------ builders
@@ -669,37 +676,62 @@ def build_exercise(a: dict, lang: str = "fa") -> tuple:
 
 def build_nutrition(db: Any, user_id: int, a: dict, lang: str, energy: dict) -> tuple:
     """(kind, items) - one step per meal, sized to the user's own daily energy range (never a number below the range), real foods from the table, never an
-    allergen or an avoided food; the time of each meal is the one the user said."""
+    allergen or an avoided food; the time of each meal is the one the user said. R-163: every meal carries up to two substitutes of about the same energy;
+    mode «breakfast» = ONE suggested breakfast beside a light exercise programme; mode «training» adds a snack before and a food after the session sized to
+    its burn; a user with low ability / motivation gets at most three meals."""
     from backend.app.services.i8 import food_chat as fc
     from backend.app.services.i8 import food_energy as fe
+    from backend.app.services.i8 import programme_meals as pm
 
     _known, allergens = fc._allergens(db, user_id)
+    mode = a.get("mode")
     goal = a.get("goal") or energy.get("goal_effective") or "maintain"
+    if mode == "breakfast":
+        goal = "maintain"  # a suggestion beside daily movement never restricts
     effective = energy.get("goal_effective") or goal
+    if mode == "breakfast":
+        effective = "maintain"
     kind = {"lose": "weight_loss", "gain": "weight_gain"}.get(effective, "maintenance")
     target = (float(energy["low"]) + float(energy["high"])) / 2.0
     n = int(a.get("meals") or 3)
+    simple = pm.is_simple(a)
+    training = mode == "training" and int(a.get("train_kcal") or 0) >= 100
+    if simple:
+        n = min(n, 2 if training else 3)  # Codex P2: on a training day the after-session food is the third eating occasion - «at most three» stays true
     slots = {2: ["lunch", "dinner"], 3: ["breakfast", "lunch", "dinner"], 4: ["breakfast", "lunch", "snack", "dinner"],
              5: ["breakfast", "snack", "lunch", "snack", "dinner"], 6: ["breakfast", "snack", "lunch", "snack", "dinner", "snack"]}.get(n, ["breakfast", "lunch", "dinner"])
+    if mode == "breakfast":
+        slots = ["breakfast"]
     share = {"breakfast": 0.25, "lunch": 0.35, "dinner": 0.30, "snack": 0.10}
-    total = sum(share[s] for s in slots)
+    total = 1.0 if mode == "breakfast" else sum(share[s] for s in slots)
     times = list(a.get("times") or _DEFAULT_TIMES)
     clock = {"breakfast": times[0] if len(times) > 0 else _DEFAULT_TIMES[0], "lunch": times[1] if len(times) > 1 else _DEFAULT_TIMES[1],
              "dinner": times[2] if len(times) > 2 else _DEFAULT_TIMES[2], "snack": _SNACK_TIME}
+    if mode == "breakfast":
+        clock["breakfast"] = pm.shift_time(a.get("train_time"), 40) or clock["breakfast"]  # right after the daily movement
     avoid = set(a.get("avoid") or [])
     items, used = [], set()
     for slot in slots:
         kcal = round(target * share[slot] / total, -1)
-        pick = None
-        for width in (8, 40):  # the avoided foods may empty the short list: look wider before giving up
-            rows = fe.options(kcal, allergens=allergens, goal=effective, count=width, slot=slot) or []
-            pick = next((r for r in rows if r.get("food") not in avoid and r.get("food") not in used), None) or next((r for r in rows if r.get("food") not in avoid), None)
-            if pick is not None:
-                break
+        pick = pm.pick_with_alternatives(fe, kcal, allergens=allergens, goal=effective, slot=slot, avoid=avoid, used=used)
         if pick is None:
             return kind, []  # a day with a missing meal is never offered (the caller falls back to the normal conversation)
         used.add(pick["food"])
-        items.append({"slot": slot, "days": [1, 2, 3, 4, 5, 6, 7], "time": clock[slot], "foods": [{"food": pick["food"], "qty": pick.get("qty", 1.0)}]})
+        items.append({"slot": slot, "days": [1, 2, 3, 4, 5, 6, 7], "time": clock[slot], "foods": [{"food": pick["food"], "qty": pick["qty"]}], "alternatives": pick["alternatives"]})
+    if training:
+        pre, post, supplement = pm.pre_post_kcal(int(a["train_kcal"]), a.get("protein"))
+        days = [int(d) for d in (a.get("train_days") or []) if str(d).isdigit() and 1 <= int(d) <= 7] or [1, 2, 3, 4, 5, 6, 7]
+        start = a.get("train_time")
+        for tag, want, when in (("pre", pre, pm.shift_time(start, -45)), ("post", post, pm.shift_time(start, int(a.get("train_minutes") or 45) + 30))):
+            if want < 40 or (simple and tag == "pre"):  # a simple plan keeps only the recovery food after the session
+                continue
+            pick = pm.pick_with_alternatives(fe, want, allergens=allergens, goal="maintain", slot="snack", avoid=avoid, used=set())
+            if pick is not None:
+                note = sedi_copy.t(f"programme.ix.slot.{tag}", lang) + (" + " + sedi_copy.t("programme.ix.note.supplement.short", lang) if tag == "post" and supplement else "")
+                item = {"slot": "snack", "days": days, "time": when, "foods": [{"food": pick["food"], "qty": pick["qty"]}], "alternatives": pick["alternatives"], "note": note}
+                if tag == "post" and supplement:
+                    item["extra_kcal"] = supplement  # Codex P2: the supplement's approximate energy stays in the meal's energy (card + done log)
+                items.append(item)
     return kind, items
 
 
@@ -727,6 +759,9 @@ def _digits(text: str, lang: str) -> str:
         return text
 
 
+NL = chr(10)
+
+
 def _proposal_lines(domain: str, items: list, lang: str) -> str:
     from backend.app.services.i8 import body_model as bm
     from backend.app.services.i8 import food_energy as fe
@@ -741,8 +776,12 @@ def _proposal_lines(domain: str, items: list, lang: str) -> str:
             foods = ("، " if lang in ("fa", "ar") else ", ").join(
                 sedi_copy.t("today.food.item", lang, qty=_digits(f"{float(f.get('qty') or 1.0):g}", lang), unit=sedi_copy.t(f"today.food.unit.{fe.FOODS[f['food']]['unit']}", lang), name=fe.name(f["food"], lang))
                 for f in it["foods"] if fe.name(f["food"], lang))  # the portion the user approves is shown (Codex P2)
-            lines.append(sedi_copy.t("programme.ix.line.nutrition", lang, slot=sedi_copy.t(f"programme.slot.{it['slot']}", lang), time=_digits(it.get("time") or "", lang),
-                                     foods=foods, kcal=_digits(str(fe.energy(it["foods"])), lang)))
+            slot_name = sedi_copy.t(f"programme.slot.{it['slot']}", lang) + (" (" + str(it["note"]) + ")" if it.get("note") else "")
+            line = sedi_copy.t("programme.ix.line.nutrition", lang, slot=slot_name, time=_digits(it.get("time") or "", lang), foods=foods, kcal=_digits(str(fe.energy(it["foods"]) + int(it.get("extra_kcal") or 0)), lang))
+            alts = ("، " if lang in ("fa", "ar") else ", ").join(
+                sedi_copy.t("today.food.item", lang, qty=_digits(f"{float(f.get('qty') or 1.0):g}", lang), unit=sedi_copy.t(f"today.food.unit.{fe.FOODS[f['food']]['unit']}", lang), name=fe.name(f["food"], lang))
+                for f in it.get("alternatives") or [] if f.get("food") in fe.FOODS and fe.name(f["food"], lang))
+            lines.append(line + (NL + sedi_copy.t("programme.ix.line.alt", lang, alts=alts) if alts else ""))
     return "\n".join(lines)
 
 
@@ -767,7 +806,7 @@ _PAIN_KEYS = (("function", "pain_fatigue"), ("function", "mobility"), ("medical"
               ("medical", "conditions"))  # «function.*» is where the discovery questions store the body-function answers
 _MEAL_TIME_KEYS = (("intake", "meal_times"), ("routines", "meal_times"))
 _JOB_KEYS = (("work", "occupation"), ("work", "work_schedule"))  # R-163: what Sedi already knows about the user's work (I6)
-_MEMORY_KEYS = _PAIN_KEYS + _MEAL_TIME_KEYS + _JOB_KEYS + (("lifestyle", "training_profile"),)
+_MEMORY_KEYS = _PAIN_KEYS + _MEAL_TIME_KEYS + _JOB_KEYS + (("lifestyle", "training_profile"), ("lifestyle", "protein_supplement"))
 
 
 def _prefill(db: Any, user_id: int, draft: dict, lang: str) -> str:
@@ -816,6 +855,10 @@ def _prefill(db: Any, user_id: int, draft: dict, lang: str) -> str:
             times = parse_times(next((memory[k] for k in _MEAL_TIME_KEYS if memory.get(k)), ""), 3, bare=True)
             if "times" not in a and len(times) == 3:
                 a["times"] = times
+            if "protein" not in a and memory.get(("lifestyle", "protein_supplement")):  # R-115: a known answer is never asked again
+                from backend.app.services.i8 import programme_meals as pm
+
+                a["protein"] = pm.parse_protein(memory[("lifestyle", "protein_supplement")]) or "no"
     except Exception:  # noqa: BLE001
         logger.info("programme_prefill_failed")
     if used:
@@ -836,6 +879,17 @@ _AREA_WORDS = {
 def _areas_in(text: str) -> set:
     t = fold(text)
     return {area for area, rx in _AREA_WORDS.items() if re.search(rx, t)}
+
+
+def _remember_protein(db: Any, user_id: int, text: str, value: str) -> None:
+    """R-163 / R-115: «takes a protein supplement» / «does not» is an I6 fact (consent-gated, fail-open) - asked once, used by every module."""
+    try:
+        from backend.app.services.i6.memory_writes import write_fact
+
+        said = " ".join(str(text or "").split())[:100]
+        write_fact(db, int(user_id), "lifestyle", "protein_supplement", (said or value), commit=True)
+    except Exception:  # noqa: BLE001
+        logger.info("programme_protein_fact_failed")
 
 
 def _remember_job(db: Any, user_id: int, text: str) -> None:
@@ -872,6 +926,8 @@ def _record_recovery(db: Any, user_id: int, lang: str, said: str = "") -> None:
 
 def _qkey(draft: dict, slot: str) -> str:
     """The catalog key of the question for ``slot`` («goal» is asked differently for a nutrition and an exercise programme)."""
+    if slot == "offer_ok":
+        return "programme.ix.offer.train" if (draft.get("a") or {}).get("mode") == "training" else "programme.ix.offer.breakfast"
     return QUESTION["n_goal"] if slot == "goal" and draft.get("domain") == "nutrition" else QUESTION[slot]
 
 
@@ -924,6 +980,22 @@ def _why_block(a: dict, kind: str, lang: str) -> str:
     return (chr(10) * 2).join(sedi_copy.t(k, lang) for k in keys) + chr(10) * 2
 
 
+def _meal_note(a: dict, lang: str) -> str:
+    """R-163: what the user needs to know about a meal suggestion - what it is (breakfast only / matched to training), the supplement, a simple plan."""
+    parts = []
+    if a.get("mode") == "breakfast":
+        parts.append(sedi_copy.t("programme.ix.note.breakfast", lang))
+    elif a.get("mode") == "training" and int(a.get("train_kcal") or 0) >= 100:
+        parts.append(sedi_copy.t("programme.ix.note.train", lang, kcal=_digits(str(int(round(int(a["train_kcal"]), -1))), lang)))
+        if a.get("protein") == "yes":
+            parts.append(sedi_copy.t("programme.ix.note.supplement", lang))
+    from backend.app.services.i8 import programme_meals as pm
+
+    if a.get("mode") != "breakfast" and pm.is_simple(a):
+        parts.append(sedi_copy.t("programme.ix.note.motivation" if a.get("motivation") == "low" else "programme.ix.note.simple", lang))
+    return (chr(10) * 2).join(parts) + (chr(10) * 2 if parts else "")
+
+
 def _propose(db: Any, user_id: int, draft: dict, lang: str, *, prefix: str = "") -> Optional[str]:
     from backend.app.services.i8 import today as td
 
@@ -951,6 +1023,7 @@ def _propose(db: Any, user_id: int, draft: dict, lang: str, *, prefix: str = "")
         if not items:
             _clear(db, user_id)
             return None
+        note = _meal_note(a, lang)
     if domain == "exercise" and why:
         note = why + note
     name = _suggested_name(domain, lang)
@@ -958,6 +1031,8 @@ def _propose(db: Any, user_id: int, draft: dict, lang: str, *, prefix: str = "")
     if domain == "nutrition" and bundle.get("title"):
         name = sedi_copy.t("programme.bundle.nutrition.name", lang, title=bundle["title"])  # the nutrition part carries the merged plan's name
     draft["proposal"] = {"kind": kind, "items": items, "name": name, "note": note.strip()}
+    if domain == "nutrition" and a.get("mode") == "breakfast":
+        draft["proposal"]["name"] = name = sedi_copy.t("programme.name.breakfast", lang)
     draft["await"] = "name"
     _write(db, user_id, draft)
     return prefix + sedi_copy.t(f"programme.ix.propose.{domain}", lang, lines=_proposal_lines(domain, items, lang), note=note, name=draft["proposal"]["name"])
@@ -1011,8 +1086,35 @@ def _create(db: Any, user_id: int, draft: dict, name: str, lang: str) -> Optiona
                 return saved + "\n\n" + sedi_copy.t("programme.ix.bundle.next", lang) + "\n\n" + ask
         except Exception:  # noqa: BLE001 - the exercise part exists; the nutrition part can be asked for again in chat
             logger.info("programme_bundle_next_failed")
+    if domain == "exercise" and not bundle.get("group") and not bundle.get("title"):
+        offer = _meal_offer(db, user_id, draft, programme, lang)  # R-163: a breakfast beside the light daily exercise / a plan matched to professional training
+        if offer:
+            return saved + "\n\n" + offer
     _clear(db, user_id)
     return saved
+
+
+def _meal_offer(db: Any, user_id: int, draft: dict, programme: dict, lang: str) -> Optional[str]:
+    """R-163: after an exercise programme is saved, ONE offer (breakfast only for a light daily programme; a plan matched to the training for a professional one).
+    The nutrition draft carries the training's burn / days / time; a refusal or any failure leaves the saved exercise programme untouched (fail-open)."""
+    try:
+        from backend.app.services.i8 import programme_meals as pm
+        from backend.app.services.i8 import programmes as pg
+
+        a = draft.get("a") or {}
+        load = pm.training_load(pg.view(db, int(user_id), programme, lang=lang).get("items") or [])
+        mode = "training" if pm.is_professional(a) else "breakfast"
+        nxt = {"domain": "nutrition", "a": {"mode": mode, "train_kcal": load["kcal"], "train_days": load["days"], "train_minutes": load["minutes"], "train_time": load["time"]},
+               "tries": {}}
+        if mode == "breakfast":
+            nxt["a"]["goal"] = "maintain"
+        _prefill(db, user_id, nxt, lang)
+        nxt["await"] = "offer_ok"
+        _write(db, user_id, nxt)
+        return _q("programme.ix.offer.train" if mode == "training" else "programme.ix.offer.breakfast", lang)
+    except Exception:  # noqa: BLE001
+        logger.info("programme_meal_offer_failed")
+        return None
 
 
 def _clean_name(text: str) -> Optional[str]:
@@ -1077,6 +1179,32 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
             a["job"], value = got[0], True
             if got[1]:
                 _remember_job(db, user_id, got[1])
+    elif slot == "offer_ok":  # R-163: «do you want the suggested breakfast / the plan matched to your training?»
+        yn = True if _YES.match(text) else (False if _NO.match(text) else ei.parse_yes_no(text))
+        if yn is False:
+            _clear(db, user_id)
+            return _q("programme.ix.offer.declined", lang)
+        if yn:
+            a["offer_ok"], value = True, True
+    elif slot == "protein":
+        from backend.app.services.i8 import programme_meals as pm
+
+        value = pm.parse_protein(text)
+        if value:
+            a["protein"] = value
+            _remember_protein(db, user_id, text, value)
+    elif slot == "ability":
+        from backend.app.services.i8 import programme_meals as pm
+
+        value = pm.parse_ability(text)
+        if value:
+            a["ability"] = value
+    elif slot == "motivation":
+        from backend.app.services.i8 import programme_meals as pm
+
+        value = pm.parse_motivation(text)
+        if value:
+            a["motivation"] = value
     elif slot == "athlete":
         value = parse_athlete(text)
         if value:

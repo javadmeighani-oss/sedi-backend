@@ -189,8 +189,27 @@ def _clean_nutrition_item(raw: Any, index: int, allergens: set) -> dict:
     time = raw.get("time")
     if time not in (None, "") and _valid_hhmm(time) is None:
         raise ProgrammeError("TIME_INVALID")
-    return {"key": f"i{index + 1}", "slot": slot, "days": _days(raw.get("days")), "time": _valid_hhmm(time), "foods": clean,
-            "note": _clip(raw.get("note"), MAX_TEXT) or None}
+    out = {"key": f"i{index + 1}", "slot": slot, "days": _days(raw.get("days")), "time": _valid_hhmm(time), "foods": clean,
+           "note": _clip(raw.get("note"), MAX_TEXT) or None}
+    try:  # R-163: the approximate energy of a protein supplement taken with this meal (not a table food); counted wherever the meal's energy is read
+        extra = int(raw.get("extra_kcal") or 0)
+    except (TypeError, ValueError):
+        extra = 0
+    if 0 < extra <= 400:
+        out["extra_kcal"] = extra
+    alternatives = []  # R-163: the substitutes of a meal - same kind of energy, other foods; never an allergen (the same checks as the meal itself)
+    for alt in (raw.get("alternatives") or [])[:3] if isinstance(raw.get("alternatives"), list) else []:
+        if not isinstance(alt, dict) or alt.get("food") not in fe.FOODS or fe.FOODS[alt["food"]]["allergens"] & allergens:
+            continue
+        try:
+            qty = float(alt.get("qty") or 1.0)
+        except (TypeError, ValueError):
+            continue
+        if 0.25 <= qty <= 20:
+            alternatives.append({"food": alt["food"], "qty": qty})
+    if alternatives:
+        out["alternatives"] = alternatives
+    return out
 
 
 def _guard_goal(db: Session, user_id: int, kind: str, today: date) -> None:
@@ -401,7 +420,7 @@ def record_done(db: Session, user_id: int, programme_id: str, item_key: str, *, 
             report = td.log_activity(db, user_id, item["activity"], minutes or item.get("minutes"), channel=channel, energy_before=energy_before,
                                      energy_after=energy_after, now=now, extra=extra)
         else:
-            kcal = fe.energy(item["foods"])
+            kcal = meal_kcal(item)
             report = td.log_meal(db, user_id, item["foods"], kcal, slot=item["slot"] if item["slot"] != "drink" else None, channel=channel, now=now, extra=extra)
             if report is None:
                 raise ProgrammeError("NOTHING_TO_RECORD")
@@ -535,9 +554,14 @@ def open_today(db: Session, user_id: int, domain: str = "exercise", *, now: Opti
 
 
 # --------------------------------------------------------------------------------------------------------------------------- views and progress
+def meal_kcal(item: dict) -> int:
+    """The energy of one meal step: its table foods + the approximate energy of a supplement taken with it (R-163, ``extra_kcal``)."""
+    return int(fe.energy(item.get("foods") or [])) + int(item.get("extra_kcal") or 0)
+
+
 def _item_kcal(programme: dict, item: dict, weight: Optional[float]) -> Optional[int]:
     if programme["domain"] == "nutrition":
-        return fe.energy(item.get("foods") or [])
+        return meal_kcal(item)
     return bm.energy_kcal(item.get("activity"), item.get("minutes"), weight)
 
 
@@ -575,6 +599,19 @@ def _item_name(programme: dict, item: dict, lang: str) -> str:
         return bm.name("activity", item.get("activity"), lang)
     except Exception:  # noqa: BLE001
         return ""
+
+
+def _alternatives_view(item: dict, lang: str) -> list:
+    """R-163: the substitutes of a meal for the card - name, portion and kcal (catalog names in the user's language)."""
+    out = []
+    for alt in item.get("alternatives") or []:
+        try:
+            if isinstance(alt, dict) and alt.get("food") in fe.FOODS:
+                out.append({"name": fe.name(alt["food"], lang), "qty": float(alt.get("qty") or 1.0), "unit": fe.FOODS[alt["food"]]["unit"], "unit_label": sedi_copy.t(f"today.food.unit.{fe.FOODS[alt['food']]['unit']}", lang),
+                        "kcal": fe.energy([alt])})
+        except Exception:  # noqa: BLE001
+            continue
+    return out
 
 
 def _item_logs(db: Session, user_id: int, programme: dict, today: date) -> dict:
@@ -632,7 +669,7 @@ def view(db: Session, user_id: int, programme: dict, *, today: Optional[date] = 
         weight = td._profile(db, user_id, day).get("weight_kg")
     logs = _item_logs(db, user_id, programme, day)
     items = [{**it, "kcal": _item_kcal(programme, it, weight), "name": _item_name(programme, it, lang), "log": logs.get(it.get("key"), []),
-              "how": _how(it, lang)} for it in programme.get("items") or []]
+              "how": _how(it, lang), **({"alternatives": _alternatives_view(it, lang)} if it.get("alternatives") else {})} for it in programme.get("items") or []]
     week, month = _adherence(db, user_id, programme, day, 7), _adherence(db, user_id, programme, day, 30)
     return {"id": programme["id"], "domain": programme["domain"], "kind": programme["kind"], "title": programme["title"], "label": programme.get("label"),
             "status": programme.get("status", "active"), "source": programme.get("source", "chat"), "note": programme.get("note"),
