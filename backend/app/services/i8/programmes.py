@@ -783,33 +783,66 @@ def _when_text(items: list, code: str) -> str:
     return head + (", " if code == "en" else "، ") + sedi_copy.t("programme.content.at", code, time=times[0]) if times else head
 
 
-def content_lines(db: Session, user_id: int, lang: Optional[str] = None, cards: Optional[list] = None) -> list[str]:
-    """R-166: ONE readable line per ACTIVE programme with its CONTENT (days, time, minutes, the moves or the meals with foods and kcal) - the chat, the care state and the
-    notification openers all read the same sentence, so Sedi always knows what the user's programmes actually are. [] when none; never raises."""
-    code = lang if lang in ("fa", "ar", "en") else "fa"
+def _kcal_withheld(db: Session, user_id: int, code: str) -> bool:
+    """Codex P1, PR 280: the energy owner's withholding policy (a sign of an eating disorder / a child / no safe profile) applies to REMEMBERED meal plans too - no calorie figure then.
+    Fail-closed: when the state cannot be read, no figure is shown."""
+    try:
+        from backend.app.services.i8 import food_chat as fc
+
+        return bool(fc._withheld(fc._state(db, user_id, code)))
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _sessions(items: list, code: str) -> list[str]:
+    """Codex P2, PR 280: sessions are kept together - the moves of one (days, time) group with their own minutes, never a union of different days / the earliest clock. Steps without a
+    clock of their own (the moves after the timed warm-up) belong to the first timed step on the same days."""
+    by_days: dict = {}
+    for it in items:
+        by_days.setdefault(tuple(sorted(int(d) for d in it.get("days") or [])), []).append(it)
     sep = ", " if code == "en" else "، "
+    out = []
+    for days, group in sorted(by_days.items()):
+        times = sorted({it["time"] for it in group if it.get("time")})
+        buckets = {t: [] for t in times} if times else {"": []}
+        for it in group:
+            buckets[it.get("time") or (times[0] if times else "")].append(it)
+        for t, part in sorted(buckets.items(), key=lambda kv: kv[0] or "99:99"):
+            names = []
+            for it in part:
+                if it.get("name") and it["name"] not in names:
+                    names.append(it["name"])
+            out.append(sedi_copy.t("programme.content.session", code, when=_when_text(part, code), minutes=sum(int(i.get("minutes") or 0) for i in part), moves=sep.join(names[:10])))
+    return out
+
+
+def content_lines(db: Session, user_id: int, lang: Optional[str] = None, cards: Optional[list] = None) -> list[str]:
+    """R-166: ONE readable line per ACTIVE programme with its CONTENT (each session's days / time / minutes / moves, or the meals with foods and - unless withheld - kcal) - the chat,
+    the care state and the notification openers all read the same sentence, so Sedi always knows what the user's programmes actually are. [] when none; never raises."""
+    code = lang if lang in ("fa", "ar", "en") else "fa"
     out: list[str] = []
     try:
+        withheld = None
         for card in cards if cards is not None else list_programmes(db, user_id, lang=code):
             items = card.get("items") or []
             if card.get("status") != "active" or not items:
                 continue
             if card.get("domain") == "exercise":
-                per_day: dict = {}
-                for it in items:
-                    for d in it.get("days") or []:
-                        per_day[d] = per_day.get(d, 0) + int(it.get("minutes") or 0)
-                names = []
-                for it in items:
-                    if it.get("name") and it["name"] not in names:
-                        names.append(it["name"])
-                out.append(sedi_copy.t("programme.content.exercise", code, title=card["title"], when=_when_text(items, code), minutes=max(per_day.values() or [0]), moves=sep.join(names[:10])))
+                out.append(sedi_copy.t("programme.content.exercise", code, title=card["title"], sessions=("; " if code == "en" else "؛ ").join(_sessions(items, code))))
             else:
+                if withheld is None:
+                    withheld = _kcal_withheld(db, user_id, code)
                 meals = []
                 for it in sorted(items, key=lambda i: SLOTS.index(i["slot"]) if i.get("slot") in SLOTS else 9):
-                    at = (" " + sedi_copy.t("programme.content.at", code, time=it["time"])) if it.get("time") else ""
-                    meals.append(sedi_copy.t("programme.content.meal", code, slot=sedi_copy.t(f"programme.slot.{it.get('slot')}", code), at=at, foods=it.get("name") or "", kcal=int(it.get("kcal") or 0)))
-                out.append(sedi_copy.t("programme.content.nutrition", code, title=card["title"], meals="؛ ".join(meals) if code != "en" else "; ".join(meals)))
+                    when = []
+                    if len(it.get("days") or []) < 7:
+                        when.append(sedi_copy.t("programme.content.days.n", code, n=len(it.get("days") or [])))
+                    if it.get("time"):
+                        when.append(sedi_copy.t("programme.content.at", code, time=it["time"]))
+                    at = (" (" + (", " if code == "en" else "، ").join(when) + ")") if when else ""
+                    key = "programme.content.meal.nokcal" if withheld else "programme.content.meal"
+                    meals.append(sedi_copy.t(key, code, slot=sedi_copy.t(f"programme.slot.{it.get('slot')}", code), at=at, foods=it.get("name") or "", kcal=int(it.get("kcal") or 0)))
+                out.append(sedi_copy.t("programme.content.nutrition", code, title=card["title"], meals=("; " if code == "en" else "؛ ").join(meals)))
     except Exception:  # noqa: BLE001
         logger.info("programme_content_lines_failed")
         return []

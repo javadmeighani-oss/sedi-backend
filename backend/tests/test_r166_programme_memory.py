@@ -3,6 +3,7 @@ context and the care state, every change is a timeline row, «what is my program
 notification opens the chat on THAT programme by name. DB-less: the fake world of the R-149 tests."""
 from __future__ import annotations
 
+import io
 import pytest
 
 from backend.app import sedi_copy
@@ -38,7 +39,8 @@ def test_the_exercise_line_names_days_time_minutes_and_the_moves(w, lang):
 
 
 @pytest.mark.parametrize("lang", ["fa", "ar", "en"])
-def test_the_meal_line_lists_the_meals_in_order_with_foods_and_kcal(lang):
+def test_the_meal_line_lists_the_meals_in_order_with_foods_and_kcal(lang, monkeypatch):
+    monkeypatch.setattr(pg, "_kcal_withheld", lambda *a, **k: False)
     card = _meal_card()
     line = pg.content_lines(_Db(), 1, lang, cards=[card])[0]
     assert card["title"] in line and "380" in line and "520" in line and "07:40" in line
@@ -87,6 +89,7 @@ def test_the_user_asks_for_the_recorded_programme(w, text):
 
 
 def test_a_food_question_shows_only_the_meal_programmes(w, monkeypatch):
+    monkeypatch.setattr(pg, "_kcal_withheld", lambda *a, **k: False)
     _make()
     monkeypatch.setattr(pg, "list_programmes", lambda db, uid, domain=None, **kw: [_meal_card()] if True else [])
     reply = pc.ask(_Db(), 1, "برنامه غذایی من چیست؟", "fa")
@@ -237,3 +240,50 @@ def test_a_paused_or_missing_programme_or_an_old_one_is_not_continued(db, user, 
     assert "opener.last.programme" not in str(lc.continuation(db, user.id, "fa", now=NOW)) and "ساختیم" not in str(lc.continuation(db, user.id, "fa", now=NOW))
     monkeypatch.setattr(pg, "find", lambda db_, uid, pid: None)
     assert "ساختیم" not in str(lc.continuation(db, user.id, "fa", now=NOW))
+
+
+
+# ---------------------------------------------------------------- Codex round 1 (PR 280)
+def test_p1_calories_are_withheld_for_a_remembered_meal_plan_when_the_energy_owner_withholds(monkeypatch):
+    from backend.app.services.i8 import food_chat as fc
+
+    monkeypatch.setattr(fc, "_state", lambda db, uid, lang: {"energy": {"guard": ["ed"]}})
+    monkeypatch.setattr(fc, "_withheld", lambda state: bool(state["energy"]["guard"]))
+    line = pg.content_lines(_Db(), 1, "fa", cards=[_meal_card()])[0]
+    assert "380" not in line and "520" not in line and "کیلوکالری" not in line and "نان، پنیر" in line and "07:40" in line  # the meals stay, the figures go
+    monkeypatch.setattr(fc, "_withheld", lambda state: False)
+    assert "380" in pg.content_lines(_Db(), 1, "fa", cards=[_meal_card()])[0]
+
+
+def test_p1_an_unreadable_state_withholds_the_figures_too(monkeypatch):
+    from backend.app.services.i8 import food_chat as fc
+
+    monkeypatch.setattr(fc, "_state", lambda db, uid, lang: (_ for _ in ()).throw(RuntimeError("down")))
+    assert "380" not in pg.content_lines(_Db(), 1, "en", cards=[_meal_card()])[0]
+
+
+def test_p1_the_asked_meal_plan_is_also_guarded(monkeypatch):
+    from backend.app.services.i8 import food_chat as fc
+
+    monkeypatch.setattr(fc, "_state", lambda db, uid, lang: {"energy": {"guard": ["ed"]}})
+    monkeypatch.setattr(fc, "_withheld", lambda state: True)
+    monkeypatch.setattr(pg, "list_programmes", lambda db, uid, domain=None, **kw: [_meal_card()])
+    reply = pc.ask(_Db(), 1, "برنامه غذایی من چیست؟", "fa")
+    assert "380" not in reply and "کیلوکالری" not in reply
+
+
+def test_p2_different_sessions_keep_their_own_days_time_minutes_and_moves():
+    card = {"id": "e1", "domain": "exercise", "kind": "gym", "title": "من", "status": "active",
+            "items": [{"key": "i1", "days": [1, 3, 5], "time": "07:00", "minutes": 20, "name": "پیاده‌روی"},
+                      {"key": "i2", "days": [2, 4], "time": "18:00", "minutes": 40, "name": "وزنه"}]}
+    line = pg.content_lines(_Db(), 1, "fa", cards=[card])[0]
+    first, second = line.split("؛ ")
+    assert "07:00" in first and "20" in first and "پیاده‌روی" in first and "وزنه" not in first and "3" in first
+    assert "18:00" in second and "40" in second and "وزنه" in second and "پیاده‌روی" not in second and "2" in second
+
+
+def test_p2_each_programme_has_its_own_canonical_key_in_the_chat_context(w):
+    import backend.app.services.intelligence.adapters as ad
+
+    src = io.open(ad.__file__, encoding="utf-8").read()
+    assert 'canonical_key=f"lifestyle.programme.plan.{_n}"' in src and 'canonical_key=f"lifestyle.programme.{_n}"' in src

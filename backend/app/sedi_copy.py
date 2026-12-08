@@ -3497,10 +3497,16 @@ CATALOG: Dict[str, Dict[str, Any]] = {
     'programme.content.days.n': {'fa': '{n} روز در هفته', 'ar': '{n} أيام في الأسبوع', 'en': '{n} days a week'},
     'programme.content.at': {'fa': 'ساعت {time}', 'ar': 'الساعة {time}', 'en': 'at {time}'},
     'programme.content.exercise': {
-        'fa': 'برنامهٔ «{title}»: {when}، {minutes} دقیقه — {moves}.',
-        'ar': 'برنامج «{title}»: {when}، {minutes} دقيقة — {moves}.',
-        'en': 'Programme "{title}": {when}, {minutes} minutes — {moves}.',
+        'fa': 'برنامهٔ «{title}»: {sessions}.',
+        'ar': 'برنامج «{title}»: {sessions}.',
+        'en': 'Programme "{title}": {sessions}.',
     },
+    'programme.content.session': {
+        'fa': '{when}، {minutes} دقیقه — {moves}',
+        'ar': '{when}، {minutes} دقيقة — {moves}',
+        'en': '{when}, {minutes} minutes — {moves}',
+    },
+    'programme.content.meal.nokcal': {'fa': '{slot}{at}: {foods}', 'ar': '{slot}{at}: {foods}', 'en': '{slot}{at}: {foods}'},
     'programme.content.nutrition': {
         'fa': 'برنامهٔ «{title}»: {meals}.',
         'ar': 'برنامج «{title}»: {meals}.',

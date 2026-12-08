@@ -482,10 +482,10 @@ class LifestyleContextAdapter:
         try:
             from backend.app.services.i8 import programmes as _programmes
 
-            for line in _programmes.summary_lines(db, authenticated_user_id)[:3]:
+            for _n, line in enumerate(_programmes.summary_lines(db, authenticated_user_id)[:3]):  # Codex P2, PR 280: ONE key per line - different values of one key are a conflict
                 items.append(
                     _item(
-                        canonical_key="lifestyle.programme",
+                        canonical_key=f"lifestyle.programme.{_n}",
                         section="lifestyle",
                         source=ContextSource.LIFESTYLE,
                         value=line[:200],
@@ -497,10 +497,10 @@ class LifestyleContextAdapter:
                         may_send_to_llm=True,
                     )
                 )
-            for line in _programmes.content_lines(db, authenticated_user_id)[:3]:  # R-166: what the programmes ACTUALLY contain (days, time, moves / meals + kcal)
+            for _n, line in enumerate(_programmes.content_lines(db, authenticated_user_id)[:3]):  # R-166: what the programmes ACTUALLY contain (days, time, moves / meals + kcal)
                 items.append(
                     _item(
-                        canonical_key="lifestyle.programme.plan",
+                        canonical_key=f"lifestyle.programme.plan.{_n}",
                         section="lifestyle",
                         source=ContextSource.LIFESTYLE,
                         value=line[:320],
