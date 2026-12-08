@@ -2252,6 +2252,11 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': '{when} تحدثنا عن حالك ووعدتك بمتابعته. كيف حالك الآن؟',
         'en': '{when} we talked about how you feel and I said I would follow it up. How are you feeling now?',
     },
+    'opener.last.programme': {
+        'fa': '{when} برنامهٔ «{title}» را با هم ساختیم. تا الان چطور پیش رفته؟',
+        'ar': '{when} أعددنا معاً برنامج «{title}». كيف سار الأمر حتى الآن؟',
+        'en': '{when} we built the programme “{title}” together. How has it gone so far?',
+    },
     'opener.last.question': {
         'fa': '{when} از تو پرسیده بودم: «{question}»',
         'ar': '{when} سألتك: «{question}»',

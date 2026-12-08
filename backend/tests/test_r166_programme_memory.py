@@ -194,3 +194,46 @@ def test_the_new_copy_exists_in_three_languages():
     for key in ("programme.content.exercise", "programme.content.nutrition", "programme.content.meal", "programme.ask.head", "programme.ask.none", "programme.ix.consent_off",
                 "session.origin.programme_step", "session.origin.programme_feedback", "programme.content.days.all", "programme.content.days.n", "programme.content.at"):
         assert all(sedi_copy.t(key, lang) for lang in ("fa", "ar", "en")), key
+
+
+# ---------------------------------------------------------------- D-763 item 9: the welcome continues the programme the last chat BUILT (not the offer that ended it)
+from datetime import datetime, timedelta, timezone  # noqa: E402
+
+from backend.tests.test_r108_care_loop_e2e import _fixed_timezone, db, user  # noqa: E402,F401  (real-session fixtures)
+from backend.tests.test_r121_opener_latest_chats import NOW, _turn  # noqa: E402
+from backend.app.services.i7 import last_conversation as lc  # noqa: E402
+
+
+def _created_event(db, user, at, programme_id="p1"):
+    from backend.app.services.gate4.interaction_event_service import create_interaction_event
+
+    row = create_interaction_event(db, user_id=user.id, event_type="lifestyle_programme_created", source="chat", source_type="lifestyle", source_id=f"programme:{programme_id}",
+                                   metadata={"programme_id": programme_id, "title": "تمرینات صبحگاهی"})
+    row.created_at = at.replace(tzinfo=None)
+    db.commit()
+
+
+def test_the_welcome_continues_the_programme_built_in_the_last_chat(db, user, monkeypatch):
+    _turn(db, user, "ذخیره کن", "برنامه‌ات ذخیره شد. صبحانهٔ مناسب هم برایت بسازم؟", NOW - timedelta(hours=2))
+    _created_event(db, user, NOW - timedelta(hours=2))
+    monkeypatch.setattr(pg, "find", lambda db_, uid, pid: {"id": pid, "title": "تمرینات صبحگاهی", "status": "active"})
+    out = lc.continuation(db, user.id, "fa", now=NOW)
+    assert out == sedi_copy.t("opener.last.programme", "fa", when=sedi_copy.t("opener.last.when.today", "fa"), title="تمرینات صبحگاهی")
+    assert "صبحانه" not in out  # not the old offer
+
+
+@pytest.mark.parametrize("lang", ["en", "ar"])
+def test_the_programme_welcome_in_every_language(db, user, monkeypatch, lang):
+    _turn(db, user, "x", "y", NOW - timedelta(hours=1))
+    _created_event(db, user, NOW - timedelta(hours=1))
+    monkeypatch.setattr(pg, "find", lambda db_, uid, pid: {"id": pid, "title": "Morning", "status": "active"})
+    assert "Morning" in lc.continuation(db, user.id, lang, now=NOW)
+
+
+def test_a_paused_or_missing_programme_or_an_old_one_is_not_continued(db, user, monkeypatch):
+    _turn(db, user, "x", "آیا ادامه بدهیم؟", NOW - timedelta(hours=1))
+    _created_event(db, user, NOW - timedelta(hours=1))
+    monkeypatch.setattr(pg, "find", lambda db_, uid, pid: {"id": pid, "title": "t", "status": "paused"})
+    assert "opener.last.programme" not in str(lc.continuation(db, user.id, "fa", now=NOW)) and "ساختیم" not in str(lc.continuation(db, user.id, "fa", now=NOW))
+    monkeypatch.setattr(pg, "find", lambda db_, uid, pid: None)
+    assert "ساختیم" not in str(lc.continuation(db, user.id, "fa", now=NOW))
