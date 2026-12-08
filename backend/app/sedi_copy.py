@@ -3298,6 +3298,76 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'اشرب ببطء وعلى جرعات. الكمية والسعرات حددتها صدي وتسجل في حسابك اليوم.',
         'en': 'Sip it slowly. Sedi set the portion and the calories, and they are added to your day.',
     },
+    'programme.ix.job': {
+        'fa': 'کار یا شغلت بیشتر چطور است: پشت میز و کامپیوتر، سرپا و در حرکت، رانندگی، کار بدنی سنگین، شیفتی و شبانه، یا کارهای خانه؟ همین را بگو تا تمرین‌ها را متناسب با کارت بچینم؛ اگر نمی‌خواهی بگویی بنویس فرقی نمی‌کند.',
+        'ar': 'كيف هو عملك غالبًا: خلف مكتب وحاسوب، واقفًا وفي حركة، قيادة، عمل بدني شاق، ورديات أو ليلًا، أم أعمال المنزل؟ قل لي لأرتّب التمارين بما يناسب عملك؛ وإن لم ترغب فاكتب لا يهم.',
+        'en': 'What is your work mostly like: at a desk and computer, on your feet and moving, driving, heavy physical work, shifts or nights, or housework? Tell me and I fit the exercises to your work; if you prefer not to say, write it does not matter.',
+    },
+    'programme.job.why.desk': {
+        'fa': 'چون بیشتر روز پشت میز می‌نشینی، گردن، شانه‌ها و جلوی ران‌هایت کوتاه و سفت می‌شوند؛ این حرکت‌ها همان‌ها را باز می‌کنند.',
+        'ar': 'لأنك تجلس معظم اليوم خلف المكتب، يتقصّر عنقك وكتفاك ومقدّم فخذيك ويتصلّب؛ هذه الحركات تفتح هذه المناطق.',
+        'en': 'Because you sit at a desk most of the day, your neck, shoulders and the front of your thighs get short and stiff; these moves open exactly those areas.',
+    },
+    'programme.job.why.standing': {
+        'fa': 'چون بیشتر روز سرپا هستی، ساق‌ها، پشت ران‌ها و کمرت خسته می‌شوند؛ این حرکت‌ها آن‌ها را شل می‌کنند و فشار را از کمرت برمی‌دارند.',
+        'ar': 'لأنك واقف معظم اليوم، تتعب ساقاك وخلف فخذيك وظهرك؛ هذه الحركات ترخيها وتخفّف الضغط عن ظهرك.',
+        'en': 'Because you are on your feet most of the day, your calves, hamstrings and lower back tire; these moves loosen them and take pressure off your back.',
+    },
+    'programme.job.why.driver': {
+        'fa': 'چون ساعت‌ها پشت فرمان می‌نشینی، لگن، کمر و گردنت سفت می‌شوند؛ این حرکت‌ها آن‌ها را باز می‌کنند.',
+        'ar': 'لأنك تجلس ساعات خلف المقود، يتصلّب حوضك وظهرك وعنقك؛ هذه الحركات تفتحها.',
+        'en': 'Because you sit behind the wheel for hours, your hips, back and neck stiffen; these moves open them.',
+    },
+    'programme.job.why.heavy': {
+        'fa': 'چون کارت بدنی و سنگین است، کمر و شانه‌هایت زیر فشار می‌ماند؛ این حرکت‌ها کمرت را آرام می‌کنند و انعطاف شانه‌ها را نگه می‌دارند. بعد از روز خیلی سنگین فقط حرکت‌های ملایم‌تر را انجام بده.',
+        'ar': 'لأن عملك بدني وشاق، يبقى ظهرك وكتفاك تحت الضغط؛ هذه الحركات تهدّئ ظهرك وتحفظ مرونة كتفيك. بعد يوم ثقيل جدًا افعل الحركات الألطف فقط.',
+        'en': 'Because your work is physical and heavy, your back and shoulders stay under load; these moves calm your back and keep your shoulders flexible. After a very heavy day do only the gentler ones.',
+    },
+    'programme.job.why.shift': {
+        'fa': 'چون شیفت و بیداری شبانه بدنت را خسته می‌کند، حرکت‌های ملایم و کوتاه گردش خون پاها را بهتر و تنش گردن و کمر را کمتر می‌کنند؛ زمان تمرین را کنار برنامهٔ خوابت بگذار.',
+        'ar': 'لأن الورديات والسهر تُتعب جسمك، تحسّن الحركات القصيرة الخفيفة دوران الدم في الساقين وتخفّف توتر العنق والظهر؛ ضع وقت التمرين بجانب موعد نومك.',
+        'en': 'Because shifts and night work tire your body, short gentle moves improve the circulation in your legs and ease tension in your neck and back; place the time next to your sleep.',
+    },
+    'programme.job.why.home': {
+        'fa': 'چون کارهای خانه کمر و شانه‌هایت را مدام خم و بلند می‌کند، این حرکت‌ها کمر را آرام نگه می‌دارند و شانه‌ها و پاها را قوی‌تر می‌کنند.',
+        'ar': 'لأن أعمال المنزل تثني ظهرك وكتفيك وترفعهما باستمرار، تُبقي هذه الحركات ظهرك هادئًا وتقوّي كتفيك وساقيك.',
+        'en': 'Because housework keeps bending and lifting your back and shoulders, these moves keep your back calm and make your shoulders and legs stronger.',
+    },
+    'programme.area.why.neck': {
+        'fa': 'برای گردن: حرکت‌های ملایم و هر روزه، عضله‌های گردن و شانه را شل و پایدار می‌کنند و می‌توانند فشار و گرفتگی را کم کنند؛ هیچ‌کدام را با زور و تا حد درد انجام نده.',
+        'ar': 'للعنق: الحركات اللطيفة اليومية ترخي عضلات العنق والكتف وتثبّتها وقد تخفّف الشدّ والتشنّج؛ لا تفعل أيًّا منها بالقوة ولا حتى الألم.',
+        'en': 'For the neck: gentle daily moves relax and steady the neck and shoulder muscles and can ease pressure and stiffness; do none of them with force or into pain.',
+    },
+    'programme.area.why.back': {
+        'fa': 'برای کمر: حرکت‌های ملایم هر روز، عضله‌های اطراف ستون فقرات و باسن را قوی و انعطاف‌پذیر نگه می‌دارند و فشار را از کمر برمی‌دارند؛ اگر درد به پا یا دست کشید یا بی‌حسی آمد همان لحظه متوقف شو.',
+        'ar': 'للظهر: الحركات اللطيفة كل يوم تُبقي عضلات حول العمود الفقري والأرداف قوية ومرنة وتخفّف الضغط عن الظهر؛ إن امتد الألم إلى الساق أو الذراع أو ظهر تنميل فتوقف فورًا.',
+        'en': 'For the back: gentle moves every day keep the muscles around the spine and the buttocks strong and flexible and take pressure off the back; if pain runs into a leg or arm, or numbness appears, stop at once.',
+    },
+    'programme.area.why.knee': {
+        'fa': 'برای زانو: تقویت ملایم عضله‌های جلو و پشت ران، مفصل زانو را پایدار می‌کند و فشار را از آن برمی‌دارد؛ حرکت‌ها بدون پرش و بدون خم‌شدن عمیق انجام می‌شود.',
+        'ar': 'للركبة: التقوية اللطيفة لعضلات مقدّم الفخذ وخلفه تثبّت مفصل الركبة وتخفّف الضغط عنه؛ تُؤدّى الحركات دون قفز ودون ثني عميق.',
+        'en': 'For the knee: gentle strengthening of the front and back thigh muscles steadies the knee joint and takes load off it; the moves are done without jumping and without deep bending.',
+    },
+    'programme.area.why.hips': {
+        'fa': 'برای لگن: حرکت‌های ملایم عضله‌های لگن و باسن را قوی می‌کنند و کمر و زانو را هم سبک‌تر می‌کنند.',
+        'ar': 'للحوض: الحركات اللطيفة تقوّي عضلات الحوض والأرداف وتخفّف عن الظهر والركبة أيضًا.',
+        'en': 'For the hips: gentle moves strengthen the hip and buttock muscles and lighten the load on the back and the knee too.',
+    },
+    'programme.area.why.shoulders': {
+        'fa': 'برای شانه: حرکت‌های ملایم دامنهٔ حرکت شانه را حفظ می‌کنند و عضله‌های اطراف کتف را قوی می‌کنند؛ اگر حرکتی درد تیز داد، همان‌جا رهایش کن.',
+        'ar': 'للكتف: الحركات اللطيفة تحفظ مدى حركة الكتف وتقوّي العضلات حول لوح الكتف؛ إن سبّبت حركة ألمًا حادًّا فاتركها عندها.',
+        'en': 'For the shoulder: gentle moves keep the range of motion and strengthen the muscles around the shoulder blade; if a move gives a sharp pain, drop it there.',
+    },
+    'programme.area.why.joints': {
+        'fa': 'برای مفاصل: حرکت ملایم و منظم مایع مفصل را به جریان می‌اندازد و عضله‌های اطراف مفصل را قوی می‌کند و معمولاً خشکی را کم می‌کند؛ بدون ضربه و پرش انجام بده.',
+        'ar': 'للمفاصل: الحركة اللطيفة المنتظمة تنشّط سائل المفصل وتقوّي العضلات حوله وتخفّف التيبّس عادةً؛ أدِّها دون صدمات ودون قفز.',
+        'en': 'For the joints: gentle regular movement gets the joint fluid moving, strengthens the muscles around the joint and usually eases stiffness; do it without impact and without jumping.',
+    },
+    'programme.daily.benefit': {
+        'fa': 'حرکت کوتاه و هر روزه بهتر از یک جلسهٔ سنگین در هفته است؛ بدن به‌تدریج انعطاف و قدرت می‌گیرد و خشکی و گرفتگی کمتر می‌شود.',
+        'ar': 'الحركة القصيرة اليومية أفضل من حصة ثقيلة واحدة في الأسبوع؛ يكتسب الجسم المرونة والقوة تدريجيًا ويقلّ التيبّس والتشنّج.',
+        'en': 'Short movement every day beats one heavy session a week; the body gains flexibility and strength step by step and stiffness fades.',
+    },
     'programme.skip.pain': {
         'fa': 'ثبت شد. اگر درد یا سرگیجه داری، تمرین را متوقف کن و استراحت کن. اگر ادامه پیدا کرد یا شدید بود، به پزشک مراجعه کن.',
         'ar': 'تم التسجيل. إذا شعرت بألم أو دوار فأوقف التمرين واسترح. وإن استمر أو اشتد فراجع الطبيب.',
