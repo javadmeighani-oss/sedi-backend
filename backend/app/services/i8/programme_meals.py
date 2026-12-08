@@ -34,7 +34,7 @@ def parse_protein(text: str) -> Optional[str]:
     t = " ".join(str(text or "").split())
     if not t:
         return None
-    if _NO_SUPP.search(t) and not re.search(r"(?:می\s*خورم|می‌خورم|مصرف\s*می)", t):
+    if _NO_SUPP.search(t):  # Codex P2: a negation wins - «نمی‌خورم» contains the affirmative «می‌خورم»
         return "no"
     if _YES_SUPP.search(t):
         return "yes"

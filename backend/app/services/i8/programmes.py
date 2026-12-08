@@ -191,6 +191,12 @@ def _clean_nutrition_item(raw: Any, index: int, allergens: set) -> dict:
         raise ProgrammeError("TIME_INVALID")
     out = {"key": f"i{index + 1}", "slot": slot, "days": _days(raw.get("days")), "time": _valid_hhmm(time), "foods": clean,
            "note": _clip(raw.get("note"), MAX_TEXT) or None}
+    try:  # R-163: the approximate energy of a protein supplement taken with this meal (not a table food); counted wherever the meal's energy is read
+        extra = int(raw.get("extra_kcal") or 0)
+    except (TypeError, ValueError):
+        extra = 0
+    if 0 < extra <= 400:
+        out["extra_kcal"] = extra
     alternatives = []  # R-163: the substitutes of a meal - same kind of energy, other foods; never an allergen (the same checks as the meal itself)
     for alt in (raw.get("alternatives") or [])[:3] if isinstance(raw.get("alternatives"), list) else []:
         if not isinstance(alt, dict) or alt.get("food") not in fe.FOODS or fe.FOODS[alt["food"]]["allergens"] & allergens:
@@ -414,7 +420,7 @@ def record_done(db: Session, user_id: int, programme_id: str, item_key: str, *, 
             report = td.log_activity(db, user_id, item["activity"], minutes or item.get("minutes"), channel=channel, energy_before=energy_before,
                                      energy_after=energy_after, now=now, extra=extra)
         else:
-            kcal = fe.energy(item["foods"])
+            kcal = meal_kcal(item)
             report = td.log_meal(db, user_id, item["foods"], kcal, slot=item["slot"] if item["slot"] != "drink" else None, channel=channel, now=now, extra=extra)
             if report is None:
                 raise ProgrammeError("NOTHING_TO_RECORD")
@@ -548,9 +554,14 @@ def open_today(db: Session, user_id: int, domain: str = "exercise", *, now: Opti
 
 
 # --------------------------------------------------------------------------------------------------------------------------- views and progress
+def meal_kcal(item: dict) -> int:
+    """The energy of one meal step: its table foods + the approximate energy of a supplement taken with it (R-163, ``extra_kcal``)."""
+    return int(fe.energy(item.get("foods") or [])) + int(item.get("extra_kcal") or 0)
+
+
 def _item_kcal(programme: dict, item: dict, weight: Optional[float]) -> Optional[int]:
     if programme["domain"] == "nutrition":
-        return fe.energy(item.get("foods") or [])
+        return meal_kcal(item)
     return bm.energy_kcal(item.get("activity"), item.get("minutes"), weight)
 
 

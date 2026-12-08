@@ -694,8 +694,10 @@ def build_nutrition(db: Any, user_id: int, a: dict, lang: str, energy: dict) -> 
     kind = {"lose": "weight_loss", "gain": "weight_gain"}.get(effective, "maintenance")
     target = (float(energy["low"]) + float(energy["high"])) / 2.0
     n = int(a.get("meals") or 3)
-    if pm.is_simple(a):
-        n = min(n, 3)
+    simple = pm.is_simple(a)
+    training = mode == "training" and int(a.get("train_kcal") or 0) >= 100
+    if simple:
+        n = min(n, 2 if training else 3)  # Codex P2: on a training day the after-session food is the third eating occasion - «at most three» stays true
     slots = {2: ["lunch", "dinner"], 3: ["breakfast", "lunch", "dinner"], 4: ["breakfast", "lunch", "snack", "dinner"],
              5: ["breakfast", "snack", "lunch", "snack", "dinner"], 6: ["breakfast", "snack", "lunch", "snack", "dinner", "snack"]}.get(n, ["breakfast", "lunch", "dinner"])
     if mode == "breakfast":
@@ -716,17 +718,20 @@ def build_nutrition(db: Any, user_id: int, a: dict, lang: str, energy: dict) -> 
             return kind, []  # a day with a missing meal is never offered (the caller falls back to the normal conversation)
         used.add(pick["food"])
         items.append({"slot": slot, "days": [1, 2, 3, 4, 5, 6, 7], "time": clock[slot], "foods": [{"food": pick["food"], "qty": pick["qty"]}], "alternatives": pick["alternatives"]})
-    if mode == "training" and int(a.get("train_kcal") or 0) >= 100:
+    if training:
         pre, post, supplement = pm.pre_post_kcal(int(a["train_kcal"]), a.get("protein"))
         days = [int(d) for d in (a.get("train_days") or []) if str(d).isdigit() and 1 <= int(d) <= 7] or [1, 2, 3, 4, 5, 6, 7]
         start = a.get("train_time")
         for tag, want, when in (("pre", pre, pm.shift_time(start, -45)), ("post", post, pm.shift_time(start, int(a.get("train_minutes") or 45) + 30))):
-            if want < 40:
+            if want < 40 or (simple and tag == "pre"):  # a simple plan keeps only the recovery food after the session
                 continue
             pick = pm.pick_with_alternatives(fe, want, allergens=allergens, goal="maintain", slot="snack", avoid=avoid, used=set())
             if pick is not None:
                 note = sedi_copy.t(f"programme.ix.slot.{tag}", lang) + (" + " + sedi_copy.t("programme.ix.note.supplement.short", lang) if tag == "post" and supplement else "")
-                items.append({"slot": "snack", "days": days, "time": when, "foods": [{"food": pick["food"], "qty": pick["qty"]}], "alternatives": pick["alternatives"], "note": note})
+                item = {"slot": "snack", "days": days, "time": when, "foods": [{"food": pick["food"], "qty": pick["qty"]}], "alternatives": pick["alternatives"], "note": note}
+                if tag == "post" and supplement:
+                    item["extra_kcal"] = supplement  # Codex P2: the supplement's approximate energy stays in the meal's energy (card + done log)
+                items.append(item)
     return kind, items
 
 
@@ -772,7 +777,7 @@ def _proposal_lines(domain: str, items: list, lang: str) -> str:
                 sedi_copy.t("today.food.item", lang, qty=_digits(f"{float(f.get('qty') or 1.0):g}", lang), unit=sedi_copy.t(f"today.food.unit.{fe.FOODS[f['food']]['unit']}", lang), name=fe.name(f["food"], lang))
                 for f in it["foods"] if fe.name(f["food"], lang))  # the portion the user approves is shown (Codex P2)
             slot_name = sedi_copy.t(f"programme.slot.{it['slot']}", lang) + (" (" + str(it["note"]) + ")" if it.get("note") else "")
-            line = sedi_copy.t("programme.ix.line.nutrition", lang, slot=slot_name, time=_digits(it.get("time") or "", lang), foods=foods, kcal=_digits(str(fe.energy(it["foods"])), lang))
+            line = sedi_copy.t("programme.ix.line.nutrition", lang, slot=slot_name, time=_digits(it.get("time") or "", lang), foods=foods, kcal=_digits(str(fe.energy(it["foods"]) + int(it.get("extra_kcal") or 0)), lang))
             alts = ("، " if lang in ("fa", "ar") else ", ").join(
                 sedi_copy.t("today.food.item", lang, qty=_digits(f"{float(f.get('qty') or 1.0):g}", lang), unit=sedi_copy.t(f"today.food.unit.{fe.FOODS[f['food']]['unit']}", lang), name=fe.name(f["food"], lang))
                 for f in it.get("alternatives") or [] if f.get("food") in fe.FOODS and fe.name(f["food"], lang))

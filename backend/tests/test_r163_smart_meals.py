@@ -25,7 +25,8 @@ def _run(w, answers):
 
 # ---------------------------------------------------------------- parsers
 @pytest.mark.parametrize("text,value", [("آره، پودر وی مصرف می‌کنم", "yes"), ("نه مصرف نمی‌کنم", "no"), ("I take whey protein", "yes"), ("no, I don't", "no"),
-                                        ("نعم أتناول بروتين", "yes"), ("لا", "no"), ("", None)])
+                                        ("نعم أتناول بروتين", "yes"), ("لا", "no"), ("", None),
+                                        ("نمی‌خورم", "no"), ("نمی خورم", "no"), ("نه، مکمل نمی‌خورم", "no"), ("مکمل ندارم", "no"), ("مکمل دارم", "yes"), ("وی می‌خورم", "yes")])
 def test_protein_parser(text, value):
     assert pm.parse_protein(text) == value
 
@@ -140,3 +141,34 @@ def test_the_substitute_view_shows_name_portion_and_energy(w):
     view = pg.view(_Db(), 1, programme, lang="fa")
     for it in view["items"]:
         assert it["alternatives"] and all({"name", "qty", "unit", "kcal"} <= set(alt) for alt in it["alternatives"])
+
+
+# ---------------------------------------------------------------- Codex round 1 (P2 x4)
+def test_the_protein_fact_is_allowed_by_the_real_memory_contract():
+    from backend.app.services.memory.memory_contract import MemoryContract
+
+    assert MemoryContract.validate_fact("lifestyle", "protein_supplement")[0] is True
+
+
+def test_the_supplement_energy_stays_in_the_saved_meal_and_the_done_log(w):
+    a = {"mode": "training", "goal": "maintain", "protein": "yes", "train_kcal": 500, "train_days": [1, 3], "train_minutes": 60, "train_time": "18:00",
+         "meals": 3, "times": ["07:00", "13:00", "20:00"]}
+    kind, items = pi.build_nutrition(_Db(), 1, a, "fa", w.energy)
+    post = next(i for i in items if i.get("extra_kcal"))
+    assert post["extra_kcal"] == pm.SUPPLEMENT_KCAL
+    programme = pg.create_programme(_Db(), 1, domain="nutrition", kind=kind, title="x", items=items, source="chat")
+    saved = next(i for i in programme["items"] if i.get("extra_kcal"))
+    assert pg.meal_kcal(saved) == fe.energy(saved["foods"]) + pm.SUPPLEMENT_KCAL
+    view = pg.view(_Db(), 1, programme, lang="fa")
+    assert next(i for i in view["items"] if i.get("extra_kcal"))["kcal"] == pg.meal_kcal(saved)
+
+
+@pytest.mark.parametrize("meals", [3, 4, 5, 6])
+@pytest.mark.parametrize("ability,motivation", [("low", "high"), ("high", "low")])
+def test_a_simple_training_plan_never_has_more_than_three_eating_occasions_a_day(w, meals, ability, motivation):
+    a = {"mode": "training", "goal": "maintain", "protein": "no", "train_kcal": 500, "train_days": [1, 3], "train_minutes": 60, "train_time": "18:00", "meals": meals,
+         "ability": ability, "motivation": motivation, "times": ["07:00", "13:00", "20:00"]}
+    kind, items = pi.build_nutrition(_Db(), 1, a, "fa", w.energy)
+    for day in range(1, 8):
+        assert 1 <= sum(1 for i in items if day in i["days"]) <= 3
+    assert any(i.get("note") and _fa("programme.ix.slot.post") in i["note"] for i in items)  # the recovery food stays

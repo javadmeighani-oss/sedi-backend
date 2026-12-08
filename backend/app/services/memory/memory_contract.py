@@ -43,6 +43,8 @@ ALLOWED_KEYS: Dict[str, List[str]] = {
         # R-149: what the programme interview learned, as ONE readable sentence in the user's language (chat reads it as ordinary I6 memory).
         "training_profile",
         "nutrition_profile",
+        # R-163: «do you take a protein supplement?» - asked once by the meal interview, then used by every module (Codex P2: the contract must allow it).
+        "protein_supplement",
     ],
     "medical": [
         "conditions",
