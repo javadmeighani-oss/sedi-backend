@@ -12,7 +12,7 @@ from backend.app.services.i8 import programme_meals as pm
 from backend.app.services.i8 import programmes as pg
 from backend.tests.test_r149_programme_interview import EX_ASK, _Db, _fa, _say, w  # noqa: F401  (the same fake world)
 
-LIGHT = ("ورزش سبک روزانه", "مبتدی هستم", "تناسب اندام", "هر روز", "۲۰ دقیقه", "۷ صبح", "کارمندم و پشت میز", "ندارم")  # the last answer ends with the proposal; «بله» saves it
+LIGHT = ("ورزش سبک روزانه", "مبتدی هستم", "تناسب اندام", "هر روز", "۲۰ دقیقه", "کارمندم و پشت میز", "ندارم")  # the last answer ends with the proposal; «بله» saves it
 PRO = ("باشگاه", "گاهی ورزش می‌کنم", "عضله‌سازی", "سه روز", "یک ساعت", "۶ عصر", "ندارم", "بله")
 
 

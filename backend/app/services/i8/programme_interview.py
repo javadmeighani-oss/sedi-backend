@@ -21,6 +21,7 @@ from typing import Any, Optional
 from backend.app import sedi_copy
 from backend.app.services.i8.interview_engine import Slot
 from backend.app.services.i8 import interview_engine as eng
+from backend.app.services.i8 import answer_meaning as am
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +49,7 @@ EX_SLOTS = ("athlete", "goal", "days", "minutes", "time", "limit")
 # R-150: the slot tables of the internal interview engine - the next question is the first slot, in this order, that is unknown and still worth asking.
 _NOT_OWN = lambda a: a.get("kind") != "own"  # noqa: E731
 EXERCISE_TABLE = (Slot("kind"), Slot("own", lambda a: a.get("kind") == "own" and "items" not in a), Slot("athlete", _NOT_OWN), Slot("goal", _NOT_OWN),
-                  Slot("days", _NOT_OWN), Slot("minutes", _NOT_OWN), Slot("time"), Slot("job", lambda a: a.get("kind") in (None, "home", "other") and not _wished_focus(a) and "job" not in a),
+                  Slot("days", _NOT_OWN), Slot("minutes", _NOT_OWN), Slot("time", lambda a: a.get("kind") not in ("home", "other")), Slot("job", lambda a: a.get("kind") in (None, "home", "other") and not _wished_focus(a) and "job" not in a),
                   Slot("limit", _NOT_OWN),
                   Slot("clearance", lambda a: a.get("kind") != "own" and a.get("limit") is True))  # an injury / pain opens «did your doctor say anything about exercising»
 _NOT_BREAKFAST = lambda a: a.get("mode") != "breakfast"  # noqa: E731
@@ -351,6 +352,8 @@ def parse_goal_exercise(text: str) -> Optional[str]:
                      ("fitness", r"(?:تناسب|سلامت|\bfit|\bhealth|لياقة|صحة)")):
         if re.search(rx, t):
             return goal
+    if am.wellbeing_aim(text):
+        return "fitness"  # R-164: «سرحال بشم», «انرژی بگیرم», «feel better» - well-being is the fitness aim
     return None
 
 
@@ -366,6 +369,8 @@ def parse_limit(text: str) -> Optional[dict]:
         return {"limit": False}  # D-731: «محدودیتی تعریف نکرده / زانویم خوب شده» is NO limit, not a limit with that text
     if _NONE.match(t.lower()) and not _PAIN.search(t):
         return {"limit": False}
+    if am.nothing(t) and not _has_pain(t):
+        return {"limit": False}  # R-164: «مشکل خاصی ندارم», «نیازی نیست», «I'm fine» - by meaning
     if len(t) >= 2:
         return {"limit": True, "text": t[:120]}
     return None
@@ -429,6 +434,33 @@ def parse_n_goal(text: str) -> Optional[str]:
 _NAME_BAD = re.compile(r"[\?؟]")
 _YES = re.compile(r"^\W*(?:بله|آره|اره|باشه|موافقم|درسته|اوکی|\bok(?:ay)?\b|\byes\b|\byeah\b|\bsure\b|نعم|أجل|موافق)", re.I)
 _NO = re.compile(r"^\W*(?:نه\b|خیر|\bno\b|\bnope\b|لا\b)", re.I)
+# R-164: what the offered meal is called (saying the thing itself = yes), «no approval is needed», and a change of the clock time at the proposal
+_OFFER_TOPIC = re.compile(am._f(r"(?:صبحانه|غذا|وعده|breakfast|meal|food|فطور|وجبه|طعام|برنامه غذایی)"))
+_NEEDLESS = re.compile(am._f(r"(?:نیازی|لازم)[^.?]{0,30}(?:نیست|ندارم|نداره)|\bno need\b|\bnot needed\b|\bdon'?t need\b|\bلا داعي\b"))
+_TIME_CHANGE_VERB = re.compile(am._f(r"(?:بگذار|بذار|عوض|تغییر|ببر|بیار|بشه|باشه|کن|\bchange|\bmove|\bset\b|\bmake it\b|\bat\b)"))
+
+
+def _revise_time(text: str, a: dict) -> bool:
+    """«ساعتش را ۱۸ بگذار» / «بذارش عصر» at the proposal: a short sentence with a clock time (or a time-of-day word and a change verb) changes the programme's time."""
+    t = " ".join(str(text or "").split())
+    if len(t.split()) > 8:
+        return False
+    found = parse_times(_no_duration(t), 1)
+    if not found:
+        period = _period_time(t)
+        found = [period] if period and _TIME_CHANGE_VERB.search(am.norm(t)) else []
+    if found and found[0] != a.get("time"):
+        a["time"] = found[0]
+        return True
+    return False
+
+
+def _period_time(text: str) -> Optional[str]:
+    t = " ".join(str(text or "").lower().replace("‌", " ").split())
+    for rx, hhmm in _PERIOD_DEFAULT:
+        if rx.search(t):
+            return hhmm
+    return None
 
 
 # ---- R-150: STRICT extractors - one answer may fill several slots, so each of these accepts only an unmistakable phrase (a bare number is never enough)
@@ -471,7 +503,10 @@ def _x_minutes(text: str) -> Optional[dict]:
 
 def _x_time(text: str) -> Optional[dict]:
     found = parse_times(_no_duration(text), 1)
-    return {"time": found[0]} if found else None
+    if found:
+        return {"time": found[0]}
+    period = _period_time(_no_duration(text))  # R-164: «تمرینات صبحگاهی», «عصرها», «in the morning» say the time of day - never asked again
+    return {"time": period} if period else None
 
 
 def _x_athlete(text: str) -> Optional[dict]:
@@ -562,58 +597,77 @@ def _wished_focus(a: dict) -> list:
     sore = _areas_in(str(a.get("limit_text") or "")) if a.get("limit") else set()
     return [f for f in (a.get("focus") or []) if not (_FOCUS_IMPLIED_BY.get(f, set()) & sore)]
 _WARM_MIN, _COOL_MIN, _MOVE_MIN = 5, 3, 3
+_DEFAULT_STRETCH = ("cat_cow", "chest_stretch", "hip_flexor_stretch", "neck_side_stretch", "shoulder_circles", "hamstring_stretch", "calf_stretch")
+
+
+def _session_shape(minutes: int) -> tuple:
+    """R-164: the fixed shape of a daily home session: (warm-up minutes, stretching moves, strength moves). 30 minutes = 5 warm-up + 2 stretches + 3 strength moves,
+    5 minutes each; a shorter session keeps the order (warm-up, stretch, strength) with fewer moves."""
+    if minutes >= 25:
+        return 5, 2, 3
+    if minutes >= 20:
+        return 5, 1, 2
+    return 3, 1, 2
 
 
 def _session_items(a: dict, lang: str) -> list:
-    """Warm-up (every chosen day, carries the reminder time) + one move per wanted area (strength days) + more moves while the minutes allow + a cool-down."""
+    """R-164: warm-up (carries the reminder time) + the stretching moves + the strength moves, every chosen day, the minutes shared equally; the user's work
+    and sore areas (R-163) choose WHICH moves come first. Fewer words: the text of a move lives on its card, not in the programme."""
     minutes = int(a.get("minutes") or 30)
     days = list(_DAY_PATTERN.get(int(a.get("days") or 3), _DAY_PATTERN[3]))
-    strength_days = list(_DAY_PATTERN[min(len(days), 3)] if len(days) > 3 else days)
     gentle = bool(a.get("limit")) or a.get("goal") == "rehab" or bool(a.get("gentle_age")) or a.get("clearance") == "no"
-    budget = max(_MOVE_MIN, minutes - _WARM_MIN - _COOL_MIN)
+    warm, n_stretch, n_strength = _session_shape(minutes)
     wanted = [k for k in (a.get("focus") or []) if k in _MOVES] or list(_GENERAL_FOCUS)
+    from itertools import zip_longest
+
     from backend.app.services.i8 import move_library as ml
+    from backend.app.services.i8 import programme_job as pj
 
     limit_areas = _areas_in(str(a.get("limit_text") or "")) if a.get("limit") else set()
     options = {area: [m for m in _MOVES[area] if ml.suitable(m, bool(gentle), limit_areas)] or list(_MOVES[area][:2]) for area in wanted}
-    picked: list = []
-    from itertools import zip_longest
-
-    from backend.app.services.i8 import programme_job as pj
-
-    # R-163: the user's sore areas (gentle regional moves) and WORK (the job's moves) come first, interleaved so neither starves the other; the usual
-    # area-by-area choice below only fills what is left of the minutes. A stretch is done every chosen day, a strengthening move on the strength days.
+    # R-163: the user's sore areas (gentle regional moves) and WORK (the job's moves) come first, interleaved so neither starves the other.
     job = a.get("job") if a.get("job") in pj.JOB_MOVES and not _wished_focus(a) else None
     regional = pj.regional_moves(limit_areas, per_region=2, limit_areas=limit_areas) if limit_areas else []
-    first = []
+    first: list = []
     for pair in zip_longest(regional, pj.job_moves(job, gentle=gentle, limit_areas=limit_areas)):
         for move_id in pair:
             if move_id and move_id not in first:
                 first.append(move_id)
-    daily_moves = set()
-    for move_id in first:
-        if (len(picked) + 1) * _MOVE_MIN > budget:
-            break
-        activity, sets, reps = ml.MOVES[move_id][0], ml.MOVES[move_id][2], ml.MOVES[move_id][3]
-        picked.append((move_id, activity, sets, reps))
-        if activity == "stretching":
-            daily_moves.add(move_id)
-    for rank in range(5):  # first one move per area, then the next move of each area, while the minutes allow (every library candidate is reachable)
+    is_stretch = lambda m: ml.MOVES[m][0] == "stretching"  # noqa: E731
+    pool_stretch = [m for m in first if is_stretch(m)]
+    pool_strength = [m for m in first if not is_stretch(m)]
+    for rank in range(5):  # then the usual area-by-area candidates
         for area in wanted:
-            if rank >= len(options[area]):
-                continue
-            move_id = options[area][rank]
-            if move_id in {m[0] for m in picked} or (len(picked) + 1) * _MOVE_MIN > budget:
-                continue
-            activity, sets, reps = ml.MOVES[move_id][0], ml.MOVES[move_id][2], ml.MOVES[move_id][3]
-            picked.append((move_id, activity, sets, reps))
-    items = [{"activity": "stretching", "days": days, "minutes": _WARM_MIN, "time": a.get("time"),
+            if rank < len(options[area]):
+                m = options[area][rank]
+                (pool_stretch if is_stretch(m) else pool_strength).append(m)
+    pool_stretch += [m for m in _DEFAULT_STRETCH if m in ml.MOVES and ml.suitable(m, bool(gentle), limit_areas)]
+    pool_stretch += [m for m, row in ml.MOVES.items() if row[0] == "stretching" and ml.suitable(m, bool(gentle), limit_areas)]
+    pool_strength += [m for m in ("chair_squat", "wall_push_up", "glute_bridge", "bird_dog", "calf_raise", "plank", "dead_bug") if m in ml.MOVES and ml.suitable(m, bool(gentle), limit_areas)]
+    picked_stretch = list(dict.fromkeys(pool_stretch))[:n_stretch]
+    picked_strength = [m for m in dict.fromkeys(pool_strength) if m not in picked_stretch][:n_strength]
+    for rep_move in (pj.regional_moves(limit_areas, per_region=1, limit_areas=limit_areas) if limit_areas else []):  # R-163: EVERY sore region keeps a move of its own
+        if rep_move in picked_stretch or rep_move in picked_strength:
+            continue
+        group = picked_stretch if is_stretch(rep_move) else picked_strength
+        spare = [i for i, m in enumerate(group) if m not in regional[:len(limit_areas)] and m != rep_move]
+        if spare:
+            group[spare[-1]] = rep_move
+        else:
+            group.append(rep_move)
+    count = max(1, len(picked_stretch) + len(picked_strength))  # the minutes are shared by the moves actually chosen
+    per = max(2, (minutes - warm) // count)
+    extra = max(0, (minutes - warm) - per * count)  # the remainder goes to the last move: the session is exactly the minutes the user asked for
+    time = a.get("time") or "07:00"  # R-164: a home session never asks «morning or evening?»: the stated time, else 07:00 (the proposal shows it; a word changes it)
+    items = [{"activity": "stretching", "days": days, "minutes": warm, "time": time, "role": "warm_up",
               "note": sedi_copy.t("programme.move.warm_up.gentle" if gentle else "programme.move.warm_up", lang)}]  # R-158 am.3: the explained warm-up opens every session
-    for move_id, activity, sets, reps in picked:
-        real_reps = max(5, int(reps * 0.75)) if gentle else reps  # Codex P2: the note states the SAME load as the structured item
-        items.append({"activity": activity, "days": days if move_id in daily_moves else strength_days, "sets": sets, "reps": real_reps, "minutes": _MOVE_MIN,
-                      "time": None, "note": ml.note(move_id, lang, sets, real_reps), "move": move_id})
-    items.append({"activity": "stretching", "days": days, "minutes": _COOL_MIN, "time": None, "note": sedi_copy.t("programme.move.cool_down", lang)})
+    for move_id in picked_stretch + picked_strength:
+        activity, sets, reps = ml.MOVES[move_id][0], ml.MOVES[move_id][2], ml.MOVES[move_id][3]
+        real_reps = max(5, int(reps * 0.75)) if gentle else reps
+        items.append({"activity": activity, "days": days, "sets": sets, "reps": real_reps, "minutes": per, "time": None,
+                      "note": ml.note(move_id, lang, sets, real_reps), "move": move_id})
+    if extra and len(items) > 1:
+        items[-1]["minutes"] += extra
     return items
 
 
@@ -712,12 +766,17 @@ def build_nutrition(db: Any, user_id: int, a: dict, lang: str, energy: dict) -> 
     avoid = set(a.get("avoid") or [])
     items, used = [], set()
     for slot in slots:
-        kcal = round(target * share[slot] / total, -1)
+        kcal = round(target * share[slot] / total * (0.8 if mode == "breakfast" else 1.0), -1)  # R-164: a pleasant breakfast = the main dish (80%) + a fruit
         pick = pm.pick_with_alternatives(fe, kcal, allergens=allergens, goal=effective, slot=slot, avoid=avoid, used=used)
         if pick is None:
             return kind, []  # a day with a missing meal is never offered (the caller falls back to the normal conversation)
         used.add(pick["food"])
-        items.append({"slot": slot, "days": [1, 2, 3, 4, 5, 6, 7], "time": clock[slot], "foods": [{"food": pick["food"], "qty": pick["qty"]}], "alternatives": pick["alternatives"]})
+        foods = [{"food": pick["food"], "qty": pick["qty"]}]
+        if mode == "breakfast":
+            fruit = next((f for f in pm.BREAKFAST_FRUIT if f in fe.FOODS and f not in avoid and not (fe.FOODS[f]["allergens"] & allergens)), None)
+            if fruit:
+                foods.append({"food": fruit, "qty": 1.0})
+        items.append({"slot": slot, "days": [1, 2, 3, 4, 5, 6, 7], "time": clock[slot], "foods": foods, "alternatives": pick["alternatives"]})
     if training:
         pre, post, supplement = pm.pre_post_kcal(int(a["train_kcal"]), a.get("protein"))
         days = [int(d) for d in (a.get("train_days") or []) if str(d).isdigit() and 1 <= int(d) <= 7] or [1, 2, 3, 4, 5, 6, 7]
@@ -762,10 +821,32 @@ def _digits(text: str, lang: str) -> str:
 NL = chr(10)
 
 
+def _lean_lines(items: list, lang: str) -> str:
+    """R-164: a session programme in four short lines - when / how long, warm-up, the stretching moves, the strength moves (names only; the steps are on the cards)."""
+    sep = "، " if lang in ("fa", "ar") else ", "
+    lead = next((i for i in items if i.get("time")), items[0])
+    total = sum(int(i.get("minutes") or 0) for i in items)
+    warm = next((i for i in items if i.get("role") == "warm_up"), None)
+    moves = [i for i in items if i.get("move")]
+    stretch = [i for i in moves if i.get("activity") == "stretching"]
+    strength = [i for i in moves if i.get("activity") != "stretching"]
+    head = sedi_copy.t("programme.ix.lean.head" if lead.get("time") else "programme.ix.lean.head.notime", lang, days=_day_text(lead["days"], lang),
+                       time=_digits(lead.get("time") or "", lang), minutes=_digits(str(total), lang))
+    out = [head]
+    if warm:
+        out.append(sedi_copy.t("programme.ix.lean.warm", lang, n=_digits(str(warm["minutes"]), lang)))
+    for key, group in (("programme.ix.lean.stretch", stretch), ("programme.ix.lean.strength", strength)):
+        if group:
+            out.append(sedi_copy.t(key, lang, n=_digits(str(group[0]["minutes"]), lang), names=sep.join(sedi_copy.t(f"move.{i['move']}.name", lang) for i in group)))
+    return "\n".join(out)
+
+
 def _proposal_lines(domain: str, items: list, lang: str) -> str:
     from backend.app.services.i8 import body_model as bm
     from backend.app.services.i8 import food_energy as fe
 
+    if domain == "exercise" and any(i.get("move") or i.get("role") for i in items):
+        return _lean_lines(items, lang)
     lines = []
     for it in items:
         if domain == "exercise":
@@ -976,8 +1057,7 @@ def _why_block(a: dict, kind: str, lang: str) -> str:
     keys = pj.why_keys(job, areas)
     if not keys:
         return ""
-    keys.append("programme.daily.benefit")
-    return (chr(10) * 2).join(sedi_copy.t(k, lang) for k in keys) + chr(10) * 2
+    return sedi_copy.t(keys[0], lang) + chr(10) * 2  # R-164: ONE line of «why» (the job's, else the first sore area's); the long explanation is one question away
 
 
 def _meal_note(a: dict, lang: str) -> str:
@@ -1072,7 +1152,8 @@ def _create(db: Any, user_id: int, draft: dict, name: str, lang: str) -> Optiona
                    "reminders": reminders, "day": programme.get("created_day")}, "chat")
     except Exception:  # noqa: BLE001
         logger.info("programme_created_event_failed")
-    saved = sedi_copy.t("programme.ix.saved", lang, name=name, reminders=sedi_copy.t("programme.ix.saved.reminders", lang) if reminders else "")
+    saved = sedi_copy.t("programme.ix.saved", lang, name=name,
+                        reminders=sedi_copy.t("programme.ix.saved.reminders.exercise" if domain == "exercise" else "programme.ix.saved.reminders", lang) if reminders else "")
     bundle = draft.get("bundle") or {}
     if domain == "exercise" and bundle.get("group") and not bundle.get("title"):
         # R-162: the merged plan - the exercise part is saved, now its nutrition part is built the same way (same group, name derived from this one)
@@ -1119,8 +1200,8 @@ def _meal_offer(db: Any, user_id: int, draft: dict, programme: dict, lang: str) 
 
 def _clean_name(text: str) -> Optional[str]:
     t = " ".join(str(text or "").split()).strip("«»\"' ")
-    if not t or _NAME_BAD.search(t) or len(t) > 60:
-        return None
+    if not t or _NAME_BAD.search(t) or len(t) > 60 or am.looks_like_command(t):
+        return None  # R-164: «ذخیره کن» / «همین خوبه» is an answer, never a programme name
     return t
 
 
@@ -1132,13 +1213,15 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
     if slot == "scope" or draft.get("domain") == "fitness":
         return _answer_scope(db, user_id, draft, text, lang)
     if slot == "name":
-        if _NO.match(text):
+        revised = draft.get("domain") == "exercise" and _revise_time(text, a)  # R-164: a clock time at the proposal changes the time even if the sentence also has an agreeing verb («بگذار»)
+        yn = None if revised else am.yes_no(text)  # R-164: «ذخیره کن», «همین خوبه», «اوکی» agree; «نه», «نمی‌خواهم» refuse - by meaning, never saved as a name
+        if yn is False:
             return _q("programme.ix.name.ask", lang)
-        if not _YES.match(text) and draft.get("domain") == "exercise" and len(text.split()) > 3 and _absorb(text, a):
+        if yn is None and draft.get("domain") == "exercise" and (revised or (len(text.split()) > 3 and _absorb(text, a))):
             draft.pop("proposal", None)  # D-731: «و من احتمالاً دیسک کمر دارم» after the proposal changes the programme, it is not a name
             _why("PROPOSAL_REVISED")
             return _ask(db, user_id, draft, lang, prefix=sedi_copy.t("programme.ix.revised", lang) + chr(10) * 2)  # Codex P2: a newly applicable slot (clearance) is asked before the next proposal
-        name = draft["proposal"]["name"] if _YES.match(text) else _clean_name(text)
+        name = draft["proposal"]["name"] if yn else _clean_name(text)
         return _create(db, user_id, draft, name, lang) if name else None
     if slot == "energy":
         reply = ei.handle(db, int(user_id), text, lang)
@@ -1180,7 +1263,7 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
             if got[1]:
                 _remember_job(db, user_id, got[1])
     elif slot == "offer_ok":  # R-163: «do you want the suggested breakfast / the plan matched to your training?»
-        yn = True if _YES.match(text) else (False if _NO.match(text) else ei.parse_yes_no(text))
+        yn = am.yes_no(text, topic=_OFFER_TOPIC)  # R-164: «صبحانه خوب و مقوی» names the offered thing = yes; an unclear answer is asked once more, never read as «no»
         if yn is False:
             _clear(db, user_id)
             return _q("programme.ix.offer.declined", lang)
@@ -1226,7 +1309,9 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
         if value:
             a["time"] = value
     elif slot == "clearance":
-        yn = ei.parse_yes_no(text)
+        yn = am.yes_no(text)
+        if _NEEDLESS.search(am.norm(text)):
+            yn = True  # R-164: «نیازی به تأیید پزشک نیست» - the user says no approval is needed: the load is not clamped, the limit's own gentle note stays
         if yn is None and re.search(r"(?:نمی\s*[‌ ]?دانم|نرفتم|نپرسیدم|\bdon'?t\s+know|\bnot\s+sure|لا\s*أعرف|لم\s*أسأل)", text, re.I):
             yn = False
         if yn is not None:

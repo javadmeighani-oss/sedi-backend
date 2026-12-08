@@ -177,7 +177,7 @@ def test_the_session_builder_carries_the_move_id_of_every_strength_step():
     items = pi._session_items({"minutes": 40, "days": 3, "focus": ["legs", "core"]}, "fa")
     moves = [it for it in items if it.get("move")]
     assert moves and all(it["move"] in ml.MOVES for it in moves)
-    assert not items[0].get("move") and not items[-1].get("move")  # the warm-up and the cool-down are not library moves
+    assert not items[0].get("move") and items[0].get("role") == "warm_up"  # R-164: the warm-up is the session's own step, not a library move
 
 
 @pytest.mark.parametrize("slot", pg.SLOTS)

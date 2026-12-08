@@ -152,6 +152,8 @@ def _clean_exercise_item(raw: Any, index: int) -> dict:
         raise ProgrammeError("TIME_INVALID")
     item = {"key": f"i{index + 1}", "activity": activity, "days": _days(raw.get("days")), "time": _valid_hhmm(time),
             "sets": sets, "reps": reps, "minutes": total, "note": _clip(raw.get("note"), MAX_TEXT) or None}
+    if raw.get("role") == "warm_up":  # R-164: the session's own warm-up step (a named card of its own, not a library move)
+        item["role"] = "warm_up"
     move = str(raw.get("move") or "").strip()
     if move:  # R-162: the library move behind the step, so the card can show HOW to do it (unknown ids are dropped, never an error)
         try:
@@ -596,6 +598,12 @@ def _item_name(programme: dict, item: dict, lang: str) -> str:
         if programme["domain"] == "nutrition":
             names = [fe.name(f.get("food"), lang) for f in item.get("foods") or [] if isinstance(f, dict)]
             return ("، " if lang in ("fa", "ar") else ", ").join(n for n in names if n)
+        if item.get("role") == "warm_up":
+            return sedi_copy.t("programme.item.warm_up", lang if lang in ("fa", "ar", "en") else "fa")
+        if item.get("move"):  # R-164: a move card carries the MOVE's name («پلانک»), not the generic «تمرین در خانه»
+            name = sedi_copy.t(f"move.{item['move']}.name", lang if lang in ("fa", "ar", "en") else "fa")
+            if name:
+                return name
         return bm.name("activity", item.get("activity"), lang)
     except Exception:  # noqa: BLE001
         return ""
@@ -650,13 +658,15 @@ def _how(item: dict, lang: str) -> Optional[str]:
     slot = item.get("slot")
     if slot in SLOTS:  # R-162: a meal step - how to eat it, with Sedi's own portion and calories (the numbers sit on the step itself)
         return sedi_copy.t(f"programme.how.meal.{slot}", lang if lang in ("fa", "ar", "en") else "fa")
+    if item.get("role") == "warm_up":
+        return item.get("note") or sedi_copy.t("programme.move.warm_up", lang if lang in ("fa", "ar", "en") else "fa")
     move = item.get("move")
     if not move:
         return None
     try:
         from backend.app.services.i8 import move_library as ml
 
-        return ml.answer(move, lang if lang in ("fa", "ar", "en") else "fa", None, close=False)
+        return ml.brief(move, lang if lang in ("fa", "ar", "en") else "fa")  # R-164: the steps and the dose - fewer words on the card
     except Exception:  # noqa: BLE001
         return None
 

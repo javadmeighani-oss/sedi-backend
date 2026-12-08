@@ -65,6 +65,47 @@ def _title(programme: dict, item: dict, lang: str) -> str:
     return sedi_copy.t("programme.reminder.title", lang, title=programme.get("title") or "", item=name or programme.get("title") or "")[:256]
 
 
+def session_end(programme: dict) -> Optional[tuple]:
+    """R-164: (days, ``HH:MM`` at which the session ends) of an exercise programme - its timed lead step's time plus the minutes of the steps that share its days
+    (07:00 + 30 minutes -> 07:30); None when the programme has no clock time or the session would pass midnight."""
+    items = programme.get("items") or []
+    lead = next((i for i in items if i.get("time") and i.get("days")), None)
+    if lead is None:
+        return None
+    days = sorted({int(d) for d in lead["days"]})
+    total = sum(int(i.get("minutes") or 0) for i in items if sorted({int(d) for d in i.get("days") or []}) == days)
+    try:
+        hour, minute = (int(x) for x in str(lead["time"]).split(":"))
+    except (TypeError, ValueError):
+        return None
+    end = hour * 60 + minute + max(total, 1)
+    if total <= 0 or end >= 24 * 60:
+        return None
+    return days, f"{end // 60:02d}:{end % 60:02d}"
+
+
+def _session_feedback(db, user_id: int, programme: dict, lang: str, tz_name: str, now_utc: Optional[datetime]) -> int:
+    """R-164: the user's feedback is ALWAYS asked - ONE smart notification when the session ends (07:00 session of 30 minutes -> 07:30): «done? how was it?». It is an
+    ordinary programme reminder (same owner, same I10 delivery and done / not done / talk actions); its marker has no step, so an answer ticks the whole session."""
+    if programme.get("domain") != "exercise":
+        return 0
+    ended = session_end(programme)
+    if ended is None:
+        return 0
+    days, hhmm = ended
+    rule, start = rule_for(days), first_start_local(days, hhmm, tz_name, now_utc)
+    if not (rule and start):
+        return 0
+    from backend.app.schemas.gate2 import EventCreateIn
+    from backend.app.services.gate2_data_service import create_event
+
+    create_event(db, int(user_id), EventCreateIn(
+        title=sedi_copy.t("programme.feedback.title", lang, title=programme.get("title") or "")[:256], event_domain="lifestyle", event_type="other", starts_at=start,
+        timezone=tz_name, source="conversation", reminder_enabled=True, recurrence_rule=rule, importance="normal",
+        description="R-164 programme session feedback", notes=marker(programme["id"], "")))
+    return 1
+
+
 def cancel(db, user_id: int, programme_id: str) -> int:
     """Cancel every reminder of this programme (soft, like the schedule page's delete); returns how many were cancelled."""
     count = 0
@@ -111,6 +152,7 @@ def sync(db, user_id: int, programme: dict, lang: str = "fa", *, now_utc: Option
                 source="conversation", reminder_enabled=True, recurrence_rule=rule, importance="normal",
                 description="R-149 programme reminder", notes=marker(programme["id"], str(item.get("key") or ""))))
             made += 1
+        made += _session_feedback(db, int(user_id), programme, lang, tz_name, now_utc)
         return made
     except Exception:  # noqa: BLE001
         logger.info("programme_reminder_sync_failed")

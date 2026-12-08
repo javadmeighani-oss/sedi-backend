@@ -20,6 +20,7 @@ SUPPLEMENT_KCAL = 130
 PRE_SHARE, POST_SHARE = 0.30, 0.50  # of the training's burn
 BREAKFAST_SHARE = 0.25  # of the daily energy (the same share a full plan gives breakfast)
 MAX_ALTERNATIVES = 2
+BREAKFAST_FRUIT = ("orange", "apple", "banana", "kiwi", "pear", "peach", "strawberry")  # R-164: the fruit that makes a breakfast pleasant
 
 _YES_SUPP = re.compile(r"(?:مصرف\s*می\s*کنم|مصرف\s*می‌کنم|می\s*خورم|می‌خورم|استفاده\s*می\s*کنم|استفاده\s*می‌کنم|دارم|\bwhey\b|\bcasein\b|\bprotein\s*(?:powder|shake|supplement)|\bi\s+(?:take|use|drink)\b|\byes\b|بله|آره|اره|وی\b|کازئین|أتناول|استخدم|نعم)", re.I)
 _NO_SUPP = re.compile(r"(?:مصرف\s*نمی\s*کنم|مصرف\s*نمی‌کنم|نمی\s*خورم|نمی‌خورم|ندارم|استفاده\s*نمی|\bno\b|\bnone\b|\bdon'?t\b|\bnot\b|\bnope\b|خیر|نه\b|لا\b|لا\s*أتناول)", re.I)

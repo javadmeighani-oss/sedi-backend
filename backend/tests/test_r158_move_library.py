@@ -337,9 +337,9 @@ def test_arabic_list_requests_reach_the_catalog_list(text):
 
 def test_every_library_candidate_is_reachable_when_the_minutes_allow():
     a = {"kind": "home", "focus": ["chest", "legs"], "minutes": 90, "days": 3, "time": "07:00"}
-    notes = " ".join(i["note"] for i in pi.build_exercise(a, "en")[1])
-    assert "Push-up" in notes or "Knee push-up" in notes  # beyond the first two ranks
-    assert "Squat" in notes or "Lunge" in notes
+    moves = {i.get("move") for i in pi.build_exercise(a, "en")[1]}  # R-164: the card carries the move id, the text stays short
+    assert moves & {"push_up", "knee_push_up", "wall_push_up"}  # a chest move (the session is fixed: 2 stretches + 3 strength moves)
+    assert moves & {"squat", "lunge", "chair_squat"}  # and a legs move
 
 
 def test_the_physio_programme_keeps_the_requested_days_and_the_minutes():

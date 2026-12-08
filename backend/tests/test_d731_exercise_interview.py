@@ -118,7 +118,8 @@ def test_reviewed_chat_ends_in_a_specific_programme(store):
     a = store.draft["a"]
     assert a["time"] == "07:00" and a["minutes"] == 20 and a["kind"] == "home"
     assert a["focus"] == ["back", "shoulders", "legs"] and a["limit"] is True  # the disc he mentioned keeps the load gentle
-    assert "کمر" in last and "شانه" in last and "پا" in last  # the proposal names the moves, not a generic step
+    moves = [i["move"] for i in store.draft["proposal"]["items"] if i.get("move")]
+    assert moves and all(sedi_copy.t(f"move.{m}.name", "fa") in last for m in moves)  # R-164: the proposal names the moves (names only), not a generic step
     assert store.recovery_calls >= 1  # «زانویم خوب شده» updated the pain memory
 
 
@@ -149,10 +150,9 @@ def test_home_session_is_a_set_of_named_moves(lang):
     kind, items, gentle = pi.build_exercise(a, lang)
     assert kind == "home" and gentle is True
     assert items[0]["activity"] == "stretching" and items[0]["time"] == "07:00" and items[0]["days"] == [1, 2, 3, 4, 5, 6, 7]
-    assert items[-1]["activity"] == "stretching" and items[-1]["time"] is None
-    moves = items[1:-1]
-    assert 3 <= len(moves) <= 4 and all(m["time"] is None and m["note"] for m in moves)
-    assert sum(i["minutes"] for i in items) <= 20
+    moves = items[1:]  # R-164: warm-up, then the stretching moves, then the strength moves (no cool-down step)
+    assert items[0].get("role") == "warm_up" and 3 <= len(moves) <= 5 and all(m["time"] is None and m["note"] for m in moves)
+    assert sum(i["minutes"] for i in items) == 20
     assert len({m["note"] for m in moves}) == len(moves)  # distinct moves
     for m in moves:  # Codex P2: the note states the SAME repetitions as the structured item (gentle = reduced)
         assert str(m["reps"]) in m["note"], (m["reps"], m["note"])
