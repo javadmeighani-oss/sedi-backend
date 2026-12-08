@@ -55,6 +55,35 @@ def _event_title(db: Session, user_id: int, notification: models.Notification) -
         return ""
 
 
+def _programme_opener(db: Session, user_id: int, notification: models.Notification, lang: str) -> Optional[str]:
+    """R-166: a push that came from a PROGRAMME step (marker ``programme:<id>:<item>`` on the user's own event) opens the chat on that programme - the step by name, or the
+    end-of-session feedback question; None for any other event. Read-only, fail-open."""
+    try:
+        source_id = str(notification.source_id or "").strip()
+        if not source_id.isdigit():
+            return None
+        row = db.query(models.UserEvent).filter(models.UserEvent.id == int(source_id), models.UserEvent.user_id == user_id).first()
+        notes = str(getattr(row, "notes", "") or "")
+        if not notes.startswith("programme:"):
+            return None
+        parts = notes.split(":")
+        from backend.app.services.i8 import programmes as pg
+
+        programme = pg.find(db, user_id, parts[1]) if len(parts) > 1 else None
+        if programme is None:
+            return None
+        title = " ".join(str(programme.get("title") or "").split())[:_MAX_TITLE]
+        key = parts[2] if len(parts) > 2 else ""
+        if not key:
+            return sedi_copy.t("session.origin.programme_feedback", lang, title=title)
+        card = pg.view(db, user_id, programme, lang=lang)
+        item = next((i for i in card.get("items") or [] if i.get("key") == key), None)
+        name = " ".join(str((item or {}).get("name") or "").split())[:_MAX_TITLE]
+        return sedi_copy.t("session.origin.programme_step", lang, item=name or title, title=title) if title else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _context(notification: models.Notification) -> dict:
     try:
         loaded = json.loads(notification.context_json) if isinstance(notification.context_json, str) else (notification.context_json or {})
@@ -124,7 +153,7 @@ def family_opener(
                 return None
         elif key == "reminder":
             title = _event_title(db, user_id, notification)
-            body = sedi_copy.t("session.origin.reminder", lang, title=title) if title else sedi_copy.t("session.origin.reminder_notitle", lang)
+            body = _programme_opener(db, user_id, notification, lang) or (sedi_copy.t("session.origin.reminder", lang, title=title) if title else sedi_copy.t("session.origin.reminder_notitle", lang))
         elif key in ("today_morning", "today_evening"):
             from backend.app.services.i10.today_account_notifier import opener as today_opener
 

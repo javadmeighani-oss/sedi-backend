@@ -1150,6 +1150,12 @@ def _create(db: Any, user_id: int, draft: dict, name: str, lang: str) -> Optiona
             return _ask(db, user_id, draft, lang)
         logger.info("programme_interview_create_refused:%s", exc.args[:1])
         return _q("programme.ix.failed", lang)
+    except Exception as exc:  # noqa: BLE001
+        from backend.app.services.i6.consent_service import ConsentDenied
+
+        if isinstance(exc, ConsentDenied):  # R-166: memory is off - say so kindly and offer to switch it on; the draft stays so «بگو دوباره» continues
+            return _q("programme.ix.consent_off", lang)
+        raise
     reminders = pr.sync(db, user_id, programme, lang)
     for key in ("training_profile" if domain == "exercise" else "nutrition_profile",):
         try:

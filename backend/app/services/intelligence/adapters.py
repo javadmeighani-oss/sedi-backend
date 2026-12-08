@@ -497,6 +497,21 @@ class LifestyleContextAdapter:
                         may_send_to_llm=True,
                     )
                 )
+            for line in _programmes.content_lines(db, authenticated_user_id)[:3]:  # R-166: what the programmes ACTUALLY contain (days, time, moves / meals + kcal)
+                items.append(
+                    _item(
+                        canonical_key="lifestyle.programme.plan",
+                        section="lifestyle",
+                        source=ContextSource.LIFESTYLE,
+                        value=line[:320],
+                        display_text=f"programme_plan={line[:300]}",
+                        owner_user_id=authenticated_user_id,
+                        query_label="I8.programmes.content_lines",
+                        observed_at=None,
+                        sensitivity="medium",
+                        may_send_to_llm=True,
+                    )
+                )
         except Exception:  # noqa: BLE001 - fail-open: the chat just does not mention programmes
             import logging as _logging
 

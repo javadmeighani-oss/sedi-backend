@@ -115,6 +115,9 @@ def handle(db, user_id: Optional[int], message: str, language: Optional[str]) ->
         tick_reply = pc.handle(db, int(user_id), text, lang)  # R-162: «I did today's workout / I did not, I was tired / I had my planned lunch» ticks the programme (card, chart, ledger, I7)
         if tick_reply:
             return tick_reply
+        ask_reply = pc.ask(db, int(user_id), text, lang)  # R-166: «what is my programme?» is answered from the recorded content (memory is always available)
+        if ask_reply:
+            return ask_reply
         from backend.app.services.i8 import energy_intake as ei
 
         from backend.app.services.i8 import food_chat as fc

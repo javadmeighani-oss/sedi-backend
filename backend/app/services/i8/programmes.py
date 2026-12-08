@@ -36,6 +36,7 @@ logger = logging.getLogger(__name__)
 FACT_DOMAIN = "preferences"
 FACT_KEY = "programmes"
 LEDGER_FEEDBACK = "lifestyle_programme_feedback"
+LEDGER_CHANGED = "lifestyle_programme_changed"  # R-166: a programme was replaced / paused / finished / archived - I7 timeline keeps every change
 LEDGER_SKIP = "lifestyle_programme_skip"  # R-159: «not done» + the bounded reason
 SKIP_REASONS = ("no_time", "tired", "pain", "too_hard", "other")
 MAX_SKIPS = 90
@@ -275,7 +276,23 @@ def create_programme(db: Session, user_id: int, *, domain: str, kind: str, title
                  "group": (_clip(group, 40) or None) if group else (same.get("group") if same else None)}  # R-162: programmes of one merged fitness plan share a group
     programmes = [p for p in programmes if p.get("id") != programme["id"]] + [programme]
     _write(db, user_id, {"v": 1, "items": programmes})
+    if same is not None:
+        _note_change(db, user_id, programme, "replaced")
     return programme
+
+
+def _note_change(db: Session, user_id: int, programme: dict, action: str) -> None:
+    """R-166: every change of a programme (replaced by a new version, paused, resumed, finished, archived) is a ledger row, so the I7 timeline never loses it. Fail-open."""
+    try:
+        _event(db, user_id, LEDGER_CHANGED, f"programme:{programme['id']}:{action}:{str(programme.get('updated_at') or '')[:19]}",
+               {"programme_id": programme["id"], "domain": programme.get("domain"), "kind": programme.get("kind"), "title": _clip(programme.get("title"), 60), "action": action,
+                "items": len(programme.get("items") or [])}, "chat")
+    except Exception:  # noqa: BLE001 - the programme is saved; the timeline row is a follow-on
+        logger.info("programme_change_event_failed")
+        try:
+            db.rollback()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def _replace(db: Session, user_id: int, programme: dict) -> None:
@@ -297,6 +314,7 @@ def set_status(db: Session, user_id: int, programme_id: str, status: str, *, now
     programme["status"] = status
     programme["updated_at"] = (now or datetime.utcnow()).replace(microsecond=0).isoformat()
     _replace(db, user_id, programme)
+    _note_change(db, user_id, programme, status)
     try:
         from backend.app.services.i8 import programme_reminders as pr
 
@@ -754,4 +772,45 @@ def summary_lines(db: Session, user_id: int, lang: Optional[str] = None) -> list
         recent = sorted((r for it in card["items"] for r in it.get("log") or [] if r["state"] == "skipped"), key=lambda r: r["day"])
         if recent:  # R-160: what the user said about the last skipped session is known to chat and notifications
             out.append(sedi_copy.t("programme.summary.skipped", code, title=card["title"], reason=sedi_copy.t(f"programme.skip.reason.{recent[-1]['reason']}", code)))
+    return out
+
+
+
+def _when_text(items: list, code: str) -> str:
+    days = sorted({int(d) for it in items for d in it.get("days") or []})
+    head = sedi_copy.t("programme.content.days.all", code) if len(days) >= 7 else sedi_copy.t("programme.content.days.n", code, n=len(days))
+    times = sorted({it.get("time") for it in items if it.get("time")})
+    return head + (", " if code == "en" else "، ") + sedi_copy.t("programme.content.at", code, time=times[0]) if times else head
+
+
+def content_lines(db: Session, user_id: int, lang: Optional[str] = None, cards: Optional[list] = None) -> list[str]:
+    """R-166: ONE readable line per ACTIVE programme with its CONTENT (days, time, minutes, the moves or the meals with foods and kcal) - the chat, the care state and the
+    notification openers all read the same sentence, so Sedi always knows what the user's programmes actually are. [] when none; never raises."""
+    code = lang if lang in ("fa", "ar", "en") else "fa"
+    sep = ", " if code == "en" else "، "
+    out: list[str] = []
+    try:
+        for card in cards if cards is not None else list_programmes(db, user_id, lang=code):
+            items = card.get("items") or []
+            if card.get("status") != "active" or not items:
+                continue
+            if card.get("domain") == "exercise":
+                per_day: dict = {}
+                for it in items:
+                    for d in it.get("days") or []:
+                        per_day[d] = per_day.get(d, 0) + int(it.get("minutes") or 0)
+                names = []
+                for it in items:
+                    if it.get("name") and it["name"] not in names:
+                        names.append(it["name"])
+                out.append(sedi_copy.t("programme.content.exercise", code, title=card["title"], when=_when_text(items, code), minutes=max(per_day.values() or [0]), moves=sep.join(names[:10])))
+            else:
+                meals = []
+                for it in sorted(items, key=lambda i: SLOTS.index(i["slot"]) if i.get("slot") in SLOTS else 9):
+                    at = (" " + sedi_copy.t("programme.content.at", code, time=it["time"])) if it.get("time") else ""
+                    meals.append(sedi_copy.t("programme.content.meal", code, slot=sedi_copy.t(f"programme.slot.{it.get('slot')}", code), at=at, foods=it.get("name") or "", kcal=int(it.get("kcal") or 0)))
+                out.append(sedi_copy.t("programme.content.nutrition", code, title=card["title"], meals="؛ ".join(meals) if code != "en" else "; ".join(meals)))
+    except Exception:  # noqa: BLE001
+        logger.info("programme_content_lines_failed")
+        return []
     return out
