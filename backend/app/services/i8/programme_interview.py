@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import copy
 import re
 import uuid
 from datetime import datetime, timedelta
@@ -361,6 +362,17 @@ _RECOVERED = re.compile(r"(?:خوب شد|بهتر شد|بهبود(?: یافت| �
                         r"مشکلی (?:ندارم|ندارد|نیست)|\bhealed\b|\brecovered\b|\bno longer\b|\bno restrictions?\b|\bno limits?\b)")
 
 
+_CLAUSES = re.compile(r"[,،.;؛]|\bولی\b|\bاما\b|\bو\b|\bbut\b|\bhowever\b|\band\b|لكن|لکن")
+_AFFIRM = re.compile(am._f(r"(?:دارم|داره|دارد|هستم|مبتلا|\bi have\b|\bi've\b|\bsuffer|\bdiagnosed|عندي|أعاني|اعاني)"), re.I)
+_DENY = re.compile(am._f(r"(?:ندارم|نداره|ندارد|نیست|نبود|\bno\b|\bnot\b|\bdon'?t\b|\bnone\b|\bwithout\b|\bلا\b|\bليس)"), re.I)
+
+
+def _discloses(clause: str) -> bool:
+    """Codex P2: a clause that says the user HAS something («دیابت دارم») is a disclosed condition even when another clause says «no particular problem»."""
+    c = am.norm(clause)
+    return bool(_AFFIRM.search(c)) and not _DENY.search(c)
+
+
 def parse_limit(text: str) -> Optional[dict]:
     t = " ".join(str(text or "").split())
     if not t:
@@ -369,7 +381,7 @@ def parse_limit(text: str) -> Optional[dict]:
         return {"limit": False}  # D-731: «محدودیتی تعریف نکرده / زانویم خوب شده» is NO limit, not a limit with that text
     if _NONE.match(t.lower()) and not _PAIN.search(t):
         return {"limit": False}
-    if am.nothing(t) and not _has_pain(t):
+    if am.nothing(t) and not _has_pain(t) and not any(_discloses(c) for c in _CLAUSES.split(t)):
         return {"limit": False}  # R-164: «مشکل خاصی ندارم», «نیازی نیست», «I'm fine» - by meaning
     if len(t) >= 2:
         return {"limit": True, "text": t[:120]}
@@ -1214,10 +1226,15 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
         return _answer_scope(db, user_id, draft, text, lang)
     if slot == "name":
         revised = draft.get("domain") == "exercise" and _revise_time(text, a)  # R-164: a clock time at the proposal changes the time even if the sentence also has an agreeing verb («بگذار»)
-        yn = None if revised else am.yes_no(text)  # R-164: «ذخیره کن», «همین خوبه», «اوکی» agree; «نه», «نمی‌خواهم» refuse - by meaning, never saved as a name
+        yn = None if revised else am.yes_no(text)
+        absorbed = False
+        if yn and draft.get("domain") == "exercise" and not revised:
+            probe = copy.deepcopy(a)  # Codex P2: «I have knee pain, please adjust» agrees AND discloses - absorb the new fact before saving
+            absorbed = bool(_absorb(text, probe)) and probe != a
+            yn = None if absorbed else yn  # R-164: «ذخیره کن», «همین خوبه», «اوکی» agree; «نه», «نمی‌خواهم» refuse - by meaning, never saved as a name
         if yn is False:
             return _q("programme.ix.name.ask", lang)
-        if yn is None and draft.get("domain") == "exercise" and (revised or (len(text.split()) > 3 and _absorb(text, a))):
+        if yn is None and draft.get("domain") == "exercise" and (revised or ((len(text.split()) > 3 or absorbed) and _absorb(text, a))):
             draft.pop("proposal", None)  # D-731: «و من احتمالاً دیسک کمر دارم» after the proposal changes the programme, it is not a name
             _why("PROPOSAL_REVISED")
             return _ask(db, user_id, draft, lang, prefix=sedi_copy.t("programme.ix.revised", lang) + chr(10) * 2)  # Codex P2: a newly applicable slot (clearance) is asked before the next proposal

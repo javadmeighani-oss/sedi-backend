@@ -272,3 +272,33 @@ def test_the_new_copy_exists_in_three_languages_with_the_same_placeholders():
                 "programme.ix.saved.reminders.exercise"):
         texts = [sedi_copy.t(key, lang) for lang in ("fa", "ar", "en")]
         assert all(texts), key
+
+
+# ---------------------------------------------------------------- Codex round 1 (PR 279)
+@pytest.mark.parametrize("text", ["دیابت دارم ولی مشکل خاصی ندارم", "I have diabetes but no particular problem", "فشار خون دارم، مشکل دیگری ندارم", "عندي سكري لكن لا مشاكل أخرى"])
+def test_a_disclosed_condition_is_never_dropped_by_a_no_problem_phrase(text):
+    assert pi.parse_limit(text)["limit"] is True
+
+
+@pytest.mark.parametrize("text", ["مشکل خاصی ندارم", "ممنون، مشکلی ندارم", "no problems, thanks"])
+def test_a_plain_no_problem_is_still_no_limit(text):
+    assert pi.parse_limit(text) == {"limit": False}
+
+
+@pytest.mark.parametrize("text", ["زانو درد دارم لطفا برنامه را تنظیم کن", "باشه ولی کمر درد دارم", "yes please, but I have knee pain"])
+def test_agreeing_and_disclosing_in_one_reply_absorbs_the_fact_before_saving(w, text):
+    _say(w, EX_ASK)
+    for a in ("یه برنامه روزانه سبک میخوام", "تازه شروع میکنم", "تناسب اندام", "۳۰ دقیقه", "کارمندم و پشت میز", "ندارم"):
+        _say(w, a)
+    assert w.draft["await"] == "name"
+    _say(w, text)
+    assert [c for c in pg.list_programmes(_Db(), 1) if c["domain"] == "exercise"] == []  # not saved unchanged
+    assert w.draft["a"].get("limit") is True
+
+
+# ---------------------------------------------------------------- R-165: the tone is ALWAYS kind and courteous
+def test_every_persona_prompt_carries_the_kind_and_courteous_rule():
+    from backend.app.core.conversation import persona_policy_v1 as pp
+
+    for prompt in (pp._SYSTEM_PROMPT_EN, pp._SYSTEM_PROMPT_FA, pp._SYSTEM_PROMPT_AR):
+        assert "R-165" in prompt
