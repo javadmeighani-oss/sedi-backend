@@ -36,9 +36,9 @@ _WORD_NUM = {"یک": 1, "یه": 1, "دو": 2, "سه": 3, "چهار": 4, "پنج"
 QUESTION = {"kind": "programme.ix.kind", "own": "programme.ix.own", "athlete": "programme.ix.athlete", "goal": "programme.ix.goal", "days": "programme.ix.days",
             "minutes": "programme.ix.minutes", "time": "programme.ix.time", "limit": "programme.ix.limit", "n_goal": "programme.ix.n.goal",
             "meals": "programme.ix.n.meals", "avoid": "programme.ix.n.avoid", "times": "programme.ix.n.times", "allergies": "today.energy.ask.allergies",
-            "clearance": "programme.ix.clearance"}
+            "clearance": "programme.ix.clearance", "job": "programme.ix.job"}
 _OUR_KEYS = ("programme.ix.scope", "programme.ix.kind", "programme.ix.own", "programme.ix.athlete", "programme.ix.goal", "programme.ix.days", "programme.ix.minutes", "programme.ix.clearance",
-             "programme.ix.time", "programme.ix.limit", "programme.ix.n.goal", "programme.ix.n.meals", "programme.ix.n.avoid", "programme.ix.n.times",
+             "programme.ix.time", "programme.ix.limit", "programme.ix.job", "programme.ix.n.goal", "programme.ix.n.meals", "programme.ix.n.avoid", "programme.ix.n.times",
              "programme.ix.propose.exercise", "programme.ix.propose.nutrition", "programme.ix.name.ask", "programme.ix.reask", "programme.ix.n.condition",
              "today.energy.ask.allergies")
 
@@ -46,7 +46,8 @@ EX_SLOTS = ("athlete", "goal", "days", "minutes", "time", "limit")
 # R-150: the slot tables of the internal interview engine - the next question is the first slot, in this order, that is unknown and still worth asking.
 _NOT_OWN = lambda a: a.get("kind") != "own"  # noqa: E731
 EXERCISE_TABLE = (Slot("kind"), Slot("own", lambda a: a.get("kind") == "own" and "items" not in a), Slot("athlete", _NOT_OWN), Slot("goal", _NOT_OWN),
-                  Slot("days", _NOT_OWN), Slot("minutes", _NOT_OWN), Slot("time"), Slot("limit", _NOT_OWN),
+                  Slot("days", _NOT_OWN), Slot("minutes", _NOT_OWN), Slot("time"), Slot("job", lambda a: a.get("kind") in (None, "home", "other") and not _wished_focus(a) and "job" not in a),
+                  Slot("limit", _NOT_OWN),
                   Slot("clearance", lambda a: a.get("kind") != "own" and a.get("limit") is True))  # an injury / pain opens «did your doctor say anything about exercising»
 NUTRITION_TABLE = (Slot("goal"), Slot("allergies"), Slot("energy"), Slot("meals"), Slot("avoid"), Slot("times"))
 _DAY_PATTERN = {1: [6], 2: [6, 3], 3: [6, 1, 3], 4: [6, 1, 3, 4], 5: [6, 7, 1, 3, 4], 6: [6, 7, 1, 2, 3, 4], 7: [1, 2, 3, 4, 5, 6, 7]}
@@ -546,6 +547,13 @@ _MOVES = {  # area -> candidate moves in rank order; the library (R-158) adds th
     "chest": ("wall_push_up", "scapula_squeeze", "knee_push_up", "push_up"),
 }
 _GENERAL_FOCUS = ("legs", "back", "shoulders")
+_FOCUS_IMPLIED_BY = {"back": {"back"}, "shoulders": {"shoulder"}, "legs": {"knee", "hip", "ankle", "foot"}}
+
+
+def _wished_focus(a: dict) -> list:
+    """The body areas the user WISHES to train. An area only named because it hurts («کمر درد دارم» also reads as «back») is a sore area, not a wish."""
+    sore = _areas_in(str(a.get("limit_text") or "")) if a.get("limit") else set()
+    return [f for f in (a.get("focus") or []) if not (_FOCUS_IMPLIED_BY.get(f, set()) & sore)]
 _WARM_MIN, _COOL_MIN, _MOVE_MIN = 5, 3, 3
 
 
@@ -562,6 +570,27 @@ def _session_items(a: dict, lang: str) -> list:
     limit_areas = _areas_in(str(a.get("limit_text") or "")) if a.get("limit") else set()
     options = {area: [m for m in _MOVES[area] if ml.suitable(m, bool(gentle), limit_areas)] or list(_MOVES[area][:2]) for area in wanted}
     picked: list = []
+    from itertools import zip_longest
+
+    from backend.app.services.i8 import programme_job as pj
+
+    # R-163: the user's sore areas (gentle regional moves) and WORK (the job's moves) come first, interleaved so neither starves the other; the usual
+    # area-by-area choice below only fills what is left of the minutes. A stretch is done every chosen day, a strengthening move on the strength days.
+    job = a.get("job") if a.get("job") in pj.JOB_MOVES and not _wished_focus(a) else None
+    regional = pj.regional_moves(limit_areas, per_region=2, limit_areas=limit_areas) if limit_areas else []
+    first = []
+    for pair in zip_longest(regional, pj.job_moves(job, gentle=gentle, limit_areas=limit_areas)):
+        for move_id in pair:
+            if move_id and move_id not in first:
+                first.append(move_id)
+    daily_moves = set()
+    for move_id in first:
+        if (len(picked) + 1) * _MOVE_MIN > budget:
+            break
+        activity, sets, reps = ml.MOVES[move_id][0], ml.MOVES[move_id][2], ml.MOVES[move_id][3]
+        picked.append((move_id, activity, sets, reps))
+        if activity == "stretching":
+            daily_moves.add(move_id)
     for rank in range(5):  # first one move per area, then the next move of each area, while the minutes allow (every library candidate is reachable)
         for area in wanted:
             if rank >= len(options[area]):
@@ -575,13 +604,13 @@ def _session_items(a: dict, lang: str) -> list:
               "note": sedi_copy.t("programme.move.warm_up.gentle" if gentle else "programme.move.warm_up", lang)}]  # R-158 am.3: the explained warm-up opens every session
     for move_id, activity, sets, reps in picked:
         real_reps = max(5, int(reps * 0.75)) if gentle else reps  # Codex P2: the note states the SAME load as the structured item
-        items.append({"activity": activity, "days": strength_days, "sets": sets, "reps": real_reps, "minutes": _MOVE_MIN,
+        items.append({"activity": activity, "days": days if move_id in daily_moves else strength_days, "sets": sets, "reps": real_reps, "minutes": _MOVE_MIN,
                       "time": None, "note": ml.note(move_id, lang, sets, real_reps), "move": move_id})
     items.append({"activity": "stretching", "days": days, "minutes": _COOL_MIN, "time": None, "note": sedi_copy.t("programme.move.cool_down", lang)})
     return items
 
 
-_PHYSIO_REGION = {"knee": "knee", "back": "back", "neck": "neck", "shoulder": "shoulders", "hip": "hips", "ankle": "ankle", "foot": "ankle", "wrist": "wrist", "elbow": "wrist"}
+_PHYSIO_REGION = {"joints": "knee", "knee": "knee", "back": "back", "neck": "neck", "shoulder": "shoulders", "hip": "hips", "ankle": "ankle", "foot": "ankle", "wrist": "wrist", "elbow": "wrist"}
 _PHYSIO_MOVE_MIN = 3
 _PHYSIO_WARM_MIN = 3
 
@@ -737,7 +766,8 @@ def _next_slot(draft: dict) -> Optional[str]:
 _PAIN_KEYS = (("function", "pain_fatigue"), ("function", "mobility"), ("medical", "pain_fatigue"), ("medical", "mobility"), ("medical", "health_concerns"),
               ("medical", "conditions"))  # «function.*» is where the discovery questions store the body-function answers
 _MEAL_TIME_KEYS = (("intake", "meal_times"), ("routines", "meal_times"))
-_MEMORY_KEYS = _PAIN_KEYS + _MEAL_TIME_KEYS + (("lifestyle", "training_profile"),)
+_JOB_KEYS = (("work", "occupation"), ("work", "work_schedule"))  # R-163: what Sedi already knows about the user's work (I6)
+_MEMORY_KEYS = _PAIN_KEYS + _MEAL_TIME_KEYS + _JOB_KEYS + (("lifestyle", "training_profile"),)
 
 
 def _prefill(db: Any, user_id: int, draft: dict, lang: str) -> str:
@@ -757,6 +787,15 @@ def _prefill(db: Any, user_id: int, draft: dict, lang: str) -> str:
                     if text and _has_pain(text):
                         a["limit"], a["limit_text"] = True, text[:120]
                         used.append(text[:80])
+                        break
+            if "job" not in a:  # R-163 / R-115: the work Sedi already knows is never asked again
+                from backend.app.services.i8 import programme_job as pj
+
+                for key in _JOB_KEYS:
+                    known = pj.job_of(memory.get(key, ""))
+                    if known:
+                        a["job"] = known
+                        used.append(memory[key][:60])
                         break
             profile = memory.get(("lifestyle", "training_profile"), "")
             if "athlete" not in a and profile:
@@ -789,13 +828,23 @@ _RECOVERY_FACT = {"fa": "بدون درد یا محدودیت؛ بهبود یاف
 _AREA_WORDS = {
     "knee": r"(?:زانو|ركبة|ركبه|\bknees?\b)", "back": r"(?:کمر|كمر|ظهر|\bback\b|دیسک|ديسك|\bdisc\b|\bdisk\b)", "neck": r"(?:گردن|رقبة|\bneck\b)",
     "shoulder": r"(?:شانه|کتف|كتف|\bshoulders?\b)", "wrist": r"(?:مچ دست|معصم|\bwrists?\b)", "ankle": r"(?:مچ پا|کاحل|كاحل|\bankles?\b)",
-    "hip": r"(?:لگن|ران|مفصل ران|\bhips?\b|ورك)", "elbow": r"(?:آرنج|ارنج|مرفق|\belbows?\b)", "foot": r"(?:کف پا|پاشنه|\bfoot\b|\bheel\b)",
+    "hip": r"(?:لگن|\bران\b|مفصل ران|\bhips?\b|ورك)", "joints": r"(?:مفاصل|مفصل|آرتروز|ارتروز|روماتیسم|\bjoints?\b|arthritis)", "elbow": r"(?:آرنج|ارنج|مرفق|\belbows?\b)", "foot": r"(?:کف پا|پاشنه|\bfoot\b|\bheel\b)",
 }
 
 
 def _areas_in(text: str) -> set:
     t = fold(text)
     return {area for area, rx in _AREA_WORDS.items() if re.search(rx, t)}
+
+
+def _remember_job(db: Any, user_id: int, text: str) -> None:
+    """R-163 / R-115: the user's own words about their work become the I6 fact ``work.occupation`` (consent-gated, fail-open) - asked once, used by every module."""
+    try:
+        from backend.app.services.i6.memory_writes import write_fact
+
+        write_fact(db, int(user_id), "work", "occupation", text, commit=True)
+    except Exception:  # noqa: BLE001
+        logger.info("programme_job_fact_failed")
 
 
 def _record_recovery(db: Any, user_id: int, lang: str, said: str = "") -> None:
@@ -859,16 +908,32 @@ def _suggested_name(domain: str, lang: str) -> str:
     return sedi_copy.t(f"programme.name.{domain}", lang)
 
 
+def _why_block(a: dict, kind: str, lang: str) -> str:
+    """R-163: the «why» paragraph of a home session - the job's sentence, each sore area's sentence and the daily-movement benefit; '' when nothing applies."""
+    if kind != "home":
+        return ""
+    from backend.app.services.i8 import programme_job as pj
+
+    areas = _areas_in(str(a.get("limit_text") or "")) if a.get("limit") else set()
+    job = a.get("job") if a.get("job") in pj.JOB_MOVES and not _wished_focus(a) else None
+    keys = pj.why_keys(job, areas)
+    if not keys:
+        return ""
+    keys.append("programme.daily.benefit")
+    return (chr(10) * 2).join(sedi_copy.t(k, lang) for k in keys) + chr(10) * 2
+
+
 def _propose(db: Any, user_id: int, draft: dict, lang: str, *, prefix: str = "") -> Optional[str]:
     from backend.app.services.i8 import today as td
 
     domain, a = draft["domain"], draft.get("a") or {}
-    note = ""
+    note, why = "", ""
     if domain == "exercise":
         kind, items, gentle = build_exercise(a, lang)
         if not items:
             _clear(db, user_id)
             return None
+        why = _why_block(a, kind, lang)  # R-163: why these moves suit the user's work and sore areas, and why daily movement helps
         if a.get("clearance") == "no":
             note = sedi_copy.t("programme.ix.note.clearance", lang)
         elif a.get("limit") or a.get("goal") == "rehab":
@@ -885,6 +950,8 @@ def _propose(db: Any, user_id: int, draft: dict, lang: str, *, prefix: str = "")
         if not items:
             _clear(db, user_id)
             return None
+    if domain == "exercise" and why:
+        note = why + note
     name = _suggested_name(domain, lang)
     bundle = draft.get("bundle") or {}
     if domain == "nutrition" and bundle.get("title"):
@@ -1001,6 +1068,14 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
         else:
             a["kind"], value = "other", True  # not readable: the structured questions take over
             return _ask(db, user_id, draft, lang, prefix=_q("programme.ix.own.fail", lang) + "\n\n")
+    elif slot == "job":  # R-163: any plain answer is accepted; a known group fits the session, anything else keeps the generic one
+        from backend.app.services.i8 import programme_job as pj
+
+        got = pj.parse_job(text)
+        if got:
+            a["job"], value = got[0], True
+            if got[1]:
+                _remember_job(db, user_id, got[1])
     elif slot == "athlete":
         value = parse_athlete(text)
         if value:
