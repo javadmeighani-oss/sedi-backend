@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 
 DRAFT_DOMAIN, DRAFT_KEY = "preferences", "programme_draft"
 TTL = timedelta(hours=24)
+BUBBLE_BREAK = "\n\n⁣\n\n"  # the app shows the text after this line (an invisible separator alone on its line) as the NEXT bubble of the same reply
 LEDGER_CREATED = "lifestyle_programme_created"
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩٫٬،", "01234567890123456789.,,")
@@ -1188,7 +1189,7 @@ def _create(db: Any, user_id: int, draft: dict, name: str, lang: str) -> Optiona
     if domain == "exercise" and not bundle.get("group") and not bundle.get("title"):
         offer = _meal_offer(db, user_id, draft, programme, lang)  # R-163: a breakfast beside the light daily exercise / a plan matched to professional training
         if offer:
-            return saved + "\n\n" + offer
+            return saved + BUBBLE_BREAK + offer  # D-763 item 9: the offer is its OWN bubble in the app (older apps show an invisible line)
     _clear(db, user_id)
     return saved
 

@@ -287,3 +287,14 @@ def test_p2_each_programme_has_its_own_canonical_key_in_the_chat_context(w):
 
     src = io.open(ad.__file__, encoding="utf-8").read()
     assert 'canonical_key=f"lifestyle.programme.plan.{_n}"' in src and 'canonical_key=f"lifestyle.programme.{_n}"' in src
+
+
+# ---------------------------------------------------------------- D-763 item 9: the offer is its own bubble
+def test_the_meal_offer_follows_the_saved_text_after_a_bubble_break(w):
+    _say(w, EX_ASK)
+    for a in ("یه برنامه روزانه سبک میخوام", "تازه شروع میکنم", "تناسب اندام", "۳۰ دقیقه", "کارمندم و پشت میز", "ندارم"):
+        _say(w, a)
+    reply = _say(w, "ذخیره کن")
+    saved, offer = reply.split(pi.BUBBLE_BREAK)
+    assert offer == _fa("programme.ix.offer.breakfast") and "⁣" not in saved and "⁣" not in offer
+    assert pi.BUBBLE_BREAK == "\n\n⁣\n\n"
