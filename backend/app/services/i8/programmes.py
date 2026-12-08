@@ -607,7 +607,8 @@ def _alternatives_view(item: dict, lang: str) -> list:
     for alt in item.get("alternatives") or []:
         try:
             if isinstance(alt, dict) and alt.get("food") in fe.FOODS:
-                out.append({"name": fe.name(alt["food"], lang), "qty": float(alt.get("qty") or 1.0), "unit": fe.FOODS[alt["food"]]["unit"], "kcal": fe.energy([alt])})
+                out.append({"name": fe.name(alt["food"], lang), "qty": float(alt.get("qty") or 1.0), "unit": fe.FOODS[alt["food"]]["unit"], "unit_label": sedi_copy.t(f"today.food.unit.{fe.FOODS[alt['food']]['unit']}", lang),
+                        "kcal": fe.energy([alt])})
         except Exception:  # noqa: BLE001
             continue
     return out

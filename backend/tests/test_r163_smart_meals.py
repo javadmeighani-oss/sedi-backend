@@ -140,7 +140,7 @@ def test_the_substitute_view_shows_name_portion_and_energy(w):
     programme = pg.create_programme(_Db(), 1, domain="nutrition", kind=kind, title="x", items=items, source="chat")
     view = pg.view(_Db(), 1, programme, lang="fa")
     for it in view["items"]:
-        assert it["alternatives"] and all({"name", "qty", "unit", "kcal"} <= set(alt) for alt in it["alternatives"])
+        assert it["alternatives"] and all({"name", "qty", "unit", "unit_label", "kcal"} <= set(alt) for alt in it["alternatives"])
 
 
 # ---------------------------------------------------------------- Codex round 1 (P2 x4)
