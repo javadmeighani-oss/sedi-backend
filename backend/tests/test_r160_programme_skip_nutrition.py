@@ -179,3 +179,21 @@ def test_recovery_pool_is_protein_only_for_every_goal():
     assert all(fid in fe.FOODS for fid in pn._RECOVERY)
     # the general selector is unchanged when no pool is named (still adds a treat for a gain)
     assert any(fe.FOODS[o["food"]]["kind"] in fe.TREATS for o in fe.options(300, goal="gain", count=4))
+
+
+# ---------------------------------------------------------------- R-164 (D-763 item 8): a light daily session gets a LIGHT bite
+def _light_card(kind="home", minutes=(5, 5, 5, 5, 5, 5), days=(1, 2, 3, 4, 5, 6, 7)):
+    return {"id": "p2", "domain": "exercise", "kind": kind, "title": "x", "status": "active", "items": [{"key": f"i{n}", "days": list(days), "minutes": m} for n, m in enumerate(minutes)]}
+
+
+def test_the_daily_light_session_gets_a_light_bite_never_a_shake_or_chicken(food):
+    out = pn.pairing(None, 1, _light_card(), "fa")
+    assert out["status"] == "ok" and out["after"]["kcal"] == pn._KCAL_LIGHT[1] and out["before"]["kcal"] == pn._KCAL_LIGHT[0]
+    assert {i["food"] for i in out["after"]["items"]} <= pn._RECOVERY_LIGHT
+    assert not {i["food"] for i in out["after"]["items"]} & {"protein_shake", "chicken_breast", "tuna_can"}
+
+
+@pytest.mark.parametrize("card,light", [(_light_card(minutes=(30,)), True), (_light_card(minutes=(60,)), False), (_light_card("gym", (30,)), False),
+                                        (_light_card("home", (40, 40), days=(1,)), False), (_card("home"), True)])
+def test_what_counts_as_a_light_session(card, light):
+    assert pn._is_light(card) is light

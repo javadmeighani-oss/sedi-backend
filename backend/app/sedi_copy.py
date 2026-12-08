@@ -4074,9 +4074,9 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'en': 'I did not understand exactly; let me ask once more: {question}',
     },
     'programme.ix.propose.exercise': {
-        'fa': 'این برنامهٔ پیشنهادی من برای توست:\n{lines}\n\n{note}نامی که برایش پیشنهاد می‌کنم «{name}» است. اگر موافقی بگو بله تا با همین نام ذخیره کنم و ساعت‌ها را هم یادآور بگذارم؛ یا نام دلخواهت را بنویس.',
-        'ar': 'هذا برنامجي المقترح لك:\n{lines}\n\n{note}الاسم الذي أقترحه له «{name}». إن وافقت قل نعم لأحفظه بهذا الاسم وأضع التذكيرات؛ أو اكتب اسمك المفضل.',
-        'en': 'This is the programme I suggest for you:\n{lines}\n\n{note}The name I suggest is «{name}». If you agree say yes and I save it with this name and set the reminders; or write a name you prefer.',
+        'fa': 'برنامهٔ پیشنهادی من:\n{lines}\n\n{note}اسم پیشنهادی: «{name}». تأیید می‌کنی یا اسم دیگری می‌خواهی؟',
+        'ar': 'برنامجي المقترح:\n{lines}\n\n{note}الاسم المقترح: «{name}». هل توافق أم تريد اسمًا آخر؟',
+        'en': 'My suggested programme:\n{lines}\n\n{note}Suggested name: «{name}». Do you agree, or do you want another name?',
     },
     'programme.ix.propose.nutrition': {
         'fa': 'این برنامهٔ غذایی پیشنهادی من برای توست؛ هر وعده تقریباً به اندازهٔ انرژی روزانهٔ تو چیده شده است:\n{lines}\n\n{note}نامی که برایش پیشنهاد می‌کنم «{name}» است. اگر موافقی بگو بله تا با همین نام ذخیره کنم و وعده‌ها را هم یادآور بگذارم؛ یا نام دلخواهت را بنویس.',
@@ -4129,14 +4129,50 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'en': 'Because you mentioned a limit I chose gentle movements; if you feel sharp pain, dizziness or shortness of breath while moving, stop at once.\n\n',
     },
     'programme.ix.saved': {
-        'fa': 'ذخیره شد: «{name}». آن را در بخش سبک زندگی می‌بینی و همان‌جا هر مرحله را انجام‌شده می‌زنی یا بازخوردت را می‌دهی.{reminders}',
-        'ar': 'تم الحفظ: «{name}». ستراه في قسم نمط الحياة وهناك تضع علامة على كل خطوة أو تعطي رأيك.{reminders}',
-        'en': 'Saved: «{name}». You will see it in the Lifestyle section, and there you mark each step done or give me your feedback.{reminders}',
+        'fa': 'ذخیره شد: «{name}». آن را در بخش تناسب اندام می‌بینی و همان‌جا انجام‌شده یا بازخوردت را می‌زنی.{reminders}',
+        'ar': 'تم الحفظ: «{name}». ستراه في قسم اللياقة وهناك تضع علامة الإنجاز أو رأيك.{reminders}',
+        'en': 'Saved: «{name}». You will see it in the Fitness section and mark it done or give feedback there.{reminders}',
     },
     'programme.ix.saved.reminders': {
-        'fa': ' یادآورها را روی ساعت‌هایی که گفتی گذاشتم و اسم هر کدام نام برنامه و همان مرحله است.',
-        'ar': ' وضعت التذكيرات على الأوقات التي ذكرتها، واسم كل منها هو اسم البرنامج والخطوة نفسها.',
-        'en': ' I set the reminders at the times you gave, and each one is named after the programme and the step.',
+        'fa': ' یادآور را روی ساعتی که گفتی گذاشتم.',
+        'ar': ' وضعت التذكير على الوقت الذي ذكرته.',
+        'en': ' I set the reminder at the time you gave.',
+    },
+    'programme.ix.saved.reminders.exercise': {
+        'fa': ' یادآور را روی ساعتی که گفتی گذاشتم و بعد از پایان تمرین هم می‌پرسم چطور بود.',
+        'ar': ' وضعت التذكير على الوقت الذي ذكرته، وبعد انتهاء التمرين أسألك كيف كان.',
+        'en': ' I set the reminder at the time you gave and I will ask how it went when the session ends.',
+    },
+    'programme.feedback.title': {
+        'fa': '«{title}» تمام شد؟ چطور بود؟',
+        'ar': 'هل انتهى «{title}»؟ كيف كان؟',
+        'en': 'Is «{title}» done? How was it?',
+    },
+    'programme.item.warm_up': {'fa': 'گرم‌کردن', 'ar': 'إحماء', 'en': 'Warm-up'},
+    'programme.ix.lean.head': {
+        'fa': '{days}، ساعت {time}، {minutes} دقیقه:',
+        'ar': '{days}، الساعة {time}، {minutes} دقيقة:',
+        'en': '{days}, at {time}, {minutes} minutes:',
+    },
+    'programme.ix.lean.head.notime': {
+        'fa': '{days}، {minutes} دقیقه:',
+        'ar': '{days}، {minutes} دقيقة:',
+        'en': '{days}, {minutes} minutes:',
+    },
+    'programme.ix.lean.warm': {
+        'fa': '• گرم‌کردن: {n} دقیقه',
+        'ar': '• إحماء: {n} دقائق',
+        'en': '• Warm-up: {n} minutes',
+    },
+    'programme.ix.lean.stretch': {
+        'fa': '• کشش، هر کدام {n} دقیقه: {names}',
+        'ar': '• إطالة، لكل حركة {n} دقائق: {names}',
+        'en': '• Stretching, {n} minutes each: {names}',
+    },
+    'programme.ix.lean.strength': {
+        'fa': '• قدرتی، هر کدام {n} دقیقه: {names}',
+        'ar': '• تقوية، لكل حركة {n} دقائق: {names}',
+        'en': '• Strength, {n} minutes each: {names}',
     },
     'programme.ix.guard': {
         'fa': 'برای این هدف الان برنامهٔ کاهش یا افزایش وزن نمی‌چینم؛ اگر بخواهی یک برنامهٔ غذایی برای حفظ وزن و غذای سالم می‌چینم.',

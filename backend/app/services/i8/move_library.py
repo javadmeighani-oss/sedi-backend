@@ -203,6 +203,11 @@ def note(move_id: str, lang: str, sets: int, reps: int) -> str:
     return head + how + tail
 
 
+def brief(move_id: str, lang: str) -> str:
+    """R-164: the short card text of a move inside a programme - the steps and the dose (the full answer with mistake / easier version stays one question away)."""
+    return sedi_copy.t(f"move.{move_id}.how", lang) + "\n\n" + dose(move_id, lang)
+
+
 def answer(move_id: str, lang: str, areas_of_user: Optional[set] = None, close: bool = True) -> str:
     """The deterministic «how do I do it» answer: name, steps, common mistake, easier version, a suggested start, and - only when the user's own
     memory names a sensitive area this move loads - one line of care."""

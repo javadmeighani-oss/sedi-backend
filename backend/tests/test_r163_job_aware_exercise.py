@@ -131,8 +131,7 @@ def test_the_proposal_explains_why_for_the_job_the_area_and_daily_movement(store
     store.draft["a"].pop("focus")
     reply = pi._propose(object(), 1, store.draft, "fa")
     assert sedi_copy.t("programme.job.why.desk", "fa") in reply
-    assert sedi_copy.t("programme.area.why.neck", "fa") in reply
-    assert sedi_copy.t("programme.daily.benefit", "fa") in reply
+    assert sedi_copy.t("programme.daily.benefit", "fa") not in reply  # R-164: ONE line of why - the long explanation is one question away
     assert store.draft["proposal"]["note"].startswith(sedi_copy.t("programme.job.why.desk", "fa"))  # saved with the programme
 
 
@@ -145,9 +144,9 @@ def test_the_work_question_is_asked_once_in_the_chat_and_a_plain_answer_moves_on
     first = turn(store, "می‌خواهم یک برنامهٔ ورزشی سبک روزانه برایم آماده کنی.")
     assert first is not None
     seen = [first]
-    for text in ("تازه شروع کردم", "تناسب اندام", "هر روز", "۲۰ دقیقه", "ساعت ۷ صبح"):
+    for text in ("تازه شروع کردم", "تناسب اندام", "هر روز", "۲۰ دقیقه"):
         seen.append(turn(store, text))
-    assert sedi_copy.t("programme.ix.job", "fa") in seen  # the work question comes after the time
+    assert sedi_copy.t("programme.ix.job", "fa") in seen  # the work question comes after the minutes (a home session never asks the time of day)
     reply = turn(store, "کارمندم و پشت میز هستم")
     assert store.draft["a"].get("job") == "desk"
     assert reply != sedi_copy.t("programme.ix.job", "fa")  # moved on to the pain question

@@ -117,7 +117,7 @@ def test_exercise_interview_end_to_end_builds_card_memory_event_and_reminders(w)
     assert len(cards) == 1 and cards[0]["domain"] == "exercise" and cards[0]["kind"] == "gym" and cards[0]["title"] == _fa("programme.name.exercise")
     item = cards[0]["items"][0]
     assert item["activity"] == "weights" and item["minutes"] == 60 and item["time"] == "18:00" and item["days"] == [1, 3, 6]
-    assert _fa("programme.ix.saved.reminders") in saved
+    assert _fa("programme.ix.saved.reminders.exercise") in saved  # the exercise reminder also promises the end-of-session feedback question
     assert w.reminders == [cards[0]["id"]]  # the timed step became a real reminder
     assert ("lifestyle", "training_profile") in w.facts and "60" in w.facts[("lifestyle", "training_profile")] or "۶۰" in w.facts[("lifestyle", "training_profile")]
     assert [e for e, _ in w.ledger if e == pi.LEDGER_CREATED] == [pi.LEDGER_CREATED]  # I7 knows the programme was made
