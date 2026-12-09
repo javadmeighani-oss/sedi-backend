@@ -102,6 +102,11 @@ def handle(db, user_id: Optional[int], message: str, language: Optional[str]) ->
         how_to = ml.handle(db, int(user_id), text, lang)  # R-158: «how do I do a plank / push-up?» - the library answer (steps, mistake, easier version, care for a known sore area)
         if how_to:
             return _with_media(db, int(user_id), text, how_to, lang)
+        from backend.app.services.i8 import programme_manage as pmg
+
+        managed = pmg.handle(db, int(user_id), text, lang)  # R-168: delete / rename / pause / restore / change the time or days of an EXISTING programme by chat (before a new interview can hijack the sentence)
+        if managed:
+            return managed
         from backend.app.services.i8 import programme_interview as pi
 
         from backend.app.services.i5 import health_research as _hr

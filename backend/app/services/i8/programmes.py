@@ -312,6 +312,8 @@ def set_status(db: Session, user_id: int, programme_id: str, status: str, *, now
     if programme is None:
         raise ProgrammeError("PROGRAMME_NOT_FOUND")
     programme["status"] = status
+    if status != "archived":
+        programme.pop("deleted_at", None)  # R-168: any other status brings a deleted programme back
     programme["updated_at"] = (now or datetime.utcnow()).replace(microsecond=0).isoformat()
     _replace(db, user_id, programme)
     _note_change(db, user_id, programme, status)
@@ -322,6 +324,88 @@ def set_status(db: Session, user_id: int, programme_id: str, status: str, *, now
     except Exception:  # noqa: BLE001 - the status is saved; the reminders are a follow-on
         logger.info("programme_status_reminders_failed")
     return programme
+
+
+def rename(db: Session, user_id: int, programme_id: str, title: str, *, now: Optional[datetime] = None, lang: str = "fa") -> dict:
+    """R-168: the user gives an existing programme a new name (id, items and history stay). Two programmes of the same kind never share a name."""
+    title = _clip(title, MAX_TITLE)
+    if not title:
+        raise ProgrammeError("TITLE_REQUIRED")
+    programme = find(db, user_id, programme_id)
+    if programme is None:
+        raise ProgrammeError("PROGRAMME_NOT_FOUND")
+    clash = next((p for p in _items(db, user_id) if p.get("id") != programme_id and p.get("domain") == programme.get("domain")
+                  and p.get("kind") == programme.get("kind") and str(p.get("title", "")).lower() == title.lower() and p.get("status") != "archived"), None)
+    if clash is not None:
+        raise ProgrammeError("TITLE_TAKEN")
+    programme["title"] = title
+    programme["updated_at"] = (now or datetime.utcnow()).replace(microsecond=0).isoformat()
+    _replace(db, user_id, programme)
+    _note_change(db, user_id, programme, "renamed")
+    return programme
+
+
+def retime(db: Session, user_id: int, programme_id: str, *, time: Optional[str] = None, days: Optional[list] = None, slot: Optional[str] = None,
+           only_time: Optional[str] = None, now: Optional[datetime] = None, lang: str = "fa") -> dict:
+    """R-168: the user changes WHEN a programme happens - the clock time of its timed steps and / or its weekdays - in chat. ``slot`` limits a time change to
+    one meal slot of a nutrition programme. Validated like creation; the real reminders follow (programme_reminders.sync). Raises ProgrammeError."""
+    if time is None and days is None:
+        raise ProgrammeError("NOTHING_TO_CHANGE")
+    if time is not None and _valid_hhmm(time) is None:
+        raise ProgrammeError("TIME_INVALID")
+    new_days = _days(days) if days is not None else None
+    programme = find(db, user_id, programme_id)
+    if programme is None:
+        raise ProgrammeError("PROGRAMME_NOT_FOUND")
+    changed = 0
+    for item in programme.get("items") or []:
+        if new_days is not None:
+            item["days"] = list(new_days)
+            changed += 1
+        if time is not None and item.get("time") and (slot is None or item.get("slot") == slot) and (only_time is None or item.get("time") == only_time):
+            item["time"] = _valid_hhmm(time)
+            changed += 1
+    if not changed:
+        raise ProgrammeError("NOTHING_TO_CHANGE")
+    programme["updated_at"] = (now or datetime.utcnow()).replace(microsecond=0).isoformat()
+    _replace(db, user_id, programme)
+    _note_change(db, user_id, programme, "edited")
+    try:
+        from backend.app.services.i8 import programme_reminders as pr
+
+        pr.sync(db, user_id, programme, lang if lang in ("fa", "ar", "en") else "fa")
+    except Exception:  # noqa: BLE001 - the change is saved; the reminders are a follow-on
+        logger.info("programme_retime_reminders_failed")
+    return programme
+
+
+def delete(db: Session, user_id: int, programme_id: str, *, now: Optional[datetime] = None, lang: str = "fa") -> dict:
+    """R-168: a SOFT delete - the programme leaves every list and stops reminding, but its history stays in memory (R-166) and ``restore`` brings it back."""
+    programme = find(db, user_id, programme_id)
+    if programme is None:
+        raise ProgrammeError("PROGRAMME_NOT_FOUND")
+    programme["deleted_at"] = (now or datetime.utcnow()).replace(microsecond=0).isoformat()
+    _replace(db, user_id, programme)
+    set_status(db, user_id, programme_id, "archived", now=now, lang=lang)
+    return find(db, user_id, programme_id) or programme
+
+
+def restore(db: Session, user_id: int, programme_id: str, *, now: Optional[datetime] = None, lang: str = "fa") -> dict:
+    """R-168: take a deleted (archived) programme back."""
+    programme = find(db, user_id, programme_id)
+    if programme is None:
+        raise ProgrammeError("PROGRAMME_NOT_FOUND")
+    programme.pop("deleted_at", None)
+    _replace(db, user_id, programme)
+    return set_status(db, user_id, programme_id, "active", now=now, lang=lang)
+
+
+def deleted_recently(db: Session, user_id: int, *, now: Optional[datetime] = None, hours: int = 24) -> Optional[dict]:
+    """The programme the user deleted last (within ``hours``) - what «bring it back» means."""
+    cutoff = ((now or datetime.utcnow()) - timedelta(hours=hours)).replace(microsecond=0).isoformat()
+    rows = [p for p in _items(db, user_id) if p.get("deleted_at") and str(p["deleted_at"]) >= cutoff and p.get("status") == "archived"]
+    rows.sort(key=lambda p: str(p.get("deleted_at")), reverse=True)
+    return rows[0] if rows else None
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------- ledger writes
@@ -669,6 +753,51 @@ def _item_logs(db: Session, user_id: int, programme: dict, today: date) -> dict:
         return out
     except Exception:  # noqa: BLE001
         return {}
+
+
+def history(db: Session, user_id: int, programme: dict, *, today: Optional[date] = None, now: Optional[datetime] = None, lang: str = "fa", max_days: int = 366) -> list:
+    """R-168: the WHOLE record of a programme for the exported file - every day since it was made (at most ``max_days``), each with its steps:
+    ``[{"day", "entries": [{"item", "name", "state": done|skipped|missed|today, "reason", "minutes", "kcal"}]}]`` (oldest first). A step that was DONE
+    on a day it was not planned is kept too: all done work is recorded. Reads the ledger once; [] on any problem."""
+    try:
+        day = today or _today(db, user_id, now)
+        try:
+            created = date.fromisoformat(str(programme.get("created_day")))
+        except ValueError:
+            created = day
+        first = max(created, day - timedelta(days=max(1, int(max_days)) - 1))
+        done: dict = {}
+        for row in _done_rows(db, user_id, programme, first, day):
+            done.setdefault((row["_day"].isoformat(), row.get("item")), row)
+        skipped = {(s.get("day"), s.get("item")): s.get("reason") for s in programme.get("skips") or []}
+        items = {it.get("key"): it for it in programme.get("items") or []}
+        days: dict = {}
+
+        def entry(d: date, key: str, state: str, reason: Optional[str] = None, row: Optional[dict] = None) -> None:
+            it = items.get(key) or {}
+            days.setdefault(d.isoformat(), {})[key] = {"item": key, "name": _item_name(programme, it, lang) if it else str(key), "state": state, "reason": reason,
+                                                       "minutes": (row or {}).get("minutes"), "kcal": (row or {}).get("energy_kcal") or (row or {}).get("kcal")}
+
+        d = first
+        while d <= day:
+            for it in programme.get("items") or []:
+                if d.isoweekday() in (it.get("days") or []):
+                    mark = (d.isoformat(), it.get("key"))
+                    if mark in done:
+                        entry(d, it["key"], "done", row=done[mark])
+                    elif mark in skipped:
+                        entry(d, it["key"], "skipped", skipped[mark])
+                    else:
+                        entry(d, it["key"], "today" if d == day else "missed")
+            d += timedelta(days=1)
+        for (iso, key), row in done.items():  # done on an unplanned day: still recorded
+            if key in items and key not in days.get(iso, {}):
+                entry(date.fromisoformat(iso), key, "done", row=row)
+        order = {it.get("key"): n for n, it in enumerate(programme.get("items") or [])}
+        return [{"day": iso, "entries": sorted(days[iso].values(), key=lambda e: order.get(e["item"], 99))} for iso in sorted(days)]
+    except Exception:  # noqa: BLE001
+        logger.info("programme_history_failed")
+        return []
 
 
 def _how(item: dict, lang: str) -> Optional[str]:

@@ -457,6 +457,11 @@ class ProgrammeStatusRequest(BaseModel):
     status: str = Field(..., max_length=12, description="active | paused | done | archived")
 
 
+class ProgrammeRenameRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(..., min_length=1, max_length=80, description="the new name of the programme")
+
+
 def _programme_error(exc: Exception):
     """ProgrammeError -> 404 (unknown programme / item) or 422; consent / memory errors keep the APIResponse shape of the other lifestyle writes."""
     from backend.app.services.i8.programmes import ProgrammeError
@@ -591,6 +596,41 @@ def lifestyle_programme_status(
     except Exception as exc:  # noqa: BLE001 - mapped below
         return _programme_error(exc)
     return APIResponse(ok=True, data={"programme": pg.view(db, auth_user.id, card, lang=lang)})
+
+
+@router.post("/programmes/{programme_id}/rename", response_model=APIResponse)
+def lifestyle_programme_rename(
+    programme_id: str,
+    payload: ProgrammeRenameRequest,
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """R-168: rename a programme from its own card."""
+    from backend.app.services.i8 import programmes as pg
+
+    lang = (getattr(auth_user, "preferred_language", None) or "fa")
+    try:
+        card = pg.rename(db, auth_user.id, programme_id, payload.title, lang=lang)
+    except Exception as exc:  # noqa: BLE001 - mapped below
+        return _programme_error(exc)
+    return APIResponse(ok=True, data={"programme": pg.view(db, auth_user.id, card, lang=lang)})
+
+
+@router.delete("/programmes/{programme_id}", response_model=APIResponse)
+def lifestyle_programme_delete(
+    programme_id: str,
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """R-168: delete a programme (soft - the history stays in memory and PATCH status=active brings it back)."""
+    from backend.app.services.i8 import programmes as pg
+
+    lang = (getattr(auth_user, "preferred_language", None) or "fa")
+    try:
+        pg.delete(db, auth_user.id, programme_id, lang=lang)
+    except Exception as exc:  # noqa: BLE001 - mapped below
+        return _programme_error(exc)
+    return APIResponse(ok=True, data={"deleted": True, "id": programme_id})
 
 
 @router.post("/plan/build", response_model=APIResponse)

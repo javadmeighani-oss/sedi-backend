@@ -1062,6 +1062,7 @@ class ConversationBrain:
                             strip_self_limit_disclaimers,
                             strip_unsupported_personal_claims,
                             strip_unverified_change_claims,
+                            strip_unverified_programme_claims,
                             strip_unverified_send_claims,
                         )
 
@@ -1079,6 +1080,8 @@ class ConversationBrain:
                         sedi_response = strip_unverified_send_claims(sedi_response, lang)
                         # R-103: never claim «I changed the time of your reminder» - the deterministic reschedule path answers before
                         sedi_response = strip_unverified_change_claims(sedi_response, lang)
+                        # R-168: never claim «I deleted / set aside / changed your programme» - the deterministic manager answers real requests before the model
+                        sedi_response = strip_unverified_programme_claims(sedi_response, lang)
                         # R-049: a permanent companion and professional adviser speaks with certainty - no «اگه دوست داری».
                         sedi_response = strip_hedging_offers(sedi_response, lang)
                         # D-550 (R-089/R-114): never «I have no live access / send me the results» inside a doctor talk

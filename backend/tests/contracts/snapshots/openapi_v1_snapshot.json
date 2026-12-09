@@ -7154,6 +7154,23 @@
         "title": "ProgrammeFeedbackRequest",
         "type": "object"
       },
+      "ProgrammeRenameRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "description": "the new name of the programme",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "ProgrammeRenameRequest",
+        "type": "object"
+      },
       "ProgrammeSkipRequest": {
         "additionalProperties": false,
         "description": "«I did NOT do this item today» + the bounded reason (no_time | tired | pain | too_hard | other).",
@@ -16184,6 +16201,52 @@
       }
     },
     "/lifestyle/programmes/{programme_id}": {
+      "delete": {
+        "description": "R-168: delete a programme (soft - the history stays in memory and PATCH status=active brings it back).",
+        "operationId": "lifestyle_programme_delete_lifestyle_programmes__programme_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "programme_id",
+            "required": true,
+            "schema": {
+              "title": "Programme Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Programme Delete",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      },
       "patch": {
         "description": "Pause / resume / finish / archive a programme (the user can always take it back - R-021).",
         "operationId": "lifestyle_programme_status_lifestyle_programmes__programme_id__patch",
@@ -16460,6 +16523,64 @@
           }
         ],
         "summary": "Lifestyle Programme Progress",
+        "tags": [
+          "Lifestyle Data"
+        ]
+      }
+    },
+    "/lifestyle/programmes/{programme_id}/rename": {
+      "post": {
+        "description": "R-168: rename a programme from its own card.",
+        "operationId": "lifestyle_programme_rename_lifestyle_programmes__programme_id__rename_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "programme_id",
+            "required": true,
+            "schema": {
+              "title": "Programme Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgrammeRenameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifestyle Programme Rename",
         "tags": [
           "Lifestyle Data"
         ]

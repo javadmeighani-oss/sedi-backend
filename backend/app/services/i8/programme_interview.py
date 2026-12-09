@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 
 DRAFT_DOMAIN, DRAFT_KEY = "preferences", "programme_draft"
 TTL = timedelta(hours=24)
+IDLE = timedelta(hours=3)  # R-168: a half-done interview that was left for hours is stale - the next message is a new conversation, never an answer to an old question
 BUBBLE_BREAK = "\n\n⁣\n\n"  # the app shows the text after this line (an invisible separator alone on its line) as the NEXT bubble of the same reply
 LEDGER_CREATED = "lifestyle_programme_created"
 
@@ -147,7 +148,7 @@ def _read(db: Any, user_id: int) -> dict:
             if row.key == DRAFT_KEY:
                 data = json.loads(row.value_json or "{}")
                 if isinstance(data, dict) and data.get("domain") and data.get("at"):
-                    if datetime.utcnow() - datetime.fromisoformat(str(data["at"])) <= TTL:
+                    if datetime.utcnow() - datetime.fromisoformat(str(data["at"])) <= IDLE:
                         return data
     except Exception:  # noqa: BLE001
         logger.info("programme_draft_read_failed")
@@ -1158,6 +1159,12 @@ def _create(db: Any, user_id: int, draft: dict, name: str, lang: str) -> Optiona
             return _q("programme.ix.consent_off", lang)
         raise
     reminders = pr.sync(db, user_id, programme, lang)
+    old_id = draft.get("replaces")
+    if old_id and old_id != programme["id"]:  # R-168: the programme the user asked to CHANGE gives way to its new version (soft delete - history stays, «برگردانش» restores)
+        try:
+            pg.delete(db, int(user_id), str(old_id), lang=lang)
+        except Exception:  # noqa: BLE001
+            logger.info("programme_replaces_failed")
     for key in ("training_profile" if domain == "exercise" else "nutrition_profile",):
         try:
             from backend.app.services.i6.memory_writes import write_fact
@@ -1288,6 +1295,9 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
                 _remember_job(db, user_id, got[1])
     elif slot == "offer_ok":  # R-163: «do you want the suggested breakfast / the plan matched to your training?»
         yn = am.yes_no(text, topic=_OFFER_TOPIC)  # R-164: «صبحانه خوب و مقوی» names the offered thing = yes; an unclear answer is asked once more, never read as «no»
+        if yn is None and len(text.split()) > 4:  # R-168: a long reply that is neither yes nor no (and names nothing offered) is a NEW message - drop the offer, let the conversation flow
+            _clear(db, user_id)
+            return None
         if yn is False:
             _clear(db, user_id)
             return _q("programme.ix.offer.declined", lang)
