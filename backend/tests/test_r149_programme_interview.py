@@ -524,3 +524,18 @@ def test_prefill_reads_the_canonical_discovery_domains(w, monkeypatch):
     assert w.draft["a"]["limit"] is True
     _say(w, NU_ASK)
     assert w.draft["a"]["times"] == ["07:00", "13:00", "20:00"]
+
+
+# ---- R-167 / DEBT-R164-3: a level Sedi says she already knows is never asked again --------------------------------------------------------------
+@pytest.mark.parametrize("level", ["athlete", "regular", "beginner"])
+def test_a_remembered_training_level_is_used_and_never_asked_again(w, monkeypatch, level):
+    sentence = _fa("programme.ix.profile.exercise", athlete=_fa(f"programme.ix.athlete.{level}"), goal=_fa("programme.ix.goal.muscle"), days="3", minutes="45", limit="ندارد")
+    memory = {("lifestyle", "training_profile"): sentence}
+    monkeypatch.setattr(eng, "memory_texts", lambda db, uid, wanted: {k: v for k, v in memory.items() if k in wanted})
+    _say(w, EX_ASK)
+    reply = _say(w, "باشگاه")
+    assert w.draft["a"].get("athlete") == level, w.draft
+    assert w.draft["await"] != "athlete"
+    assert _fa("programme.ix.athlete") not in (reply or "")  # the athlete question itself is not asked after «I already know»
+    if reply and "می‌دانم" in reply:
+        assert _fa(f"programme.ix.athlete.{level}") in reply  # what she says she knows is exactly what was stored
