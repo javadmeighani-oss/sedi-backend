@@ -4053,9 +4053,9 @@ CATALOG: Dict[str, Dict[str, Any]] = {
     },
     # R-149: the programme interview (Sedi builds an exercise / nutrition programme WITH the user, by questions - never in one breath)
     'programme.ix.kind': {
-        'fa': 'خوشحال می‌شوم برنامهٔ ورزشی‌ات را با هم بچینیم. فوراً برنامه نمی‌دهم و اول چند چیز را می‌پرسم تا دقیقاً مناسب تو باشد. اول بگو چه نوع برنامه‌ای می‌خواهی: فیزیوتراپی، باشگاه، یک ورزش مشخص مثل شنا، تمرین در خانه، یا برنامه‌ای که خودت داری و می‌خواهی داخل صدی اجرا کنیم؟',
-        'ar': 'يسعدني أن نرتّب برنامجك الرياضي معًا. لن أعطيك برنامجًا فورًا، بل أسألك أولًا عن بعض الأمور ليناسبك تمامًا. أولًا قل لي أي نوع من البرامج تريد: علاجًا طبيعيًا، أم نادٍ رياضي، أم رياضة محددة كالسباحة، أم تمرينًا في البيت، أم برنامجًا لديك وتريد تنفيذه داخل صدي؟',
-        'en': 'I would be glad to build your exercise programme with you. I will not hand you one at once; first I ask a few things so it fits you exactly. Tell me which kind you want: physiotherapy, the gym, one particular sport such as swimming, training at home, or a programme you already have and want to run inside Sedi?',
+        'fa': 'خوشحال می‌شوم برنامهٔ ورزشی‌ات را با هم بچینیم. چند چیز را از تو می‌پرسم تا دقیقاً مناسب تو باشد. اول بگو چه نوع برنامه‌ای می‌خواهی: فیزیوتراپی، باشگاه، یک ورزش مشخص مثل شنا، تمرین در خانه، یا برنامه‌ای که خودت داری و می‌خواهی داخل صدی اجرا کنیم؟',
+        'ar': 'يسعدني أن نرتّب برنامجك الرياضي معًا. سأسألك عن بعض الأمور ليناسبك تمامًا. أولًا قل لي أي نوع من البرامج تريد: علاجًا طبيعيًا، أم نادٍ رياضي، أم رياضة محددة كالسباحة، أم تمرينًا في البيت، أم برنامجًا لديك وتريد تنفيذه داخل صدي؟',
+        'en': 'I would be glad to build your exercise programme with you. I will ask you a few things so it fits you exactly. Tell me which kind you want: physiotherapy, the gym, one particular sport such as swimming, training at home, or a programme you already have and want to run inside Sedi?',
     },
     'programme.ix.own': {
         'fa': 'برنامه‌ات را همین‌جا بنویس؛ هر تمرین را با روزها و مدتش، مثلاً: شنا شنبه و دوشنبه ۴۵ دقیقه.',
@@ -4098,9 +4098,9 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'en': 'Is there any pain, injury or limit in your body I should respect? If there is none, say so.',
     },
     'programme.ix.n.goal': {
-        'fa': 'با هم یک برنامهٔ غذایی مناسب خودت می‌چینیم. فوراً برنامه نمی‌دهم و اول چند چیز را می‌پرسم. هدفت چیست: کاهش وزن، افزایش وزن، حفظ وزن فعلی، یا مراقبت برای یک بیماری؟',
-        'ar': 'سنرتّب معًا برنامجًا غذائيًا يناسبك. لن أعطيك برنامجًا فورًا، بل أسألك أولًا. ما هدفك: إنقاص الوزن، أم زيادته، أم الحفاظ على وزنك الحالي، أم العناية بحالة مرضية؟',
-        'en': 'We will build a nutrition programme that suits you together. I will not hand you one at once; first I ask a few things. What is your aim: lose weight, gain weight, keep your current weight, or care for a health condition?',
+        'fa': 'با هم یک برنامهٔ غذایی مناسب خودت می‌چینیم. چند چیز را از تو می‌پرسم. هدفت چیست: کاهش وزن، افزایش وزن، حفظ وزن فعلی، یا مراقبت برای یک بیماری؟',
+        'ar': 'سنرتّب معًا برنامجًا غذائيًا يناسبك. سأسألك عن بعض الأمور. ما هدفك: إنقاص الوزن، أم زيادته، أم الحفاظ على وزنك الحالي، أم العناية بحالة مرضية؟',
+        'en': 'We will build a nutrition programme that suits you together. I will ask you a few things. What is your aim: lose weight, gain weight, keep your current weight, or care for a health condition?',
     },
     'programme.ix.n.condition': {
         'fa': 'برای مراقبت غذایی از یک بیماری باید وضعیتت را دقیق‌تر بشناسم. بگو چه مشکلی داری و دکترت چه توصیه‌ای کرده است؟',
