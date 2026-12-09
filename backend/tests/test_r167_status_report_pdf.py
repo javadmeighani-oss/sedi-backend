@@ -166,3 +166,26 @@ def test_unknown_programme_is_404(client, monkeypatch):
     c, _ = client
     monkeypatch.setattr(programme_report, "build", lambda *a, **k: None)
     assert c.get("/status-report/pdf", params={"programme_id": "x"}).status_code == 404
+
+
+def test_codex_p2_a_meal_plan_file_carries_every_food_with_its_portion_and_unit(monkeypatch):
+    from backend.app.services.i8 import food_energy as fe
+    from backend.app.services.i8 import programmes as pg
+
+    foods = [f for f in fe.FOODS if fe.FOODS[f]["unit"] == "piece"][:1] + [f for f in fe.FOODS if fe.FOODS[f]["unit"] == "slice"][:1]
+    card = {"id": "n1", "title": "صبحانهٔ سبک", "domain": "nutrition", "status": "active", "created_day": "2026-12-01",
+            "items": [{"key": "i1", "slot": "breakfast", "time": "07:30", "kcal": 320, "foods": [{"food": foods[0], "qty": 2}, {"food": foods[1], "qty": 1.5}]}],
+            "week": {"planned": 0}, "month": {"planned": 0}}
+    monkeypatch.setattr(pg, "find", lambda db, uid, pid: {"id": "n1", "title": card["title"], "domain": "nutrition"})
+    monkeypatch.setattr(pg, "view", lambda db, uid, programme, **kw: card)
+    monkeypatch.setattr(pg, "_kcal_withheld", lambda db, uid, code: False)
+    monkeypatch.setattr(builder, "_has_read_consent", lambda db, uid: True)
+    report = programme_report.build(None, 1, "n1", "fa")
+    plan = next(s for s in report["sections"] if s["key"] == "programme_plan")["lines"]
+    meal = plan[1]["text"]
+    assert fe.name(foods[0], "fa") in meal and "(2 " in meal and "(1.5 " in meal and "07:30" in meal and "320" in meal
+    assert sedi_copy.t("today.food.unit.piece", "fa") in meal
+    monkeypatch.setattr(pg, "_kcal_withheld", lambda db, uid, code: True)  # energy withheld by the guard: the portions stay, the number goes
+    meal = next(s for s in programme_report.build(None, 1, "n1", "fa")["sections"] if s["key"] == "programme_plan")["lines"][1]["text"]
+    assert "(2 " in meal and "320" not in meal
+    assert pdf.render(report).startswith(b"%PDF")

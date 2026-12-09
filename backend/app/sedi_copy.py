@@ -4005,6 +4005,13 @@ CATALOG: Dict[str, Dict[str, Any]] = {
     'report.section.programme_plan': {'fa': 'برنامه', 'ar': 'الخطة', 'en': 'Plan'},
     'report.section.programme_how': {'fa': 'روش انجام', 'ar': 'طريقة التنفيذ', 'en': 'How to do it'},
     'report.section.programme_progress': {'fa': 'پیشرفت', 'ar': 'التقدم', 'en': 'Progress'},
+    'report.programme.food': {'fa': '{name} ({qty} {unit})', 'ar': '{name} ({qty} {unit})', 'en': '{name} ({qty} {unit})'},
+    'report.programme.meal': {
+        'fa': '{slot}{at}: {foods}؛ حدود {kcal} کیلوکالری.',
+        'ar': '{slot}{at}: {foods}؛ حوالي {kcal} سعرة حرارية.',
+        'en': '{slot}{at}: {foods}; about {kcal} kcal.',
+    },
+    'report.programme.meal.nokcal': {'fa': '{slot}{at}: {foods}.', 'ar': '{slot}{at}: {foods}.', 'en': '{slot}{at}: {foods}.'},
     'report.programme.about': {
         'fa': 'برنامهٔ «{title}» که با صدی ساخته‌شده است؛ ثبت‌شده در {day}.',
         'ar': 'برنامج «{title}» رتّبته مع صدي؛ سُجّل في {day}.',

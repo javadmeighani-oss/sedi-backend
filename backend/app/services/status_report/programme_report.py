@@ -44,8 +44,9 @@ def build(db: Any, user_id: int, programme_id: str, language: Optional[str] = No
                                        "lines": [{"id": f"{key}-{i}", "text": text} for i, text in enumerate(lines)]})
 
     try:
-        section("programme_plan", [sedi_copy.t("report.programme.about", lang, title=card["title"], day=str(card.get("created_day") or stamp))]
-                + pg.content_lines(db, user_id, lang, cards=[{**card, "status": "active"}]))
+        about = sedi_copy.t("report.programme.about", lang, title=card["title"], day=str(card.get("created_day") or stamp))
+        plan = _meal_lines(db, user_id, card, lang) if card.get("domain") == "nutrition" else pg.content_lines(db, user_id, lang, cards=[{**card, "status": "active"}])
+        section("programme_plan", [about] + plan)
         section("programme_how", [f"{it.get('name') or ''}: {it['how']}" for it in card.get("items") or [] if it.get("how")])
         progress = []
         for key, bucket in (("report.programme.week", card.get("week") or {}), ("report.programme.month", card.get("month") or {})):
@@ -56,3 +57,27 @@ def build(db: Any, user_id: int, programme_id: str, language: Optional[str] = No
         logger.exception("[R-148] programme report skipped")
     report["state"] = "ready" if report["sections"] else "empty"
     return report
+
+
+def _meal_lines(db: Any, user_id: int, card: dict, lang: str) -> list[str]:
+    """Codex P2: the file of a meal plan is the PLAN - every meal with each food, its portion and unit (and, unless withheld, its energy), not the conversational summary."""
+    from backend.app.services.i8 import food_energy as fe
+    from backend.app.services.i8 import programmes as pg
+
+    sep = "؛ " if lang in ("fa", "ar") else "; "
+    withheld = pg._kcal_withheld(db, user_id, lang)
+    lines = []
+    for item in sorted(card.get("items") or [], key=lambda i: pg.SLOTS.index(i["slot"]) if i.get("slot") in pg.SLOTS else 9):
+        foods = []
+        for f in item.get("foods") or []:
+            meta = fe.FOODS.get(f.get("food"))
+            if not meta:
+                continue
+            foods.append(sedi_copy.t("report.programme.food", lang, name=fe.name(f["food"], lang), qty=f"{float(f.get('qty') or 1.0):g}",
+                                     unit=sedi_copy.t(f"today.food.unit.{meta['unit']}", lang)))
+        if not foods:
+            continue
+        at = (" (" + sedi_copy.t("programme.content.at", lang, time=item["time"]) + ")") if item.get("time") else ""
+        key = "report.programme.meal.nokcal" if withheld else "report.programme.meal"
+        lines.append(sedi_copy.t(key, lang, slot=sedi_copy.t(f"programme.slot.{item.get('slot')}", lang), at=at, foods=sep.join(foods), kcal=int(item.get("kcal") or 0)))
+    return lines
