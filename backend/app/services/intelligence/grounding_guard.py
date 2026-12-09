@@ -280,6 +280,40 @@ def strip_unverified_change_claims(reply: str, language: str = "fa") -> str:
     return block.get(language) or block["en"]
 
 
+# R-168 (Javad 2026-12-09, phone test): a model reply reaches the guards only when the deterministic programme manager did NOT act in this turn, so «I set the
+# programme aside / deleted it / changed it» is a claim of an action that did not happen (the pilot chat said «برنامه را کنار می‌گذارم» and nothing changed).
+_PROGRAMME_NOUN = re.compile(r"برنامه|پلن|تمرین|رژیم|\bprogramme\b|\bprogram\b|\bplan\b|\bworkout\b|\bdiet\b|برنامج|خطة|تمارين", re.IGNORECASE)
+_PROGRAMME_ACTED = re.compile(
+    r"پاک\s*(?:کردم|می\s*[‌]?\s*کنم|شد)|حذف\s*(?:کردم|می\s*[‌]?\s*کنم|شد)|کنار\s*(?:گذاشتم|می\s*[‌]?\s*گذارم|گذاشته\s*شد)|لغو\s*(?:کردم|می\s*[‌]?\s*کنم|شد)|"
+    r"دور\s*(?:ریختم|می\s*[‌]?\s*ریزم)|تغییر\s*دادم|عوض\s*کردم|اصلاح\s*کردم|ویرایش\s*کردم|اسمش\s*را\s*\S+\s*کردم|"
+    r"\b(?:i(?:'ve| have)?\s+|i'll\s+|i\s+will\s+)?(?:deleted?|removed?|cancel(?:l)?ed|cancel|(?:set|put)\s+(?:it\s+|the\s+\w+\s+|your\s+\w+\s+)?aside|renamed|rename|modified|updated|changed)\b|"
+    r"حذفت|مسحت|ألغيت|الغيت|غيّرت|غيرت|عدّلت|عدلت|وضعته\s+جانبًا|وضعته\s+جانبا",
+    re.IGNORECASE,
+)
+
+
+def strip_unverified_programme_claims(reply: str, language: str = "fa") -> str:
+    """Remove «I deleted / set aside / changed your programme»-style sentences (nothing was done; the deterministic manager answers real requests before the model).
+    Every other sentence stays; if nothing remains, one honest line says how to ask."""
+    text = (reply or "").strip()
+    if not text:
+        return text
+    parts = [p for p in _SENTENCE_SPLIT.split(text) if p and p.strip()]
+    kept = [
+        p.strip()
+        for p in parts
+        if not (_PROGRAMME_NOUN.search(p) and _PROGRAMME_ACTED.search(p) and not _SEND_NEGATED.search(p))
+    ]
+    if len(kept) == len(parts):
+        return text
+    if kept:
+        return " ".join(kept)
+    from backend.app import sedi_copy
+
+    block = sedi_copy.by_lang("programme.manage.not_done")
+    return block.get(language) or block["en"]
+
+
 def strip_hedging_offers(reply: str, language: str = "fa") -> str:
     """R-049: remove «اگه دوست داری / if you like / إن أحببت» softeners and trailing offer-menu questions
     («می‌خوای بیشتر بگم؟»). Statements and recommendations stay; the R-033 specialist offer stays; never empties a reply."""

@@ -53,6 +53,7 @@ def build(db: Any, user_id: int, programme_id: str, language: Optional[str] = No
             if int(bucket.get("planned") or 0) > 0:
                 progress.append(sedi_copy.t(key, lang, done=int(bucket.get("done") or 0), planned=int(bucket.get("planned") or 0), percent=int(bucket.get("percent") or 0)))
         section("programme_progress", progress)
+        section("programme_history", _history_lines(db, user_id, programme, card, lang))
     except Exception:  # noqa: BLE001 - a section never breaks the report
         logger.exception("[R-148] programme report skipped")
     report["state"] = "ready" if report["sections"] else "empty"
@@ -81,3 +82,40 @@ def _meal_lines(db: Any, user_id: int, card: dict, lang: str) -> list[str]:
         key = "report.programme.meal.nokcal" if withheld else "report.programme.meal"
         lines.append(sedi_copy.t(key, lang, slot=sedi_copy.t(f"programme.slot.{item.get('slot')}", lang), at=at, foods=sep.join(foods), kcal=int(item.get("kcal") or 0)))
     return lines
+
+
+def _history_lines(db: Any, user_id: int, programme: dict, card: dict, lang: str) -> list[str]:
+    """R-168: ALL the work of the programme - a summary line, then one line per day with every step (done with minutes / energy, not done with the reason, not recorded)."""
+    from backend.app.services.i8 import programmes as pg
+
+    days = pg.history(db, user_id, programme, lang=lang)
+    if not days:
+        return []
+    withheld = card.get("domain") == "nutrition" and pg._kcal_withheld(db, user_id, lang)
+    sep = "؛ " if lang in ("fa", "ar") else "; "
+    count = {"done": 0, "skipped": 0, "missed": 0}
+    lines = []
+    for day in days:
+        parts = []
+        for e in day["entries"]:
+            state = e["state"]
+            if state in count:
+                count[state] += 1
+            if state == "done":
+                minutes, kcal = e.get("minutes"), None if withheld else e.get("kcal")
+                detail = ""
+                if minutes and kcal:
+                    detail = sedi_copy.t("report.history.detail.both", lang, minutes=int(minutes), kcal=int(kcal))
+                elif minutes:
+                    detail = sedi_copy.t("report.history.detail.minutes", lang, minutes=int(minutes))
+                elif kcal:
+                    detail = sedi_copy.t("report.history.detail.kcal", lang, kcal=int(kcal))
+                parts.append(sedi_copy.t("report.history.entry.done", lang, name=e["name"], detail=detail))
+            elif state == "skipped":
+                reason = e.get("reason") if e.get("reason") in pg.SKIP_REASONS else "other"
+                parts.append(sedi_copy.t("report.history.entry.skipped", lang, name=e["name"], reason=sedi_copy.t(f"report.history.reason.{reason}", lang)))
+            else:
+                parts.append(sedi_copy.t(f"report.history.entry.{state}", lang, name=e["name"]))
+        lines.append(sedi_copy.t("report.history.line", lang, day=day["day"], entries=sep.join(parts)))
+    head = sedi_copy.t("report.history.summary", lang, first=days[0]["day"], last=days[-1]["day"], **count)
+    return [head] + lines

@@ -6432,4 +6432,169 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'لاحقًا',
         'en': 'Maybe later',
     },
+    'programme.manage.deleted': {
+        'fa': 'برنامهٔ «{title}» را پاک کردم و یادآورهایش هم متوقف شد؛ سابقه‌اش در حافظه می‌ماند. اگر پشیمان شدی بگو «برگردانش» تا همین برنامه را برگردانم.',
+        'ar': 'حذفت برنامج «{title}» وتوقفت تذكيراته؛ وسجله يبقى في الذاكرة. إن غيّرت رأيك قل «أعده» وأعيده لك.',
+        'en': 'I deleted the programme "{title}" and stopped its reminders; its history stays in memory. If you change your mind, say "bring it back" and I will restore it.',
+    },
+    'programme.manage.which': {
+        'fa': 'کدام برنامه را می‌گویی؟\n{names}\nشمارهٔ آن یا نامش را بگو.',
+        'ar': 'أي برنامج تقصد؟\n{names}\nقل رقمه أو اسمه.',
+        'en': 'Which programme do you mean?\n{names}\nTell me its number or its name.',
+    },
+    'programme.manage.none': {
+        'fa': 'فعلاً برنامه‌ای در حافظه‌ام نیست که روی آن کاری بکنم؛ بگو تا با هم یکی بسازیم.',
+        'ar': 'لا يوجد حاليًا برنامج في ذاكرتي لأعمل عليه؛ قل لي ونبني واحدًا معًا.',
+        'en': 'There is no programme in my memory to work on right now; tell me and we will build one together.',
+    },
+    'programme.manage.renamed': {
+        'fa': 'اسم برنامه را به «{title}» تغییر دادم.',
+        'ar': 'غيّرت اسم البرنامج إلى «{title}».',
+        'en': 'I renamed the programme to "{title}".',
+    },
+    'programme.manage.rename.ask': {
+        'fa': 'اسم تازهٔ برنامهٔ «{title}» چه باشد؟',
+        'ar': 'ما الاسم الجديد لبرنامج «{title}»؟',
+        'en': 'What should the new name of "{title}" be?',
+    },
+    'programme.manage.rename.taken': {
+        'fa': 'برنامهٔ دیگری به نام «{title}» داری؛ یک اسم دیگر انتخاب کنیم؟',
+        'ar': 'لديك برنامج آخر باسم «{title}»؛ نختار اسمًا آخر؟',
+        'en': 'You already have a programme called "{title}"; shall we pick another name?',
+    },
+    'programme.manage.paused': {
+        'fa': 'برنامهٔ «{title}» را متوقف کردم و یادآورهایش خاموش شد. هر وقت خواستی بگو «برنامه را ادامه بده».',
+        'ar': 'أوقفت برنامج «{title}» وأطفأت تذكيراته. قل «استأنف البرنامج» متى أردت.',
+        'en': 'I paused the programme "{title}" and turned its reminders off. Say "resume the programme" whenever you want it back.',
+    },
+    'programme.manage.resumed': {
+        'fa': 'برنامهٔ «{title}» دوباره فعال شد و یادآورهایش برگشت.',
+        'ar': 'عاد برنامج «{title}» إلى العمل وعادت تذكيراته.',
+        'en': 'The programme "{title}" is active again and its reminders are back.',
+    },
+    'programme.manage.restored': {
+        'fa': 'برنامهٔ «{title}» را برگرداندم؛ همان‌طور که بود، با سابقه‌اش.',
+        'ar': 'أعدت برنامج «{title}» كما كان مع سجله.',
+        'en': 'I brought the programme "{title}" back as it was, with its history.',
+    },
+    'programme.manage.restore.none': {
+        'fa': 'برنامهٔ پاک‌شده‌ای که بتوانم برگردانم پیدا نکردم.',
+        'ar': 'لم أجد برنامجًا محذوفًا يمكنني إعادته.',
+        'en': 'I did not find a deleted programme that I can bring back.',
+    },
+    'programme.manage.edit.ask': {
+        'fa': 'در برنامهٔ «{title}» چه چیزی را عوض کنیم؟ مثلاً ساعت، روزها، اسم، یا خود حرکت‌ها و وعده‌ها.',
+        'ar': 'ماذا نغيّر في برنامج «{title}»؟ مثلًا الساعة أو الأيام أو الاسم أو التمارين والوجبات نفسها.',
+        'en': 'What shall we change in "{title}"? For example the time, the days, the name, or the moves and meals themselves.',
+    },
+    'programme.manage.time.changed': {
+        'fa': 'ساعت برنامهٔ «{title}» را به {time} تغییر دادم و یادآورها را هم هماهنگ کردم.',
+        'ar': 'غيّرت ساعة برنامج «{title}» إلى {time} ونسّقت التذكيرات.',
+        'en': 'I moved the programme "{title}" to {time} and aligned its reminders.',
+    },
+    'programme.manage.days.changed': {
+        'fa': 'روزهای برنامهٔ «{title}» را {days} کردم و یادآورها را هماهنگ کردم.',
+        'ar': 'جعلت أيام برنامج «{title}»: {days}، ونسّقت التذكيرات.',
+        'en': 'I set the days of "{title}" to {days} and aligned its reminders.',
+    },
+    'programme.manage.time.which': {
+        'fa': 'این برنامه چند ساعت مختلف دارد؛ بگو کدام وعده یا کدام ساعت را عوض کنیم، مثلاً «ساعت صبحانه را ۸ کن».',
+        'ar': 'لهذا البرنامج عدة أوقات؛ قل أي وجبة أو أي ساعة نغيّر، مثلًا «اجعل الفطور الساعة 8».',
+        'en': 'This programme has several times; tell me which meal or which time to change, for example "move breakfast to 8".',
+    },
+    'programme.manage.rebuild': {
+        'fa': 'برای عوض‌کردن خود حرکت‌ها یا وعده‌ها، برنامه را با هم از نو می‌چینیم؛ برنامهٔ فعلی تا وقتی تازه آماده نشده سر جایش می‌ماند و بعد جایش را می‌گیرد.',
+        'ar': 'لتغيير التمارين أو الوجبات نفسها نرتّب البرنامج من جديد معًا؛ يبقى الحالي إلى أن يجهز الجديد ثم يحلّ محله.',
+        'en': 'To change the moves or meals themselves we build the programme again together; the current one stays until the new one is ready and then it takes its place.',
+    },
+    'programme.manage.not_done': {
+        'fa': 'برای پاک کردن یا عوض کردن برنامه همین جا بگو «برنامه را پاک کن» یا «اسم برنامه را عوض کن»؛ هر کدام را بخواهی انجام می‌دهم.',
+        'ar': 'لحذف البرنامج أو تغييره قل هنا «احذف البرنامج» أو «غيّر اسم البرنامج»؛ وأنفّذ ما تريده.',
+        'en': 'To delete or change a programme just tell me here, for example "delete the programme" or "rename the programme"; I will do whichever you want.',
+    },
+    'programme.manage.failed': {
+        'fa': 'الان نتوانستم این تغییر را ذخیره کنم؛ چند لحظهٔ دیگر دوباره بگو.',
+        'ar': 'لم أستطع حفظ هذا التغيير في البرنامج الآن؛ قل لي مرة أخرى بعد قليل.',
+        'en': 'I could not save that change to the programme just now; tell me again in a moment.',
+    },
+    'programme.manage.weekdays': {
+        'fa': 'دوشنبه|سه‌شنبه|چهارشنبه|پنجشنبه|جمعه|شنبه|یکشنبه',
+        'ar': 'الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة|السبت|الأحد',
+        'en': 'Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday',
+    },
+    'report.section.programme_history': {
+        'fa': 'سابقهٔ کامل انجام برنامه',
+        'ar': 'السجل الكامل لتنفيذ البرنامج',
+        'en': 'Full history of the programme',
+    },
+    'report.history.summary': {
+        'fa': 'از {first} تا {last}: {done} نوبت انجام شده، {skipped} نوبت با دلیل انجام نشده و {missed} نوبت بدون ثبت مانده است.',
+        'ar': 'من {first} إلى {last}: أُنجزت {done} حصة، وتعذّرت {skipped} حصة مع ذكر السبب، وبقيت {missed} حصة دون تسجيل.',
+        'en': 'From {first} to {last}: {done} session(s) done, {skipped} not done with a reason, and {missed} left unrecorded.',
+    },
+    'report.history.line': {
+        'fa': '{day}: {entries}.',
+        'ar': '{day}: {entries}.',
+        'en': '{day}: {entries}.',
+    },
+    'report.history.entry.done': {
+        'fa': '{name}{detail}: انجام شد',
+        'ar': '{name}{detail}: أُنجز',
+        'en': '{name}{detail}: done',
+    },
+    'report.history.entry.skipped': {
+        'fa': '{name}: انجام نشد ({reason})',
+        'ar': '{name}: لم يُنجز ({reason})',
+        'en': '{name}: not done ({reason})',
+    },
+    'report.history.entry.missed': {
+        'fa': '{name}: ثبت نشده',
+        'ar': '{name}: غير مسجَّل',
+        'en': '{name}: not recorded',
+    },
+    'report.history.entry.today': {
+        'fa': '{name}: امروز، هنوز ثبت نشده',
+        'ar': '{name}: اليوم، لم يُسجَّل بعد',
+        'en': '{name}: today, not recorded yet',
+    },
+    'report.history.detail.both': {
+        'fa': ' ({minutes} دقیقه، حدود {kcal} کیلوکالری)',
+        'ar': ' ({minutes} دقيقة، حوالي {kcal} سعرة حرارية)',
+        'en': ' ({minutes} min, about {kcal} kcal)',
+    },
+    'report.history.detail.minutes': {
+        'fa': ' ({minutes} دقیقه)',
+        'ar': ' ({minutes} دقيقة)',
+        'en': ' ({minutes} min)',
+    },
+    'report.history.detail.kcal': {
+        'fa': ' (حدود {kcal} کیلوکالری)',
+        'ar': ' (حوالي {kcal} سعرة حرارية)',
+        'en': ' (about {kcal} kcal)',
+    },
+    'report.history.reason.no_time': {
+        'fa': 'نداشتن وقت',
+        'ar': 'ضيق الوقت',
+        'en': 'no time',
+    },
+    'report.history.reason.tired': {
+        'fa': 'خستگی',
+        'ar': 'التعب',
+        'en': 'tiredness',
+    },
+    'report.history.reason.pain': {
+        'fa': 'درد',
+        'ar': 'الألم',
+        'en': 'pain',
+    },
+    'report.history.reason.too_hard': {
+        'fa': 'سختی حرکت',
+        'ar': 'صعوبة الحركة',
+        'en': 'the move was too hard',
+    },
+    'report.history.reason.other': {
+        'fa': 'دلیل دیگر',
+        'ar': 'سبب آخر',
+        'en': 'another reason',
+    },
 }
