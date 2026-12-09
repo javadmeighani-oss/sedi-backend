@@ -166,6 +166,9 @@ def _days_text(days: list, lang: str) -> str:
     return ("، " if lang != "en" else ", ").join(names[d - 1] for d in days)
 
 
+_NEGATED = re.compile(
+    r"(?:نکن(?:ی|ید|م)?\b|نکردی|ننداز|نریز|نگذار|نذار|نزار|نبر\b|نشو\b|نمی ?خو(?:ا|اه)م|\bdon'?t\b|\bdo not\b|\bnever\b|\bdont\b|\bwithout\b|"
+    r"لا (?:تحذف|تمسح|تلغ|تغير|تغيّر|تعدل|تعدّل|توقف|تجعل|ت\S+)|لا (?:اريد|أريد) (?:ان|أن)?)", re.I)
 _START = re.compile(r"(?:شروع|\bstart\b|\bbegin\b|ابدأ|ابدا)", re.I)
 _CLOCK_WORD = re.compile(r"(?:ساعت|\btime\b|\bat\b|الساعة)", re.I)
 
@@ -193,6 +196,8 @@ def _intent(text: str, has_draft: bool) -> Optional[str]:
     if not _PROGRAMME.search(t) and not _RESTORE.search(t):
         return None
     f = _fold(t)
+    if _NEGATED.search(f):
+        return None  # Codex P1: «برنامه را حذف نکن» / «don't delete my plan» forbids the action - never run it
     build = pi.start_domain(t)
     if _RESTORE.search(f) and not build:
         return "restore"
@@ -322,6 +327,8 @@ def _do_edit(db, user_id: int, programme: dict, text: str, lang: str, *, asked: 
         if times and not slot:
             distinct = {it.get("time") for it in programme.get("items") or [] if it.get("time")}
             if len(distinct) > 1:
+                # Codex P2: keep the requested time (and days) so the answer to «which meal / which time?» completes the change
+                _write_pending(db, user_id, {"action": "edit", "stage": "slot", "ids": [programme["id"]], "time": times[0], "days": days})
                 return sedi_copy.t("programme.manage.time.which", lang)
         try:
             pg.retime(db, user_id, programme["id"], time=times[0] if times else None, days=days or None, slot=slot, lang=lang)
@@ -387,6 +394,35 @@ def _apply(db, user_id: int, action: str, programme: dict, text: str, lang: str,
 
 
 # ------------------------------------------------------------------------------------------------------------------------------------ entry point
+def _answer_slot(db, user_id: int, pending: dict, programme: dict, text: str, lang: str) -> Optional[str]:
+    """The meal (or the old clock time) the user names completes the time change that was asked for before; anything else is not an answer."""
+    from backend.app.services.i8 import programmes as pg
+
+    f = _fold(text)
+    slot = next((k for k, rx in _SLOT.items() if rx.search(f)), None) if programme.get("domain") == "nutrition" else None
+    old = None if slot else (_times(text) or [None])[0]
+    if slot is None and old is None:
+        return None
+    time, days = pending.get("time"), list(pending.get("days") or []) or None
+    try:
+        pg.retime(db, user_id, programme["id"], time=time, days=days, slot=slot, only_time=old, lang=lang)
+    except pg.ProgrammeError:
+        return None
+    except Exception:  # noqa: BLE001
+        logger.info("programme_manage_slot_failed")
+        try:
+            db.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        return _fail(lang)
+    parts = []
+    if time:
+        parts.append(sedi_copy.t("programme.manage.time.changed", lang, title=_title(programme), time=time))
+    if days:
+        parts.append(sedi_copy.t("programme.manage.days.changed", lang, title=_title(programme), days=_days_text(days, lang)))
+    return "\n\n".join(parts)
+
+
 def _answer_pending(db, user_id: int, pending: dict, text: str, lang: str) -> Optional[str]:
     """The reply to Sedi's own question («which one?», «what name?», «what to change?»). None = it was not an answer (the message flows on)."""
     from backend.app.services.i8 import programme_interview as pi
@@ -397,12 +433,15 @@ def _answer_pending(db, user_id: int, pending: dict, text: str, lang: str) -> Op
     rows = [p for p in (pg.find(db, user_id, i) for i in ids) if p]
     if not rows:
         return None
-    if action == "rename":
+    if pending.get("stage") == "slot":  # Codex P2: «which meal / which time?» - the answer completes the time change that was asked for
+        return _answer_slot(db, user_id, pending, rows[0], text, lang)
+    which = pending.get("stage") == "which"  # Codex P2: the answer to «which programme?» is a CHOICE, whatever the action is
+    if action == "rename" and not which:
         name = pi._clean_name(_new_name(text) or text)
         if not name or len(name.split()) > 8 or "?" in text or "؟" in text:
             return None
         return _do_rename(db, user_id, rows[0], name, lang)
-    if action == "edit":
+    if action == "edit" and not which:
         if len(" ".join(text.split()).split()) > 40:
             return None
         return _do_edit(db, user_id, rows[0], text, lang, asked=True)
@@ -466,7 +505,7 @@ def handle(db, user_id: Optional[int], text: str, lang: str) -> Optional[str]:
         pool = _resolve(rows, _QUOTED.sub(" ", text))  # the new name inside «...» is not the programme's own name
         if len(pool) > 1:
             pool = pool[:5]
-            _write_pending(db, user_id, {"action": action, "ids": [p["id"] for p in pool], "text": text})
+            _write_pending(db, user_id, {"action": action, "stage": "which", "ids": [p["id"] for p in pool], "text": text})
             return sedi_copy.t("programme.manage.which", lang, names=_numbered(pool))
         return _apply(db, user_id, action, pool[0], text, lang)
     except Exception:  # noqa: BLE001 - never break the chat

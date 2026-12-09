@@ -346,7 +346,7 @@ def rename(db: Session, user_id: int, programme_id: str, title: str, *, now: Opt
 
 
 def retime(db: Session, user_id: int, programme_id: str, *, time: Optional[str] = None, days: Optional[list] = None, slot: Optional[str] = None,
-           now: Optional[datetime] = None, lang: str = "fa") -> dict:
+           only_time: Optional[str] = None, now: Optional[datetime] = None, lang: str = "fa") -> dict:
     """R-168: the user changes WHEN a programme happens - the clock time of its timed steps and / or its weekdays - in chat. ``slot`` limits a time change to
     one meal slot of a nutrition programme. Validated like creation; the real reminders follow (programme_reminders.sync). Raises ProgrammeError."""
     if time is None and days is None:
@@ -362,7 +362,7 @@ def retime(db: Session, user_id: int, programme_id: str, *, time: Optional[str] 
         if new_days is not None:
             item["days"] = list(new_days)
             changed += 1
-        if time is not None and item.get("time") and (slot is None or item.get("slot") == slot):
+        if time is not None and item.get("time") and (slot is None or item.get("slot") == slot) and (only_time is None or item.get("time") == only_time):
             item["time"] = _valid_hhmm(time)
             changed += 1
     if not changed:

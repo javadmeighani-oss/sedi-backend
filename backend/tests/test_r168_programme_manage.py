@@ -375,3 +375,50 @@ def test_history_counts_in_the_summary_are_exact(w, monkeypatch):
     head = next(s for s in report["sections"] if s["key"] == "programme_history")["lines"][0]["text"]
     # 8 planned steps (Mon/Wed/Fri x 2 items): 1 done, 1 skipped, 2 are today's (not yet missed), 4 unrecorded
     assert "1 session(s) done" in head and "1 not done with a reason" in head and "4 left unrecorded" in head
+
+
+# ---- Codex round 1 -------------------------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("text,lang", [
+    ("برنامه را حذف نکن", "fa"), ("برنامه رو پاک نکن لطفا", "fa"), ("نمی‌خوام برنامه رو پاک کنی", "fa"), ("هرگز برنامه را دور نریز", "fa"),
+    ("don't delete my plan", "en"), ("do not remove the programme", "en"), ("never cancel my programme", "en"), ("لا تحذف البرنامج", "ar"),
+    ("اسم برنامه را عوض نکن", "fa"), ("برنامه را متوقف نکن", "fa"), ("don't pause the plan", "en"),
+])
+def test_a_negated_command_never_runs(w, text, lang):
+    _put(w, _exercise())
+    assert _say(text, lang) is None and _card(w, "p1")["status"] == "active" and _card(w, "p1")["title"] == "تمرینات صبحگاهی"
+
+
+def test_choosing_among_programmes_for_a_rename_renames_the_chosen_one_with_the_name_from_the_sentence(w):
+    _put(w, _exercise(title="صبحگاهی"), _exercise("p2", title="عصرگاهی"))
+    reply = _say("rename the programme to Morning Flow", "en")
+    assert reply.startswith(_t("programme.manage.which", "en", names="").split("\n")[0]) and w.pending["stage"] == "which"
+    assert _say("2", "en") == _t("programme.manage.renamed", "en", title="Morning Flow")
+    titles = {p["id"]: p["title"] for p in w.blob["items"]}
+    assert titles["p2"] == "Morning Flow" or titles["p1"] == "Morning Flow"
+    assert "2" not in titles.values()  # never the literal «2» as a title
+
+
+def test_choosing_among_programmes_for_an_edit_edits_the_chosen_one(w):
+    _put(w, _exercise(title="صبحگاهی"), _exercise("p2", title="عصرگاهی"))
+    _say("ساعت برنامه را ۶:۳۰ تغییر بده")
+    assert w.pending["stage"] == "which"
+    ids = list(w.pending["ids"])
+    assert _say("2") == _t("programme.manage.time.changed", title=_card(w, ids[1])["title"], time="06:30")
+    assert _card(w, ids[1])["items"][0]["time"] == "06:30" and _card(w, ids[0])["items"][0]["time"] == "07:00"
+
+
+def test_the_meal_answer_completes_the_time_change_that_was_asked_for(w):
+    _put(w, _nutrition())
+    assert _say("ساعت برنامه غذایی را ۹ صبح کن") == _t("programme.manage.time.which")
+    assert w.pending["stage"] == "slot" and w.pending["time"] == "09:00"
+    assert _say("صبحانه") == _t("programme.manage.time.changed", title="غذای سالم", time="09:00")
+    assert [it["time"] for it in _card(w, "m1")["items"]] == ["09:00", "20:00"]
+
+
+def test_an_old_clock_time_answer_also_completes_it_and_other_words_do_not(w):
+    _put(w, _nutrition())
+    _say("ساعت برنامه غذایی را ۹ صبح کن")
+    assert _say("امروز هوا خوب است") is None and not w.pending
+    _say("ساعت برنامه غذایی را ۹ صبح کن")
+    assert _say("ساعت ۲۰ را") == _t("programme.manage.time.changed", title="غذای سالم", time="09:00")
+    assert [it["time"] for it in _card(w, "m1")["items"]] == ["08:00", "09:00"]
