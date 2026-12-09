@@ -20782,6 +20782,98 @@
         ]
       }
     },
+    "/status-report/pdf": {
+      "get": {
+        "description": "R-110 am.1 / R-148: the report (or one programme) as a PDF the user downloads and sends himself. Same data, same consent gate and same counted task as the JSON report;\nthe lines the user removed in the app (``exclude``) are left out. 409 when there is nothing to put in the file (no consent / nothing recorded yet).",
+        "operationId": "status_report_pdf_status_report_pdf_get",
+        "parameters": [
+          {
+            "description": "R-148: the PDF of ONE programme (its plan, how to do it, its own progress)",
+            "in": "query",
+            "name": "programme_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "description": "R-148: the PDF of ONE programme (its plan, how to do it, its own progress)",
+              "title": "Programme Id"
+            }
+          },
+          {
+            "description": "comma-separated line ids the user removed before making the file",
+            "in": "query",
+            "name": "exclude",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "comma-separated line ids the user removed before making the file",
+              "title": "Exclude"
+            }
+          },
+          {
+            "description": "health_status | doctor_visit | nutrition | lifestyle | exercise_plan",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "description": "health_status | doctor_visit | nutrition | lifestyle | exercise_plan",
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Status Report Pdf",
+        "tags": [
+          "Status Report"
+        ]
+      }
+    },
     "/user/care-plan-items": {
       "get": {
         "operationId": "get_care_plan_items_user_care_plan_items_get",
