@@ -20,3 +20,8 @@ pypdf>=4.0.0,<6
 python-multipart>=0.0.9
 # DEBT-156: otel-api 1.46 made get_logger keyword-only; fastapi telemetry calls it positionally -> every request raises TypeError. Keep <1.46 until fastapi is fixed.
 opentelemetry-api>=1.20,<1.46
+
+# R-110 am.1 / R-148: PDF of a status report / one programme (server side; Persian/Arabic shaping + bundled OFL fonts)
+reportlab>=4.0,<5
+arabic-reshaper>=3.0,<4
+python-bidi>=0.4.2,<0.7

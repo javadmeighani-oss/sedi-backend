@@ -4001,6 +4001,34 @@ CATALOG: Dict[str, Dict[str, Any]] = {
         'ar': 'ما العلامات التي تعني أن عليّ المراجعة قبل الموعد؟',
         'en': 'Which signs mean I should come back sooner?',
     },
+    # R-110 am.1 / R-148: the PDF file of ONE programme (its plan, how to do it, its own progress) and the page furniture of every PDF
+    'report.section.programme_plan': {'fa': 'برنامه', 'ar': 'الخطة', 'en': 'Plan'},
+    'report.section.programme_how': {'fa': 'روش انجام', 'ar': 'طريقة التنفيذ', 'en': 'How to do it'},
+    'report.section.programme_progress': {'fa': 'پیشرفت', 'ar': 'التقدم', 'en': 'Progress'},
+    'report.programme.food': {'fa': '{name} ({qty} {unit})', 'ar': '{name} ({qty} {unit})', 'en': '{name} ({qty} {unit})'},
+    'report.programme.meal': {
+        'fa': '{slot}{at}: {foods}؛ حدود {kcal} کیلوکالری.',
+        'ar': '{slot}{at}: {foods}؛ حوالي {kcal} سعرة حرارية.',
+        'en': '{slot}{at}: {foods}; about {kcal} kcal.',
+    },
+    'report.programme.meal.nokcal': {'fa': '{slot}{at}: {foods}.', 'ar': '{slot}{at}: {foods}.', 'en': '{slot}{at}: {foods}.'},
+    'report.programme.about': {
+        'fa': 'برنامهٔ «{title}» که با صدی ساخته‌شده است؛ ثبت‌شده در {day}.',
+        'ar': 'برنامج «{title}» رتّبته مع صدي؛ سُجّل في {day}.',
+        'en': 'The programme "{title}" built with Sedi; recorded on {day}.',
+    },
+    'report.programme.week': {
+        'fa': 'این هفته {done} نوبت از {planned} نوبت انجام شده است ({percent}%).',
+        'ar': 'هذا الأسبوع أُنجزت {done} حصة من {planned} حصة ({percent}%).',
+        'en': 'This week {done} of {planned} sessions are done ({percent}%).',
+    },
+    'report.programme.month': {
+        'fa': 'در سی روز گذشته {done} نوبت از {planned} نوبت انجام شده است ({percent}%).',
+        'ar': 'في الأيام الثلاثين الماضية أُنجزت {done} حصة من {planned} حصة ({percent}%).',
+        'en': 'In the last thirty days {done} of {planned} sessions are done ({percent}%).',
+    },
+    'report.pdf.generated': {'fa': 'تهیه‌شده در {day}', 'ar': 'أُعدّ في {day}', 'en': 'Prepared on {day}'},
+    'report.pdf.page': {'fa': 'صفحهٔ {n}', 'ar': 'صفحة {n}', 'en': 'Page {n}'},
     'report.note': {
         'fa': 'این گزارش فقط از چیزهایی ساخته شده که خودت به صدی گفته\u200cای یا ثبت کرده\u200cای و تشخیص پزشکی نیست.',
         'ar': 'بُني هذا التقرير فقط على ما أخبرتَ به صدي أو سجّلته بنفسك، وهو ليس تشخيصاً طبياً.',
