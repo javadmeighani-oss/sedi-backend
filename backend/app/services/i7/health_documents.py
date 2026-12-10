@@ -153,7 +153,7 @@ def _what(finding: dict[str, Any], lang: str) -> dict[str, str]:
     return {"test": test_id, "what": sedi_copy.t(f"doc.test.{test_id}", lang)} if test_id else {}
 
 
-def _pack_payload(package: dict[str, Any], lang: str) -> dict[str, str]:
+def _pack_payload(package: dict[str, Any], lang: str, db: Any = None, user_id: Optional[int] = None) -> dict[str, str]:
     """R-172: what the app shows for a photographed medicine pack: the name, the printed facts, one short introduction (drug_brief: name-only web lookup,
     two-source rule, fail-open) - never a dose, never an instruction."""
     t = sedi_copy.t
@@ -171,8 +171,14 @@ def _pack_payload(package: dict[str, Any], lang: str) -> dict[str, str]:
         from backend.app.services.medication_care import drug_brief
 
         brief = drug_brief.lookup(generic or brand, lang)
+        if (brief is None or not brief.recognized) and generic and brand:
+            brief = drug_brief.lookup(brand, lang)  # R-174: the brand name is a second chance when the active ingredient alone was not found
         if brief is not None and brief.recognized:
-            intro = drug_brief.compose(brief, name, lang)
+            intro = t("medpack.intro.line", lang, name=name, summary=brief.summary)  # R-174 (Javad): the pages are NOT shown here
+            if db is not None and user_id:
+                from backend.app.services.medication_care import medicine_answer
+
+                medicine_answer.remember_sources(db, user_id, name, brief.urls)  # kept for «how do you know?»
     except Exception:  # noqa: BLE001 - the introduction is optional; the card never breaks
         pass
     return {"name": name, "generic": generic, "strength": str(package.get("strength") or ""), "form": str(package.get("form") or ""),
@@ -248,7 +254,7 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
         lines.append(t("doc.analysis.lab.saved" if confirmed else "doc.analysis.lab.saved_pending", lang))
         note_lines.append(lines[-1])
     elif doc_type == "medicine_package" and isinstance(parsed.get("package"), dict) and (parsed["package"].get("brand") or parsed["package"].get("generic")):
-        pack = _pack_payload(parsed["package"], lang)  # R-172: one medicine, a short complete introduction, then ONE question about the user's purpose
+        pack = _pack_payload(parsed["package"], lang, db, user_id)  # R-172: one medicine, a short complete introduction, then ONE question about the user's purpose
         lines.append(t("doc.analysis.pack.head", lang, name=pack["name"]))
         head_line = lines[-1]
         if pack["facts"]:
@@ -261,7 +267,7 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
         try:
             from backend.app.services.medication_care import pack_purpose as _pp
 
-            _pp.open_purpose(db, user_id, pack["name"])  # Codex P1, PR 290: the card's question is open, so «I take it» / «I am ill» answers it without repeating the name
+            _pp.open_purpose(db, user_id, pack["name"], pack.get("generic", ""))  # Codex P1, PR 290: the card's question is open, so «I take it» / «I am ill» answers it without repeating the name
         except Exception:  # noqa: BLE001
             logger.info("pack_purpose_open_failed")
         details = rv.details_of(parsed)  # the ONE medicine, like a prescription row (no checks: a pack is not a prescription)

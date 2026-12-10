@@ -66,7 +66,7 @@ def test_the_card_has_the_name_the_facts_the_introduction_and_the_one_question(w
     pack = out["pack"]
     assert pack["name"] == "GELOPAIN 400" and pack["generic"] == "Ibuprofen" and pack["strength"] == "400 mg"
     assert "Ibuprofen" in pack["facts"] and "400 mg" in pack["facts"] and "Jaber Ebne Hayyan" in pack["facts"]
-    assert "a pain and fever reliever" in pack["intro"] and "medlineplus.gov" in pack["intro"]
+    assert "a pain and fever reliever" in pack["intro"] and "medlineplus.gov" not in pack["intro"]  # R-174: the pages are kept, not shown
     assert pack["question"] == t("doc.analysis.pack.ask", lang)
     assert out["head"] == t("doc.analysis.pack.head", lang, name="GELOPAIN 400")
     assert t("doc.analysis.pack.saved" if confirmed else "doc.analysis.pack.saved_pending", lang) in out["text"]

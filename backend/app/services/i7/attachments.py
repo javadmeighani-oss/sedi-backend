@@ -29,6 +29,7 @@ MAX_TOTAL_BYTES_PER_USER = 120 * 1024 * 1024
 MAX_TRANSCRIPT_CHARS = 4000
 MAX_SUMMARY_CHARS = 600
 MAX_FINDINGS = 40
+READ_ATTEMPTS = 2  # R-174: one automatic retry of a failed / unreadable document read
 MAX_FIELD_CHARS = 60
 
 _MIME_KIND = {
@@ -249,6 +250,22 @@ def _analyze_with_openai(data: bytes, mime: str, language: str) -> str:
     return (resp.output_text or "").strip()
 
 
+def _read_with_retry(analyzer: Any, data: bytes, mime: str, language: str, attempts: int = READ_ATTEMPTS) -> dict[str, Any]:
+    """R-174 (Javad, phone test): the FIRST read of a photo failed and the second worked - one model hiccup must not reach the user as «could not read it».
+    The reader gets ``attempts`` tries (a model error and an unreadable answer both count); the last failure is raised as before."""
+    last: Exception = ValueError("unreadable document")
+    for _ in range(max(1, int(attempts))):
+        try:
+            parsed = validate_document_findings(analyzer(data, mime, language))
+        except Exception as exc:  # noqa: BLE001 - retried; the final one is raised
+            last = exc
+            continue
+        if parsed is not None:
+            return parsed
+        last = ValueError("unreadable document")
+    raise last
+
+
 def _transcribe_with_openai(data: bytes, filename: str, mime: str, language: str) -> str:
     from backend.app.core.conversation import prompts
 
@@ -361,10 +378,7 @@ def process_attachment(
             row.status = "ready"
             AttachmentStore.drop(row)  # the voice itself is not kept — only the words the user said
         else:
-            raw = (analyzer or (lambda b, m, lang: _analyze_with_openai(b, m, lang)))(data, row.mime, language)
-            parsed = validate_document_findings(raw)
-            if parsed is None:
-                raise ValueError("unreadable document")
+            parsed = _read_with_retry(analyzer or (lambda b, m, lang: _analyze_with_openai(b, m, lang)), data, row.mime, language)
             row.summary = parsed["summary"]
             row.extracted_json = json.dumps(parsed, ensure_ascii=False)
             row.status = "ready"
