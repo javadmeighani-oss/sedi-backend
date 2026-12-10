@@ -112,6 +112,13 @@ def apply_governed_low_risk_fields(
     if evidence not in {e.value for e in EvidenceStrength if e != EvidenceStrength.UNKNOWN}:
         evidence = EvidenceStrength.LOW.value
 
+    mark_reviewed_and_cleared(ku, evidence)
+    return True
+
+
+def mark_reviewed_and_cleared(ku: Any, evidence: str) -> None:
+    """The ONE place the manifest-governed lanes (general low-risk, R-177 medicine-information) write the governance fields of a unit; the lane modules
+    only decide WHETHER (flag, domain, text gates) and call this, so the authorised-writer scan stays unchanged."""
     prior_medical = getattr(ku, "medical_safety_state", None) or MedicalSafetyState.UNKNOWN.value
     assert_allowed_medical_safety_transition(prior_medical, MedicalSafetyState.CLEARED)
 
@@ -121,7 +128,6 @@ def apply_governed_low_risk_fields(
     ku.conflict_state = ConflictState.NONE.value
     ku.review_state = ReviewState.APPROVED.value
     ku.publication_state = PublicationState.PUBLISHED.value
-    return True
 
 
 def _is_resource_list_for_source(ku: Any, source_key: str, canonical_url: Optional[str]) -> bool:
@@ -164,6 +170,17 @@ def finalize_governed_runtime_eligibility(
         prov_complete = bool(getattr(ku, "provenance_complete", False))
         if _is_resource_list_for_source(ku, source_key, canonical_url):
             # R-044: a list of outside resources is links, not knowledge - never made eligible by the low-risk path.
+            return evaluate_knowledge_unit_eligibility(ku)
+
+    if not isinstance(ku, dict):
+        # R-177 step B: the medicine-information lane (own manifest flag, own dose gate); a unit that fails the gate is simply not made eligible.
+        from backend.app.services.i5.governed_medicine_info_eligibility import (
+            apply_medicine_info_fields,
+            can_apply_medicine_info,
+        )
+
+        if can_apply_medicine_info(source_key=source_key, domain=domain, connector_key=connector_key, provenance_complete=prov_complete):
+            apply_medicine_info_fields(ku, source_key=source_key, domain=domain)
             return evaluate_knowledge_unit_eligibility(ku)
 
     if can_apply_governed_low_risk(
