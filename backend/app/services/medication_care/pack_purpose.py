@@ -187,8 +187,9 @@ def _ask_purpose(db: Any, uid: int, pack: dict, lang: str) -> str:
 def open_purpose(db: Any, user_id: Optional[int], name: str) -> None:
     """The pack card was just shown: its question is now open (I6 draft, 24 h), so the user's next sentence is read as the answer."""
     if db is not None and user_id and (name or "").strip():
-        if _read_draft(db, int(user_id)):  # Codex P2, PR 290: re-reading an attachment never overwrites a flow that is already running
-            return
+        running = _read_draft(db, int(user_id))
+        if running and am.norm(str(running.get("name") or "")) == am.norm(name):  # Codex P2, PR 290: re-reading the SAME pack never overwrites its running flow;
+            return  # a NEW pack (another name) replaces the old draft, so «I take it» can never start the previous medicine
         _write_draft(db, int(user_id), {"step": "purpose", "name": " ".join(name.split())})
 
 

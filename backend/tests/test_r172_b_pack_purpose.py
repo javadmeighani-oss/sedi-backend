@@ -199,6 +199,15 @@ def test_rereading_the_attachment_never_overwrites_a_running_flow(monkeypatch):
     assert stored["step"] == "take" and stored["asked_times"] is True
 
 
+def test_a_new_pack_replaces_the_old_draft_so_the_answer_never_starts_the_previous_medicine(monkeypatch):
+    stored = {}
+    monkeypatch.setattr(pk, "_read_draft", lambda db, uid: dict(stored))
+    monkeypatch.setattr(pk, "_write_draft", lambda db, uid, d: stored.clear() or stored.update(d))
+    stored.update(step="purpose", name="GELOPAIN 400")
+    pk.open_purpose(_DB(), 1, "Panadol 500")
+    assert stored == {"step": "purpose", "name": "Panadol 500"}
+
+
 @pytest.mark.parametrize("answer, lang", [("بهتر نشده‌ام", "fa"), ("هنوز خوب نیستم", "fa"), ("I'm not getting better", "en"), ("I don't feel better", "en"), ("it isn't better", "en"), ("لم أتحسن", "ar")])
 def test_a_negated_improvement_is_never_recovery(w, answer, lang):
     w.draft.update(step="status", name="GELOPAIN 400")
