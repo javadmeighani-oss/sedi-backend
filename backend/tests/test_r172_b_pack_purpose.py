@@ -361,3 +361,44 @@ def test_answer_to_the_clinical_question_is_a_detail_not_an_outcome(w):
     w.draft.update(step="detail", name="GELOPAIN 400")
     assert say("با حرکت بدتر می‌شود") is None
     assert w.draft["step"] == "status" and not w.use
+
+
+def test_two_script_pack_name_from_the_phone_sick_button(w):
+    """Phone test 2026-12-10: the pack name read from the box holds both scripts («GELOPAIN 400 / ژلوپین ۴۰۰»); the seeded sentence must still be this pack's answer."""
+    w.packs = [{"name": "GELOPAIN 400 / ژلوپین ۴۰۰", "generic": "Ibuprofen"}]
+    r = say("مریض شده‌ام و می‌خواهم GELOPAIN 400 / ژلوپین ۴۰۰ را مصرف کنم.")
+    assert r and sedi_copy.t("medpack.sick.ask", "fa", name="GELOPAIN 400 / ژلوپین ۴۰۰") in r or "GELOPAIN" in r
+
+
+def test_a_finished_answer_does_not_swallow_the_same_pack_shown_again(w):
+    """Phone test 2026-12-10: the sick answer left a 48 h «status» draft; showing the SAME pack again must reopen its purpose question."""
+    w.draft.update(step="status", name="GELOPAIN 400")
+    pk.open_purpose(_DB(), 1, "GELOPAIN 400", "Ibuprofen")
+    assert w.draft["step"] == "purpose"
+    pk.open_purpose(_DB(), 1, "GELOPAIN 400", "Ibuprofen")  # a RUNNING question is still kept
+    w.draft.update(step="take")
+    pk.open_purpose(_DB(), 1, "GELOPAIN 400", "Ibuprofen")
+    assert w.draft["step"] == "take"
+
+
+def test_purpose_sentence_naming_the_pack_beats_an_old_status_draft(w):
+    w.draft.update(step="status", name="GELOPAIN 400")
+    r = say("مریض شده‌ام و می‌خواهم GELOPAIN 400 را مصرف کنم.")
+    assert r and sedi_copy.t("medpack.sick.ask", "fa", name="GELOPAIN 400") in r
+    assert w.draft["step"] == "sick" and not w.use
+
+
+def test_plain_status_report_still_works_after_the_change(w):
+    w.draft.update(step="status", name="GELOPAIN 400")
+    assert say("بهتر شدم") == sedi_copy.t("medpack.status.better", "fa") and w.resolved == 1
+
+
+@pytest.mark.parametrize("text, kind", [("I take GELOPAIN 400 but I am still not better", "worse"), ("من GELOPAIN 400 را مصرف کردم و بهتر شدم", "better"),
+                                        ("GELOPAIN 400 را مصرف کردم ولی بدتر شدم", "worse")])
+def test_outcome_report_naming_the_medicine_stays_an_outcome(w, text, kind):
+    """Codex P2, PR 292: naming the medicine in an outcome report must not restart the purpose flow."""
+    w.draft.update(step="status", name="GELOPAIN 400")
+    r = say(text, "en" if text.startswith("I ") else "fa")
+    lang = "en" if text.startswith("I ") else "fa"
+    assert r == sedi_copy.t(f"medpack.status.{'better' if kind == 'better' else 'worse'}", lang)
+    assert w.use and "outcome" in w.use[0]

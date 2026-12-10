@@ -43,6 +43,9 @@ if not api_key:
         raise RuntimeError("OPENAI_API_KEY is not set in .env file. GPT functionality will not work.")
 else:
     print("[PROMPTS] OPENAI_API_KEY found")  # never log any part of the key (no prefix, no length)
+from backend.app.core import openai_region_retry
+
+openai_region_retry.install()  # DEBT-R174-1: a region-refused call (403) is asked again, for every OpenAI call of the app
 # VERIFY: Same client used in onboarding and chat
 client = OpenAI(api_key=api_key)
 print("[PROMPTS] OpenAI client initialized")
