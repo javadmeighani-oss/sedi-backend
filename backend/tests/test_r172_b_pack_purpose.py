@@ -147,6 +147,49 @@ def test_the_quick_answer_after_the_card_starts_the_take_flow(w):
     assert say("می‌خواهم مصرفش کنم") == sedi_copy.t("medpack.take.ask", "fa", name="GELOPAIN 400") and w.draft["step"] == "take"
 
 
+# ---- Codex round 1 (PR 290) ---------------------------------------------------------------------------------------------------------------------------------
+def test_the_card_opens_the_purpose_question_so_a_bare_answer_works(w):
+    pk.open_purpose(_DB(), 1, "GELOPAIN 400")  # what the document owner does when it presents the card
+    assert w.draft == {"step": "purpose", "name": "GELOPAIN 400"}
+    assert say("مصرفش می‌کنم") == sedi_copy.t("medpack.take.ask", "fa", name="GELOPAIN 400")
+
+
+def test_a_bare_ill_answer_after_the_card_works_too(w):
+    pk.open_purpose(_DB(), 1, "GELOPAIN 400")
+    assert say("I am sick", "en") == sedi_copy.t("medpack.sick.ask", "en", name="GELOPAIN 400")
+
+
+def test_the_document_owner_opens_the_purpose_draft_when_it_shows_the_pack_card(monkeypatch):
+    from backend.app.services.i7 import health_documents as hd
+
+    opened = []
+    monkeypatch.setattr(pk, "open_purpose", lambda db, uid, name: opened.append(name))
+    parsed = {"document_type": "medicine_package", "package": {"brand": "GELOPAIN 400", "generic": "Ibuprofen", "strength": "400 mg", "form": "tablet"}, "findings": []}
+    out = hd.analyse(_DB(), 1, parsed, attachment_id=None, language="fa", confirmed=False)
+    assert out["pack"] and opened == ["GELOPAIN 400"]
+
+
+@pytest.mark.parametrize("answer", ["یادآور نساز، ساعت ۹ صبح", "don't set a reminder at 9 am", "no reminder please"])
+def test_a_withdrawal_in_the_take_answer_creates_nothing(w, answer):
+    say("مصرفش می‌کنم GELOPAIN 400")
+    r = say(answer, "en" if answer[0].isascii() else "fa")
+    assert not w.created and not w.draft and r
+
+
+def test_an_ambiguous_hour_is_asked_once_and_completed_by_the_answer(w):
+    say("مصرفش می‌کنم GELOPAIN 400")
+    assert say("برای کمردرد، ساعت ۹") == sedi_copy.t("medpack.take.ask_period", "fa", name="GELOPAIN 400") and not w.created
+    r = say("شب")
+    assert w.created == [("GELOPAIN 400", ["21:00"])] and sedi_copy.t("medpack.take.done", "fa", name="GELOPAIN 400", times="21:00") in r
+
+
+def test_a_second_ambiguous_answer_is_not_asked_again(w):
+    say("مصرفش می‌کنم GELOPAIN 400")
+    say("ساعت ۹")
+    say("همان ساعت ۹")
+    assert w.created and w.created[0][0] == "GELOPAIN 400"
+
+
 # ---- ill ---------------------------------------------------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("answer, kind", [("تب و گلودرد از دیروز", "cold"), ("کمردرد از دو روز پیش", "pain"), ("بی‌حالی و ضعف", "general")])
 def test_ill_gets_care_suggestions_beside_the_medicine_and_one_followup(w, answer, kind):
@@ -213,7 +256,7 @@ def test_an_error_never_breaks_the_chat(w, monkeypatch):
 def test_every_text_exists_in_three_languages_with_the_same_placeholders(lang):
     import re
 
-    for key in ("medpack.ask.purpose", "medpack.take.ask", "medpack.take.ask_times", "medpack.take.no_reminder", "medpack.take.exists", "medpack.take.done", "medpack.take.followup",
+    for key in ("medpack.ask.purpose", "medpack.take.ask", "medpack.take.ask_times", "medpack.take.no_reminder", "medpack.take.ask_period", "medpack.take.exists", "medpack.take.done", "medpack.take.followup",
                 "medpack.sick.ask", "medpack.sick.care.cold", "medpack.sick.care.pain", "medpack.sick.care.general", "medpack.sick.step", "medpack.sick.followup",
                 "medpack.status.better", "medpack.status.worse", "medpack.other"):
         fa_ph = set(re.findall(r"\{(\w+)\}", sedi_copy.t(key, "fa", **{"name": "{name}", "times": "{times}", "hours": "{hours}"})))

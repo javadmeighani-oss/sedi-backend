@@ -50,6 +50,7 @@ _SIMILAR = _rx(r"مشابه", r"جایگزین", r"similar", r"alternative", r"�
 _ASK_MORE = _rx(r"مضرات", r"عوارض", r"نحوه مصرف", r"چطور (?:باید )?مصرف", r"چگونه مصرف", r"side effects?", r"how (?:do i|to) take", r"اضرار", r"کیف (?:اتناول|استعمل)")
 _BETTER = _rx(r"بهترم", r"بهتر شدم", r"خوب شدم", r"خوبم", r"\bbetter\b", r"improved", r"recovered", r"احسن", r"تحسنت")
 _WORSE = _rx(r"بدترم", r"بدتر", r"همان طور", r"همان ?جور", r"تغییری نکرد", r"هنوز", r"\bworse\b", r"same", r"no change", r"not better", r"still", r"اسوا", r"لم یتحسن", r"ما تحسنت")
+_WITHDRAW = _rx(r"نساز", r"نسازی", r"بدون یادآور")  # imperative forms the reminder owner's withdrawal pattern does not list
 _COLD = _rx(r"تب", r"سرما", r"آنفلوانزا", r"گلو ?درد", r"آبریزش", r"سرفه", r"لرز", r"fever", r"cold", r"\bflu\b", r"sore throat", r"cough", r"chills", r"حمی", r"زکام", r"سعال")
 _PAIN = _rx(r"درد", r"سردرد", r"دندان", r"پریود", r"\bpain\b", r"\bache\b", r"headache", r"toothache", r"الم\b", r"صداع")
 
@@ -182,6 +183,12 @@ def _ask_purpose(db: Any, uid: int, pack: dict, lang: str) -> str:
     return sedi_copy.t("medpack.ask.purpose", lang, name=pack["name"])
 
 
+def open_purpose(db: Any, user_id: Optional[int], name: str) -> None:
+    """The pack card was just shown: its question is now open (I6 draft, 24 h), so the user's next sentence is read as the answer."""
+    if db is not None and user_id and (name or "").strip():
+        _write_draft(db, int(user_id), {"step": "purpose", "name": " ".join(name.split())})
+
+
 def _start_take(db: Any, uid: int, pack: dict, lang: str) -> str:
     _write_draft(db, uid, {"step": "take", "name": pack["name"]})
     return sedi_copy.t("medpack.take.ask", lang, name=pack["name"])
@@ -202,11 +209,20 @@ def _take_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Option
     from backend.app.services.medication_care import chat_reminder as cr
 
     name = str(draft["name"])
-    times = cr.request_times(text)
+    if cr._CANCEL.search(cr._fold(text)) or _WITHDRAW.search(am.norm(text)):  # Codex P2, PR 290: a withdrawal ends the flow before any schedule is read
+        _clear_draft(db, uid)
+        return sedi_copy.t("medpack.take.no_reminder", lang, name=name)
+    pending = str(draft.get("pending") or "")
+    if pending:  # the answer to «morning or evening?» completes the hour said before
+        text = f"{pending} {text}"
+    times, explicit = cr._request_times_info(text)
     reason = _reason_of(text)
+    if times and not explicit and not pending:  # Codex P2, PR 290: «ساعت ۹» alone is ambiguous - ask once, never guess a 12 h shift
+        _write_draft(db, uid, {**draft, "step": "take", "pending": text, "reason": reason or draft.get("reason", "")})
+        return sedi_copy.t("medpack.take.ask_period", lang, name=name)
     if not times:
         if not draft.get("asked_times"):
-            _write_draft(db, uid, {**draft, "step": "take", "asked_times": True, "reason": reason or draft.get("reason", "")})
+            _write_draft(db, uid, {**draft, "step": "take", "asked_times": True, "pending": "", "reason": reason or draft.get("reason", "")})
             return sedi_copy.t("medpack.take.ask_times", lang, name=name)
         _clear_draft(db, uid)
         _record_use(db, uid, f"{name}: take ({reason or draft.get('reason', '') or '-'}), no reminder [{_today(db, uid).isoformat()}]")

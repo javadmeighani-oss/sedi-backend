@@ -11,6 +11,7 @@ trend is only arithmetic on the user's own documents. Everything is consent-gate
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import date, datetime, timedelta
 from typing import Any, Optional
@@ -20,6 +21,8 @@ from sqlalchemy.orm import Session
 from backend.app import models, sedi_copy
 from backend.app.services.i7 import document_domains as dd
 from backend.app.services.i7 import prescription_review as rv
+
+logger = logging.getLogger(__name__)
 
 MAX_LAB_FACT_ITEMS = 20
 MAX_MEDS = 15
@@ -255,6 +258,12 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
         note_lines.append(lines[-1])
         lines.append(t("doc.analysis.pack.ask", lang))
         pack_out = pack
+        try:
+            from backend.app.services.medication_care import pack_purpose as _pp
+
+            _pp.open_purpose(db, user_id, pack["name"])  # Codex P1, PR 290: the card's question is open, so «I take it» / «I am ill» answers it without repeating the name
+        except Exception:  # noqa: BLE001
+            logger.info("pack_purpose_open_failed")
         details = rv.details_of(parsed)  # the ONE medicine, like a prescription row (no checks: a pack is not a prescription)
     elif doc_type in ("imaging", "report") and dd.modality_of(parsed):
         modality = dd.modality_of(parsed)  # R-171 D1: an imaging report - what it is + the conclusion exactly as printed; no reading of our own
