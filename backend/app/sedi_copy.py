@@ -6709,4 +6709,8 @@ CATALOG: Dict[str, Dict[str, Any]] = {
     'doc.analysis.img.saved_pending': {'fa': 'اگر خواندنش درست است تأیید کن تا در پروندهٔ سلامتت ثبت شود.', 'ar': 'إن كانت القراءة صحيحة فأكّدها ليُسجَّل في ملفك الصحي.', 'en': 'If I read it correctly, confirm it and it is recorded in your health file.'},
     'doc.analysis.img.see_doctor': {'fa': 'برای تفسیر گزارش، آن را در ویزیت بعدی با پزشک مرور کن.', 'ar': 'لتفسير التقرير راجعه مع طبيبك في الزيارة القادمة.', 'en': 'For its interpretation, review the report with your doctor at the next visit.'},
     'doc.test.glucose': {'fa': 'قند خون در لحظهٔ نمونه‌گیری، بدون شرط ناشتا بودن.', 'ar': 'سكر الدم لحظة أخذ العينة دون اشتراط الصيام.', 'en': 'your blood sugar at the moment of the sample, not necessarily fasting.'},
+    'doc.analysis.rx.line': {'fa': '• {name}{detail}', 'ar': '• {name}{detail}', 'en': '• {name}{detail}'},
+    'doc.analysis.rx.duplicate': {'fa': '{name} در این نسخه بیش از یک بار آمده؛ از پزشک یا داروساز بپرس که این تکرار درست است.', 'ar': 'ورد {name} أكثر من مرة في هذه الوصفة؛ اسأل طبيبك أو الصيدلاني إن كان هذا التكرار صحيحًا.', 'en': '{name} appears more than once in this prescription; ask your doctor or pharmacist whether the repeat is right.'},
+    'doc.analysis.rx.allergy': {'fa': '{name} با حساسیتی که به من گفته بودی ({allergy}) هم‌نام است؛ پیش از مصرف حتماً از پزشک یا داروساز بپرس.', 'ar': '{name} يحمل اسم الحساسية التي أخبرتني بها ({allergy})؛ اسأل طبيبك أو الصيدلاني قبل أي استعمال.', 'en': '{name} carries the name of the allergy you told me about ({allergy}); ask your doctor or pharmacist before taking it.'},
+    'doc.analysis.rx.tracked': {'fa': '{names} از قبل در یادآورهای تو ثبت است.', 'ar': '{names} مسجّل أصلًا في تذكيراتك.', 'en': '{names} already has a reminder of yours.'},
 }

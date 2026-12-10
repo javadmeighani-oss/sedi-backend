@@ -221,7 +221,7 @@ def get_attachment(db: Session, user_id: int, attachment_id: int, language: str 
 # ---------------------------------------------------------------------------------------------- model calls (injected in tests)
 _ANALYZE_PROMPT = """You read ONE medical/health document or photo a user gave their health companion. Output JSON only:
 {"document_type":"lab_result|prescription|report|imaging|other","summary":"<=500 chars, neutral, in the user's language",
- "date":"YYYY-MM-DD or empty","findings":[{"name":"","value":"","unit":"","flag":"low|high|normal|"}],"medications":["names as printed"],"modality":"mammography|bone_density|sonography|ecg|xray|mri_ct|other, ONLY for an imaging/scan report, else empty","impression":"the report's own conclusion/impression sentence copied as printed, <=400 chars, else empty",
+ "date":"YYYY-MM-DD or empty","findings":[{"name":"","value":"","unit":"","flag":"low|high|normal|"}],"medications":["names as printed"],"medication_details":[{"name":"","strength":"as printed e.g. 500 mg","form":"tablet|capsule|syrup... as printed","frequency":"as printed e.g. twice a day","duration":"as printed e.g. 30 days"}] (prescriptions only, same medicines as above, empty fields when not printed),"modality":"mammography|bone_density|sonography|ecg|xray|mri_ct|other, ONLY for an imaging/scan report, else empty","impression":"the report's own conclusion/impression sentence copied as printed, <=400 chars, else empty",
  "next_visit_date":"YYYY-MM-DD of the next appointment/follow-up/re-test ONLY if printed, else empty","next_visit_time":"HH:MM if printed, else empty","instructions":["short instructions exactly as printed, at most 5"]}
 Rules: copy only what is PRINTED or clearly visible; never interpret, diagnose or advise; unknown fields stay empty;
 at most 40 findings; if the image is not a health document, set document_type "other" and describe it in one neutral sentence."""
@@ -300,13 +300,20 @@ def validate_document_findings(raw: str) -> Optional[dict[str, Any]]:
     except ValueError:
         next_time = ""
     instructions = [s(i, 160) for i in (data.get("instructions") or [])[:5] if s(i, 160)]
+    details = []
+    for d in (data.get("medication_details") or [])[:15]:
+        if isinstance(d, dict) and s(d.get("name"), 60):
+            details.append({"name": s(d.get("name"), 60), "strength": s(d.get("strength"), 40), "form": s(d.get("form"), 40),
+                            "frequency": s(d.get("frequency"), 40), "duration": s(d.get("duration"), 40)})
+    if details and not meds:
+        meds = [d["name"] for d in details]
     modality = s(data.get("modality"), 20)
     if modality not in ("mammography", "bone_density", "sonography", "ecg", "xray", "mri_ct", "other"):
         modality = ""
     impression = s(data.get("impression"), 400)
     return {"document_type": doc_type, "summary": summary, "date": date, "findings": findings, "medications": meds,
             "next_visit_date": next_visit, "next_visit_time": next_time, "instructions": instructions,
-            "modality": modality, "impression": impression}
+            "modality": modality, "impression": impression, "medication_details": details}
 
 
 def process_attachment(

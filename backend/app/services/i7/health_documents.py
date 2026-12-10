@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from backend.app import models, sedi_copy
 from backend.app.services.i7 import document_domains as dd
+from backend.app.services.i7 import prescription_review as rv
 
 MAX_LAB_FACT_ITEMS = 20
 MAX_MEDS = 15
@@ -92,6 +93,7 @@ def _previous_docs(db: Session, user_id: int, exclude_id: Optional[int]) -> list
                 "modality": str(data.get("modality") or ""),
                 "impression": str(data.get("impression") or ""),
                 "summary": str(data.get("summary") or ""),
+                "details": [d for d in (data.get("medication_details") or []) if isinstance(d, dict)],
             }
         )
     return _by_date_desc(out)[:_PREV_DOCS]
@@ -157,6 +159,8 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
     flagged: list[dict[str, str]] = []
     trends: list[dict[str, Any]] = []
     domain_counts: dict[str, int] = {}
+    rx: dict[str, Any] = {"states": [], "alerts": []}
+    details: list[dict[str, str]] = []
     head_line = ""  # R-171 D2: the app draws the lab result as a card (head + rows + trends + notes) from these structured parts
     note_lines: list[str] = []
     modality: Optional[str] = None
@@ -223,7 +227,22 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
     elif meds:
         names = "، ".join(meds[:MAX_MEDS]) if lang in ("fa", "ar") else ", ".join(meds[:MAX_MEDS])
         lines.append(t("doc.analysis.rx", lang, n=_show(len(meds), lang), names=names))
+        details = rv.details_of(parsed)  # R-171 D1b: what the document printed per medicine + the checks against what Sedi already knows
+        rx = rv.review(db, user_id, details)
+        if any(rv.printed_detail(d, lang) for d in details):
+            for d in details:
+                lines.append(t("doc.analysis.rx.line", lang, name=d["name"], detail=rv.printed_detail(d, lang)))
+        for al in rx["alerts"]:
+            if al["kind"] == "duplicate":
+                lines.append(t("doc.analysis.rx.duplicate", lang, name=al["name"]))
+            else:
+                lines.append(t("doc.analysis.rx.allergy", lang, name=al["name"], allergy=al.get("allergy", "")))
+            al["text"] = lines[-1]  # the app shows the same sentence in its warning row
+        tracked = list(dict.fromkeys(d["name"] for d, st in zip(details, rx["states"]) if st == "tracked"))
+        if tracked:
+            lines.append(t("doc.analysis.rx.tracked", lang, names=("، " if lang in ("fa", "ar") else ", ").join(tracked)))
         lines.append(t("doc.analysis.rx.saved" if confirmed else "doc.analysis.rx.pending", lang))
+        note_lines.append(lines[-1])
     else:
         lines.append(t("doc.analysis.other.saved" if confirmed else "doc.analysis.other", lang))
 
@@ -259,6 +278,8 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
         "trends": trends,
         "domains": [{"id": d, "count": c} for d, c in domain_counts.items()],
         "modality": modality or "",
+        "medications": [{**d, "state": (rx["states"][i] if i < len(rx["states"]) else "")} for i, d in enumerate(details)],
+        "alerts": rx["alerts"],
         "head": head_line,
         "notes": note_lines,
         "text": "\n".join(lines),
@@ -287,13 +308,23 @@ def _sync_picture(db: Session, user_id: int, docs: list[dict[str, Any]]) -> dict
             if key and key not in latest and len(latest) < MAX_LAB_FACT_ITEMS:
                 latest[key] = _fact_line(f, str(doc.get("date") or ""))
     meds: list[str] = []
-    seen: set[str] = set()
+    seen: set[str] = set()  # identities (name + printed strength) taken from NEWER documents
     for doc in docs:
-        for m in doc["medications"]:
-            k = _norm(m)
-            if k and k not in seen and len(meds) < MAX_MEDS:
-                seen.add(k)
-                meds.append(m.strip())
+        entries: list[tuple[str, str]] = []  # (identity, line); one document keeps each distinct printed row (the same name twice stays twice)
+        printed = [d for d in (doc.get("details") or []) if isinstance(d, dict) and str(d.get("name") or "").strip()]
+        if printed:
+            for d in printed:
+                row = {kk: str(d.get(kk) or "") for kk in ("name", "strength", "form", "frequency", "duration")}
+                entries.append((_norm(rv._identity(row)), rv.fact_line(row)))  # R-171 D1b: strength/frequency as printed
+        covered = {_norm(d.get("name")) for d in printed}
+        entries += [(_norm(m), m.strip()) for m in doc["medications"] if _norm(m) and _norm(m) not in covered]  # a name without a printed row (older reading)
+        taken_here: set[str] = set()
+        for ident, line in entries:
+            if not ident or ident in seen or line in taken_here or len(meds) >= MAX_MEDS:
+                continue
+            taken_here.add(line)
+            meds.append(line)
+        seen |= {ident for ident, _ in entries if ident}
     imaging: list[str] = []
     for doc in docs:  # R-171 D1: imaging reports (newest first), only what the report itself printed
         if doc.get("type") in ("imaging", "report") and len(imaging) < MAX_IMAGING:
@@ -324,6 +355,7 @@ def record_into_picture(db: Session, user_id: int, parsed: dict[str, Any], *, at
         "modality": str(parsed.get("modality") or ""),
         "impression": str(parsed.get("impression") or ""),
         "summary": str(parsed.get("summary") or ""),
+        "details": [d for d in (parsed.get("medication_details") or []) if isinstance(d, dict)],
     }
     done = _sync_picture(db, user_id, [current] + _previous_docs(db, user_id, attachment_id))
     try:  # R-153: a flagged marker in the user's own confirmed lab sheet can confirm a condition the user stated (never a diagnosis)
