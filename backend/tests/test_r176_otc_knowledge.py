@@ -207,3 +207,12 @@ def test_web_findings_are_stored_as_candidates_through_the_dose_gate(monkeypatch
     ma._store_web_facts(object(), "", "", "en", f)  # no topic: nothing
     ma._store_web_facts(object(), "Zorbitolum", "Zorbitol", "en", d.Facts(uses=("headache",)))  # no url: nothing
     assert len(stored) == 1
+
+
+def test_the_medicine_lane_keeps_every_distinct_fact_of_one_page_and_dedupes_repeats():
+    from backend.app.services.i5 import health_research_store as store
+
+    a = store._dedupe_key("Zorbitolum", "https://a.com/x", "uses: headache")
+    b = store._dedupe_key("Zorbitolum", "https://a.com/x", "cautions: stomach ulcer")
+    assert a != b and a == store._dedupe_key("Zorbitolum", "https://a.com/x#top", "  uses:  Headache ")
+    assert store._dedupe_key("plank", "https://a.com/x") == store._dedupe_key("plank", "https://a.com/x", "")  # the other lanes keep their key

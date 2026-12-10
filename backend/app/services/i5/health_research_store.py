@@ -65,8 +65,10 @@ def _statement(topic: str, item: dict) -> str:
     return f"{topic}: {fact}"[:MAX_STATEMENT_CHARS]
 
 
-def _dedupe_key(topic: str, url: str) -> str:
-    return hashlib.sha256(f"r153:web_research:{topic.strip().lower()}|{url.split('#')[0]}".encode("utf-8")).hexdigest()  # the lane is part of the topic text («plank» vs a condition)
+def _dedupe_key(topic: str, url: str, fact: str = "") -> str:
+    """One finding per (topic, page); the medicine lane stores SEVERAL distinct facts from one page, so its key also carries the fact text (Codex P2, PR 295)."""
+    tail = f"|{' '.join(fact.split()).lower()}" if fact else ""
+    return hashlib.sha256(f"r153:web_research:{topic.strip().lower()}|{url.split('#')[0]}{tail}".encode("utf-8")).hexdigest()  # the lane is part of the topic text («plank» vs a condition)
 
 
 def _stored_today(db: Any) -> int:
@@ -99,7 +101,7 @@ def store_findings(db: Any, topic: str, language: str, results: Sequence[dict], 
             host = _host(url)
             if not host or not str(item.get("fact") or "").strip():
                 continue
-            dedupe = _dedupe_key(topic, url)
+            dedupe = _dedupe_key(topic, url, str(item.get("fact") or "") if lane == "medicine" else "")
             if db.query(models.KnowledgeUnit).filter_by(deduplication_key=dedupe).first() is not None:
                 continue
             statement = _statement(topic, item)
