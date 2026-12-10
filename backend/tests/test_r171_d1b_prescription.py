@@ -56,7 +56,8 @@ def test_each_medicine_is_listed_exactly_as_printed(world, lang):
 def test_a_repeated_medicine_is_pointed_out_not_decided(world, lang):
     out = hd.analyse(None, 1, RX, attachment_id=None, language=lang, confirmed=True)
     assert sedi_copy.t("doc.analysis.rx.duplicate", lang, name="Metformin") in out["text"]
-    assert [a for a in out["alerts"] if a["kind"] == "duplicate"] == [{"kind": "duplicate", "name": "Metformin"}]
+    dups = [a for a in out["alerts"] if a["kind"] == "duplicate"]
+    assert [(a["kind"], a["name"]) for a in dups] == [("duplicate", "Metformin")]
     assert [m["name"] for m in out["medications"]].count("Metformin") == 2  # the card still shows what was printed
 
 
