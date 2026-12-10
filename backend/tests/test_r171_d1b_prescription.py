@@ -145,3 +145,56 @@ def test_the_app_gets_the_warning_sentences_and_the_saved_note(world, lang):
     dup = [a for a in out["alerts"] if a["kind"] == "duplicate"][0]
     assert dup["text"] == sedi_copy.t("doc.analysis.rx.duplicate", lang, name="Metformin")
     assert out["notes"] == [sedi_copy.t("doc.analysis.rx.pending", lang)]
+
+
+# ---- Codex round 1 (PR 286) ----------------------------------------------------------------------------------------------------------------------
+def _rx(*rows):
+    return {"document_type": "prescription", "summary": "x", "date": "2026-11-02", "findings": [], "medications": [r["name"] for r in rows], "medication_details": list(rows)}
+
+
+def test_the_printed_strength_is_part_of_the_identity(world):
+    world.pills = [{"kind": "med", "id": 1, "name": "Metformin 1000 mg", "times": [], "rule": None}]
+    out = hd.analyse(None, 1, _rx({"name": "Metformin", "strength": "500 mg"}), attachment_id=None, language="en", confirmed=True)
+    assert out["medications"][0]["state"] == "new"  # the strength came in its own field, it still counts (Codex P1)
+    world.pills = [{"kind": "med", "id": 1, "name": "Metformin 500 mg", "times": [], "rule": None}]
+    out = hd.analyse(None, 1, _rx({"name": "Metformin", "strength": "500 mg"}), attachment_id=None, language="en", confirmed=True)
+    assert out["medications"][0]["state"] == "tracked"
+
+
+def test_two_strengths_of_one_medicine_are_not_a_duplicate(world):
+    out = hd.analyse(None, 1, _rx({"name": "Metformin", "strength": "500 mg"}, {"name": "Metformin", "strength": "1000 mg"}), attachment_id=None, language="en", confirmed=True)
+    assert out["alerts"] == [] and [m["state"] for m in out["medications"]] == ["new", "new"]
+
+
+def test_each_printed_row_has_its_own_state_even_with_the_same_name(world):
+    world.pills = [{"kind": "med", "id": 1, "name": "Metformin 500 mg", "times": [], "rule": None}]
+    out = hd.analyse(None, 1, _rx({"name": "Metformin", "strength": "500 mg"}, {"name": "Metformin", "strength": "1000 mg"}), attachment_id=None, language="en", confirmed=True)
+    assert [m["state"] for m in out["medications"]] == ["tracked", "new"]
+
+
+def test_a_multiword_allergy_needs_all_its_words_in_the_name(world):
+    world.answers = {"allergies": "Vitamin C"}
+    d_hit = hd.analyse(None, 1, _rx({"name": "Vitamin C 500"}), attachment_id=None, language="en", confirmed=True)
+    d_miss = hd.analyse(None, 1, _rx({"name": "Vitamin D3"}), attachment_id=None, language="en", confirmed=True)
+    assert [a["kind"] for a in d_hit["alerts"]] == ["allergy"] and d_miss["alerts"] == []  # Codex P2: a shared word is not an allergy match
+
+
+def test_several_stated_allergies_are_separate_phrases(world):
+    world.answers = {"allergies": "penicillin، sulfa and nuts"}
+    out = hd.analyse(None, 1, _rx({"name": "Sulfa drug X"}), attachment_id=None, language="en", confirmed=True)
+    assert [(a["kind"], a["allergy"]) for a in out["alerts"]] == [("allergy", "sulfa")]
+
+
+def test_the_picture_keeps_every_distinct_printed_row_of_a_prescription(monkeypatch):
+    import backend.app.services.i6.memory_writes as mw
+
+    got = {}
+    monkeypatch.setattr(mw, "write_fact", lambda db, uid, domain, key, value, **kw: got.__setitem__(key, value))
+    monkeypatch.setattr(mw, "delete_fact", lambda db, uid, domain, key, **kw: None)
+    doc = {"date": "2026-11-02", "type": "prescription", "findings": [], "medications": ["Metformin", "Metformin"],
+           "details": [{"name": "Metformin", "strength": "500 mg", "frequency": "morning"}, {"name": "Metformin", "strength": "500 mg", "frequency": "night"}]}
+    hd._sync_picture(None, 1, [doc])
+    assert "morning" in got["prescribed_medications"] and "night" in got["prescribed_medications"]  # Codex P2
+    older = {"date": "2026-01-01", "type": "prescription", "findings": [], "medications": ["Metformin 500 mg"], "details": []}
+    hd._sync_picture(None, 1, [doc, older])
+    assert got["prescribed_medications"].count("Metformin") == 2  # the older document's same medicine is not repeated

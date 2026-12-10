@@ -47,28 +47,39 @@ def printed_detail(d: dict[str, str], lang: str) -> str:
     return " — " + sep.join(parts)
 
 
-def _allergy_words(db: Any, user_id: int) -> list[str]:
-    """The words of the allergies the user stated (consent-gated read, fail-open). «none» answers give no words."""
+_SPLIT = re.compile(r"[,،;؛/\n]|\s+(?:and|or|و|يا|أو)\s+", re.I)
+
+
+def _allergy_phrases(db: Any, user_id: int) -> list[tuple[str, frozenset]]:
+    """The allergies the user stated as (phrase, its words): «Vitamin C» is ONE allergy of two words, not two allergies (consent-gated, fail-open, «none» gives none)."""
     try:
         from backend.app.services.i8 import plan_composer as pc
 
         answers, _ = pc.read_answers(db, int(user_id))
     except Exception:  # noqa: BLE001
         return []
-    words: list[str] = []
+    out: list[tuple[str, frozenset]] = []
     for key in ("allergies", "medical_allergies"):
         text = str(answers.get(key) or "")
         if not text.strip() or _NO_ALLERGY.match(text):
             continue
-        for w in _WORD.findall(text.lower()):
-            if len(w) >= 4 and not w.isdigit():
-                words.append(w)
-    return list(dict.fromkeys(words))[:20]
+        for part in _SPLIT.split(text):
+            words = frozenset(w for w in _WORD.findall(part.lower()) if not w.isdigit())
+            phrase = " ".join(part.split())
+            if words and len(phrase) >= 4 and (phrase, words) not in out:
+                out.append((phrase[:40], words))
+    return out[:20]
+
+
+def _identity(d: dict[str, str]) -> str:
+    """The name WITH its printed strength: «Metformin» + «500 mg» is not «Metformin 1000 mg» (pill_registry.same_pill compares strengths when both state one)."""
+    name, strength = d.get("name", ""), d.get("strength", "")
+    return f"{name} {strength}".strip() if strength and strength.lower() not in name.lower() else name
 
 
 def review(db: Any, user_id: int, details: list[dict[str, str]]) -> dict[str, Any]:
-    """{items: [{name, state: new|tracked}], alerts: [{kind: duplicate|allergy, name, allergy?}]} - never raises."""
-    items: list[dict[str, str]] = []
+    """{states: [new|tracked per printed row, same order], alerts: [{kind: duplicate|allergy, name, allergy?}]} - never raises."""
+    states: list[str] = ["new"] * len(details)
     alerts: list[dict[str, str]] = []
     try:
         from backend.app.services.medication_care import pill_registry as pr
@@ -77,21 +88,23 @@ def review(db: Any, user_id: int, details: list[dict[str, str]]) -> dict[str, An
             known = pr.existing_pills(db, int(user_id))
         except Exception:  # noqa: BLE001
             known = []
-        allergy_words = _allergy_words(db, user_id)
+        phrases = _allergy_phrases(db, user_id)
         seen: list[str] = []
-        for d in details:
-            name = d["name"]
-            if any(pr.same_pill(name, s) for s in seen):
-                alerts.append({"kind": "duplicate", "name": name})
+        for i, d in enumerate(details):
+            ident = _identity(d)
+            if any(pr.same_pill(ident, s) for s in seen):
+                alerts.append({"kind": "duplicate", "name": d["name"]})
             else:
-                seen.append(name)
-                items.append({"name": name, "state": "tracked" if any(pr.same_pill(name, k["name"]) for k in known) else "new"})
-            hit = next((w for w in allergy_words if w in {t.lower() for t in _WORD.findall(name)}), None)
+                seen.append(ident)
+            if any(pr.same_pill(ident, k["name"]) for k in known):
+                states[i] = "tracked"
+            name_words = {t.lower() for t in _WORD.findall(d["name"])}
+            hit = next((p for p, words in phrases if words <= name_words), None)  # every word of the stated allergy is in the drug's name
             if hit:
-                alerts.append({"kind": "allergy", "name": name, "allergy": hit})
+                alerts.append({"kind": "allergy", "name": d["name"], "allergy": hit})
     except Exception:  # noqa: BLE001
         logger.info("prescription_review_failed")
-    return {"items": items, "alerts": alerts}
+    return {"states": states, "alerts": alerts}
 
 
 def fact_line(d: dict[str, str]) -> str:

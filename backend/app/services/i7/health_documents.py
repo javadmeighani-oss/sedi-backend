@@ -159,7 +159,7 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
     flagged: list[dict[str, str]] = []
     trends: list[dict[str, Any]] = []
     domain_counts: dict[str, int] = {}
-    rx: dict[str, Any] = {"items": [], "alerts": []}
+    rx: dict[str, Any] = {"states": [], "alerts": []}
     details: list[dict[str, str]] = []
     head_line = ""  # R-171 D2: the app draws the lab result as a card (head + rows + trends + notes) from these structured parts
     note_lines: list[str] = []
@@ -238,7 +238,7 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
             else:
                 lines.append(t("doc.analysis.rx.allergy", lang, name=al["name"], allergy=al.get("allergy", "")))
             al["text"] = lines[-1]  # the app shows the same sentence in its warning row
-        tracked = [i["name"] for i in rx["items"] if i["state"] == "tracked"]
+        tracked = list(dict.fromkeys(d["name"] for d, st in zip(details, rx["states"]) if st == "tracked"))
         if tracked:
             lines.append(t("doc.analysis.rx.tracked", lang, names=("، " if lang in ("fa", "ar") else ", ").join(tracked)))
         lines.append(t("doc.analysis.rx.saved" if confirmed else "doc.analysis.rx.pending", lang))
@@ -278,7 +278,7 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
         "trends": trends,
         "domains": [{"id": d, "count": c} for d, c in domain_counts.items()],
         "modality": modality or "",
-        "medications": [{**d, "state": next((i["state"] for i in rx["items"] if i["name"] == d["name"]), "")} for d in details],
+        "medications": [{**d, "state": (rx["states"][i] if i < len(rx["states"]) else "")} for i, d in enumerate(details)],
         "alerts": rx["alerts"],
         "head": head_line,
         "notes": note_lines,
@@ -308,15 +308,23 @@ def _sync_picture(db: Session, user_id: int, docs: list[dict[str, Any]]) -> dict
             if key and key not in latest and len(latest) < MAX_LAB_FACT_ITEMS:
                 latest[key] = _fact_line(f, str(doc.get("date") or ""))
     meds: list[str] = []
-    seen: set[str] = set()
+    seen: set[str] = set()  # identities (name + printed strength) taken from NEWER documents
     for doc in docs:
-        printed = {_norm(d.get("name")): d for d in (doc.get("details") or []) if isinstance(d, dict)}
-        for m in doc["medications"]:
-            k = _norm(m)
-            if k and k not in seen and len(meds) < MAX_MEDS:
-                seen.add(k)
-                d = printed.get(k)
-                meds.append(rv.fact_line({kk: str(d.get(kk) or "") for kk in ("name", "strength", "form", "frequency", "duration")}) if d else m.strip())  # R-171 D1b: strength/frequency as printed
+        entries: list[tuple[str, str]] = []  # (identity, line); one document keeps each distinct printed row (the same name twice stays twice)
+        printed = [d for d in (doc.get("details") or []) if isinstance(d, dict) and str(d.get("name") or "").strip()]
+        if printed:
+            for d in printed:
+                row = {kk: str(d.get(kk) or "") for kk in ("name", "strength", "form", "frequency", "duration")}
+                entries.append((_norm(rv._identity(row)), rv.fact_line(row)))  # R-171 D1b: strength/frequency as printed
+        covered = {_norm(d.get("name")) for d in printed}
+        entries += [(_norm(m), m.strip()) for m in doc["medications"] if _norm(m) and _norm(m) not in covered]  # a name without a printed row (older reading)
+        taken_here: set[str] = set()
+        for ident, line in entries:
+            if not ident or ident in seen or line in taken_here or len(meds) >= MAX_MEDS:
+                continue
+            taken_here.add(line)
+            meds.append(line)
+        seen |= {ident for ident, _ in entries if ident}
     imaging: list[str] = []
     for doc in docs:  # R-171 D1: imaging reports (newest first), only what the report itself printed
         if doc.get("type") in ("imaging", "report") and len(imaging) < MAX_IMAGING:
