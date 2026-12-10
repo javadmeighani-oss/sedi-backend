@@ -138,6 +138,7 @@ _STATED_HEALTH_LABELS = {
     "imaging_reports": "documented_imaging_reports",
     "screening_history": "stated_screening_history",
     "pain_log": "stated_pain_log",
+    "medicines_shown": "documented_medicine_packs",
     "symptom_episodes": "stated_symptom_episodes",
 }
 

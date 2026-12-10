@@ -220,8 +220,9 @@ def get_attachment(db: Session, user_id: int, attachment_id: int, language: str 
 
 # ---------------------------------------------------------------------------------------------- model calls (injected in tests)
 _ANALYZE_PROMPT = """You read ONE medical/health document or photo a user gave their health companion. Output JSON only:
-{"document_type":"lab_result|prescription|report|imaging|other","summary":"<=500 chars, neutral, in the user's language",
+{"document_type":"lab_result|prescription|report|imaging|medicine_package|other","summary":"<=500 chars, neutral, in the user's language",
  "date":"YYYY-MM-DD or empty","findings":[{"name":"","value":"","unit":"","flag":"low|high|normal|"}],"medications":["names as printed"],"medication_details":[{"name":"","strength":"as printed e.g. 500 mg","form":"tablet|capsule|syrup... as printed","frequency":"as printed e.g. twice a day","duration":"as printed e.g. 30 days"}] (prescriptions only, same medicines as above, empty fields when not printed),"modality":"mammography|bone_density|sonography|ecg|xray|mri_ct|other, ONLY for an imaging/scan report, else empty","impression":"the report's own conclusion/impression sentence copied as printed, <=400 chars, else empty",
+ "package":{"brand":"trade name as printed in any script","generic":"active ingredient as printed","strength":"as printed e.g. 400 mg","form":"tablet|capsule|syrup|cream... as printed","maker":"manufacturer as printed"} (ONLY for a photo of a medicine box / blister / bottle = document_type medicine_package: it is ONE medicine, never list the brand and the generic name as two medicines; else empty),
  "next_visit_date":"YYYY-MM-DD of the next appointment/follow-up/re-test ONLY if printed, else empty","next_visit_time":"HH:MM if printed, else empty","instructions":["short instructions exactly as printed, at most 5"]}
 Rules: copy only what is PRINTED or clearly visible; never interpret, diagnose or advise; unknown fields stay empty;
 at most 40 findings; if the image is not a health document, set document_type "other" and describe it in one neutral sentence."""
@@ -271,7 +272,7 @@ def validate_document_findings(raw: str) -> Optional[dict[str, Any]]:
         return " ".join(str(v or "").split())[:n]
 
     doc_type = s(data.get("document_type"), 20)
-    if doc_type not in ("lab_result", "prescription", "report", "imaging", "other"):
+    if doc_type not in ("lab_result", "prescription", "report", "imaging", "medicine_package", "other"):
         doc_type = "other"
     summary = s(data.get("summary"), MAX_SUMMARY_CHARS)
     if not summary:
@@ -311,7 +312,20 @@ def validate_document_findings(raw: str) -> Optional[dict[str, Any]]:
     if modality not in ("mammography", "bone_density", "sonography", "ecg", "xray", "mri_ct", "other"):
         modality = ""
     impression = s(data.get("impression"), 400)
-    return {"document_type": doc_type, "summary": summary, "date": date, "findings": findings, "medications": meds,
+    package: dict[str, str] = {}
+    raw_pack = data.get("package")
+    if doc_type == "medicine_package" and isinstance(raw_pack, dict):  # R-172: a pack is ONE medicine (brand + generic are two names of it)
+        package = {k: s(raw_pack.get(k), 80) for k in ("brand", "generic", "strength", "form", "maker")}
+        if not (package["brand"] or package["generic"]):
+            package = {}
+    if doc_type == "medicine_package":
+        if not package:
+            doc_type = "other"
+        else:
+            name = package["brand"] or package["generic"]
+            meds = [name]
+            details = [{"name": name, "strength": package["strength"], "form": package["form"], "frequency": "", "duration": ""}]
+    return {"package": package, "document_type": doc_type, "summary": summary, "date": date, "findings": findings, "medications": meds,
             "next_visit_date": next_visit, "next_visit_time": next_time, "instructions": instructions,
             "modality": modality, "impression": impression, "medication_details": details}
 

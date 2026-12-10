@@ -59,6 +59,7 @@ ALLOWED_KEYS: Dict[str, List[str]] = {
         "lab_results",
         "prescribed_medications",
         "imaging_reports",  # R-171 D1: imaging report type + date + the conclusion as printed
+        "medicines_shown",  # R-172: medicine packs the user photographed (name, generic, printed strength / form, date)
         "pain_log",  # R-171 P3a: dated pain scores 0-10 per body region («knee 2026-12-10 6»), the user's own numbers
         "screening_history",  # R-171 W1: when the user last had mammography / pap smear / bone density (her own words, year only)
         # R-153: verification status of each stated condition (stated / doctor_confirmed / document_supported) - vocabulary only.
@@ -201,6 +202,7 @@ KEY_OWNERSHIP_OVERRIDES: Dict[tuple, str] = {
     ("medical", "imaging_reports"): CANONICAL_I6,
     ("medical", "screening_history"): CANONICAL_I6,
     ("medical", "pain_log"): CANONICAL_I6,
+    ("medical", "medicines_shown"): CANONICAL_I6,
     ("medical", "condition_verification"): CANONICAL_I6,
 }
 
@@ -216,6 +218,7 @@ I6_USER_STATED_HEALTH_KEYS = (
     ("medical", "imaging_reports"),
     ("medical", "screening_history"),
     ("medical", "pain_log"),
+    ("medical", "medicines_shown"),
 )
 
 DOMAIN_OWNERSHIP_DEFAULT: Dict[str, str] = {

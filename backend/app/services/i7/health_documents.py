@@ -94,6 +94,7 @@ def _previous_docs(db: Session, user_id: int, exclude_id: Optional[int]) -> list
                 "impression": str(data.get("impression") or ""),
                 "summary": str(data.get("summary") or ""),
                 "details": [d for d in (data.get("medication_details") or []) if isinstance(d, dict)],
+                "package": data.get("package") if isinstance(data.get("package"), dict) else {},
             }
         )
     return _by_date_desc(out)[:_PREV_DOCS]
@@ -149,6 +150,32 @@ def _what(finding: dict[str, Any], lang: str) -> dict[str, str]:
     return {"test": test_id, "what": sedi_copy.t(f"doc.test.{test_id}", lang)} if test_id else {}
 
 
+def _pack_payload(package: dict[str, Any], lang: str) -> dict[str, str]:
+    """R-172: what the app shows for a photographed medicine pack: the name, the printed facts, one short introduction (drug_brief: name-only web lookup,
+    two-source rule, fail-open) - never a dose, never an instruction."""
+    t = sedi_copy.t
+    brand = " ".join(str(package.get("brand") or "").split())
+    generic = " ".join(str(package.get("generic") or "").split())
+    name = brand or generic
+    sep = "؛ " if lang in ("fa", "ar") else "; "
+    parts = []
+    for key in ("generic", "strength", "form", "maker"):
+        val = " ".join(str(package.get(key) or "").split())
+        if val and not (key == "generic" and val.lower() == name.lower()):
+            parts.append(f"{t('doc.pack.' + key, lang)}: {val}")
+    intro = t("doc.analysis.pack.intro_none", lang)
+    try:
+        from backend.app.services.medication_care import drug_brief
+
+        brief = drug_brief.lookup(generic or brand, lang)
+        if brief is not None and brief.recognized:
+            intro = drug_brief.compose(brief, name, lang)
+    except Exception:  # noqa: BLE001 - the introduction is optional; the card never breaks
+        pass
+    return {"name": name, "generic": generic, "strength": str(package.get("strength") or ""), "form": str(package.get("form") or ""),
+            "maker": str(package.get("maker") or ""), "facts": sep.join(parts), "intro": intro, "question": t("doc.analysis.pack.ask", lang)}
+
+
 def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id: Optional[int], language: str, confirmed: bool) -> dict[str, Any]:
     """Deterministic plain-words analysis of one read document (never raises past the caller's guard)."""
     lang = _lang(language)
@@ -164,6 +191,7 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
     head_line = ""  # R-171 D2: the app draws the lab result as a card (head + rows + trends + notes) from these structured parts
     note_lines: list[str] = []
     modality: Optional[str] = None
+    pack_out: dict[str, Any] = {}
     t = sedi_copy.t
 
     if doc_type == "lab_result" and findings:
@@ -216,6 +244,18 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
             note_lines.append(lines[-1])
         lines.append(t("doc.analysis.lab.saved" if confirmed else "doc.analysis.lab.saved_pending", lang))
         note_lines.append(lines[-1])
+    elif doc_type == "medicine_package" and isinstance(parsed.get("package"), dict) and (parsed["package"].get("brand") or parsed["package"].get("generic")):
+        pack = _pack_payload(parsed["package"], lang)  # R-172: one medicine, a short complete introduction, then ONE question about the user's purpose
+        lines.append(t("doc.analysis.pack.head", lang, name=pack["name"]))
+        head_line = lines[-1]
+        if pack["facts"]:
+            lines.append(pack["facts"])
+        lines.append(pack["intro"])
+        lines.append(t("doc.analysis.pack.saved" if confirmed else "doc.analysis.pack.saved_pending", lang))
+        note_lines.append(lines[-1])
+        lines.append(t("doc.analysis.pack.ask", lang))
+        pack_out = pack
+        details = rv.details_of(parsed)  # the ONE medicine, like a prescription row (no checks: a pack is not a prescription)
     elif doc_type in ("imaging", "report") and dd.modality_of(parsed):
         modality = dd.modality_of(parsed)  # R-171 D1: an imaging report - what it is + the conclusion exactly as printed; no reading of our own
         lines.append(t("doc.analysis.img.head", lang, modality=t(f"doc.modality.{modality}", lang)))
@@ -282,6 +322,7 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
         "alerts": rx["alerts"],
         "head": head_line,
         "notes": note_lines,
+        "pack": pack_out,
         "text": "\n".join(lines),
     }
 
@@ -297,7 +338,7 @@ def _sync_picture(db: Session, user_id: int, docs: list[dict[str, Any]]) -> dict
     """Write (or, when nothing remains, forget) the two I6 facts from the user's confirmed documents, newest first."""
     from backend.app.services.i6.memory_writes import delete_fact, write_fact
 
-    done = {"lab_results": False, "prescribed_medications": False, "imaging_reports": False}
+    done = {"lab_results": False, "prescribed_medications": False, "imaging_reports": False, "medicines_shown": False}
     docs = _by_date_desc(docs)
     latest: dict[str, str] = {}
     for doc in docs:  # the first sighting of a test is its latest value
@@ -310,6 +351,8 @@ def _sync_picture(db: Session, user_id: int, docs: list[dict[str, Any]]) -> dict
     meds: list[str] = []
     seen: set[str] = set()  # identities (name + printed strength) taken from NEWER documents
     for doc in docs:
+        if doc.get("type") == "medicine_package":
+            continue  # R-172: a pack the user showed is not a prescription (its own fact below)
         entries: list[tuple[str, str]] = []  # (identity, line); one document keeps each distinct printed row (the same name twice stays twice)
         printed = [d for d in (doc.get("details") or []) if isinstance(d, dict) and str(d.get("name") or "").strip()]
         if printed:
@@ -325,6 +368,16 @@ def _sync_picture(db: Session, user_id: int, docs: list[dict[str, Any]]) -> dict
             taken_here.add(line)
             meds.append(line)
         seen |= {ident for ident, _ in entries if ident}
+    shown: list[str] = []
+    for doc in docs:  # R-172: the medicine packs the user showed Sedi (one line each: name, printed strength / form, date)
+        pack = doc.get("package") if doc.get("type") == "medicine_package" else None
+        if isinstance(pack, dict) and len(shown) < MAX_MEDS:
+            nm = " ".join(str(pack.get("brand") or pack.get("generic") or "").split())
+            if nm:
+                extra = " ".join(x for x in (str(pack.get("strength") or ""), str(pack.get("form") or "")) if x)
+                gen = f" ({pack.get('generic')})" if pack.get("generic") and pack.get("brand") else ""
+                when = f" [{doc.get('date')}]" if doc.get("date") else ""
+                shown.append(f"{nm}{gen} {extra}{when}".replace("  ", " ").strip())
     imaging: list[str] = []
     for doc in docs:  # R-171 D1: imaging reports (newest first), only what the report itself printed
         if doc.get("type") in ("imaging", "report") and len(imaging) < MAX_IMAGING:
@@ -333,7 +386,7 @@ def _sync_picture(db: Session, user_id: int, docs: list[dict[str, Any]]) -> dict
                 when = f" [{doc.get('date')}]" if doc.get("date") else ""
                 imp = " ".join(str(doc.get("impression") or "").split())[:160]
                 imaging.append(f"{mid}{when}" + (f": {imp}" if imp else ""))
-    for key, items, limit in (("lab_results", list(latest.values()), 900), ("prescribed_medications", meds, 600), ("imaging_reports", imaging, 700)):
+    for key, items, limit in (("lab_results", list(latest.values()), 900), ("prescribed_medications", meds, 600), ("imaging_reports", imaging, 700), ("medicines_shown", shown, 700)):
         try:
             if items:
                 write_fact(db, user_id, "medical", key, "؛ ".join(items)[:limit], source="document", sensitivity_class="high")
