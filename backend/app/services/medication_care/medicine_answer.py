@@ -342,25 +342,62 @@ def safe_facts(facts: Any) -> Any:
                                drug_class=facts.drug_class if ok(facts.drug_class) else "")
 
 
-def compose_sick(db: Any, user_id: int, name: str, generic: str, symptom: str, lang: str, *, client: Any = None, form: str = "") -> Reply:
-    """The whole «ill and wants to take it» answer (the 12 h follow-up sentence is added by the caller)."""
-    category = category_of(symptom)
-    facts = None
+def facts_from_entry(entry: Any, category: str, lang: str) -> "db_.Facts":
+    """R-177 step C: the reviewed library entry in the SAME shape as a web search result, so the voice layer (and its validator) work unchanged.
+    ``uses`` carries what the medicine is and - only because the caller confirmed the fit - the user's own complaint."""
+    symptom = sedi_copy.t(f"medpack.symptom.{category}", lang) if category != "general" else ""
+    uses = tuple(u for u in (entry.text("what", lang), symptom) if u)
+    return db_.Facts(generic_name=entry.key, drug_class="", uses=uses, cautions=(entry.text("care", lang),), food="with_food" if entry.with_food else "any",
+                     hosts=(), urls=(), two_source=False, on_date=date.today().isoformat())
+
+
+def _store_web_facts(db: Any, generic: str, name: str, lang: str, facts: Any) -> None:
+    """R-177 step C / DEBT-R172-1 (R-153): what the web search found about a medicine is KEPT in the library as a CANDIDATE (never eligible until reviewed)."""
     try:
-        facts = db_.lookup_facts(generic or name, lang, client) or (db_.lookup_facts(name, lang, client) if generic else None)
-    except Exception:  # noqa: BLE001
-        logger.info("medicine_answer_facts_skipped")
-    facts = safe_facts(facts)
-    spoken = voice(facts, name, symptom, _user_context(db, user_id), lang, client)
+        from backend.app.services.i5 import health_research_store as store
+
+        topic = " ".join((generic or name or "").split())
+        urls = list(getattr(facts, "urls", ()) or ())
+        if not topic or not urls:
+            return
+        from backend.app.services.i5.governed_medicine_info_eligibility import statement_passes_dose_gate
+
+        items = []
+        for kind, texts in (("uses", facts.uses), ("cautions", facts.cautions)):
+            for text in texts:
+                if not statement_passes_dose_gate(text):  # the same dose gate as the library lane: no amount / schedule / instruction is ever kept
+                    continue
+                items.append({"fact": f"{kind}: {text}", "source_url": urls[0], "title": topic, "observed_date": getattr(facts, "on_date", ""), "tier": 2})
+        store.store_findings(db, topic, lang, items, lane="medicine")
+    except Exception:  # noqa: BLE001 - optional enrichment; the answer must never break
+        logger.info("medicine_answer_store_skipped")
+
+
+def compose_sick(db: Any, user_id: int, name: str, generic: str, symptom: str, lang: str, *, client: Any = None, form: str = "") -> Reply:
+    """The whole «ill and wants to take it» answer (the 12 h follow-up sentence is added by the caller).
+
+    R-177 step C, LIBRARY FIRST: the reviewed library entry answers (voiced when the complaint fits, deterministic otherwise); the web search runs only
+    for a medicine the library does not know (or a topical product, whose registry text would be about the wrong formulation)."""
     from backend.app.services.medication_care import otc_knowledge
 
+    category = category_of(symptom)
     kind = otc_knowledge.form_kind(form)  # Codex P2, PR 293: oral food guidance only for a confirmed oral form; a topical product gets neither
-    entry = None
-    if facts is None and kind != "topical":  # R-176: no search result (the server's OpenAI egress is sometimes refused): Sedi's own knowledge of the common painkillers
-        entry = otc_knowledge.find(generic, name)
+    entry = otc_knowledge.find(generic, name) if kind != "topical" else None
+    facts = None
+    spoken = None
     if entry is not None:
-        body = kb_reply(entry, name, category, lang, symptom)
+        if entry.fits(category, sub_symptoms(category, symptom)):  # the voice only ever sees a confirmed fit (Codex P1 round 2, PR 293)
+            spoken = voice(facts_from_entry(entry, category, lang), name, symptom, _user_context(db, user_id), lang, client)
+        body = spoken or kb_reply(entry, name, category, lang, symptom)
     else:
+        try:
+            facts = db_.lookup_facts(generic or name, lang, client) or (db_.lookup_facts(name, lang, client) if generic else None)
+        except Exception:  # noqa: BLE001
+            logger.info("medicine_answer_facts_skipped")
+        facts = safe_facts(facts)
+        if facts is not None:
+            _store_web_facts(db, generic, name, lang, facts)
+        spoken = voice(facts, name, symptom, _user_context(db, user_id), lang, client)
         body = spoken or fallback(facts, name, category, lang, symptom)
     parts = [body["relation"], "\n".join(body["care"])]
     with_food = (entry.with_food if entry is not None else (facts is not None and facts.food == "with_food")) and kind == "oral"

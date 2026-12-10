@@ -74,14 +74,14 @@ def test_unknown_medicine_keeps_the_honest_fallback(offline):
     assert "پیدا نکردم" in r.text
 
 
-def test_search_result_still_wins_over_the_table(monkeypatch):
+def test_the_web_search_runs_only_for_a_medicine_the_library_does_not_know(monkeypatch):
     from backend.app.services.medication_care import drug_brief as d
 
     f = d.Facts(generic_name="x", drug_class="", uses=("headache",), cautions=(), food="", hosts=("a.com",), urls=("https://a.com/x",), two_source=False, on_date="2026-12-10")
     monkeypatch.setattr(ma.db_, "lookup_facts", lambda name, lang, client=None: f)
     monkeypatch.setattr(ma, "_voice_enabled", lambda: False)
     monkeypatch.setattr(ma, "_user_context", lambda db, uid: {})
-    r = ma.compose_sick(None, 1, "GELOPAIN 400", "Ibuprofen", "I have a headache", "en")
+    r = ma.compose_sick(None, 1, "Zorbitol 10", "Zorbitolum", "I have a headache", "en")
     assert r.searched and "According to what I found" in r.text
 
 
@@ -163,3 +163,47 @@ def test_searched_uses_are_also_matched_at_symptom_level():
 def test_symptom_level_fit_in_english_and_arabic(med, text, fits):
     cat = ma.category_of(text)
     assert kb.find(med).fits(cat, ma.sub_symptoms(cat, text)) is fits
+
+
+# ---- R-177 step C: library first ---------------------------------------------------------------------------------------------------------------------------
+def test_a_known_medicine_is_answered_from_the_library_without_any_web_search(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ma.db_, "lookup_facts", lambda name, lang, client=None: calls.append(name))
+    monkeypatch.setattr(ma, "_voice_enabled", lambda: False)
+    monkeypatch.setattr(ma, "_user_context", lambda db, uid: {})
+    r = ma.compose_sick(None, 1, "GELOPAIN 400", "Ibuprofen", "I have a headache", "en", form="tablet")
+    assert calls == [] and not r.searched and r.urls == () and "headache" in r.text
+
+
+def test_the_library_voice_only_sees_a_confirmed_fit(monkeypatch):
+    seen = []
+    monkeypatch.setattr(ma, "voice", lambda facts, *a, **k: seen.append(facts) or None)
+    monkeypatch.setattr(ma, "_user_context", lambda db, uid: {})
+    ma.compose_sick(None, 1, "Imodium", "Loperamide", "I have constipation", "en", form="capsule")
+    assert seen == []  # the opposite complaint never reaches the voice
+    ma.compose_sick(None, 1, "Imodium", "Loperamide", "I have diarrhoea", "en", form="capsule")
+    assert len(seen) == 1 and seen[0].generic_name == "loperamide" and seen[0].urls == () and any("diarrhoea" in u or "diarrhea" in u for u in seen[0].uses)
+
+
+def test_a_topical_form_goes_to_the_web_path_not_the_registry(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ma.db_, "lookup_facts", lambda name, lang, client=None: calls.append(name))
+    monkeypatch.setattr(ma, "_voice_enabled", lambda: False)
+    monkeypatch.setattr(ma, "_user_context", lambda db, uid: {})
+    ma.compose_sick(None, 1, "Voltaren", "Diclofenac", "back pain", "en", form="gel 1%")
+    assert calls == ["Diclofenac", "Voltaren"]
+
+
+def test_web_findings_are_stored_as_candidates_through_the_dose_gate(monkeypatch):
+    from backend.app.services.medication_care import drug_brief as d
+
+    stored = []
+    from backend.app.services.i5 import health_research_store as store
+
+    monkeypatch.setattr(store, "store_findings", lambda db, topic, lang, items, lane="health": stored.append((topic, lane, [i["fact"] for i in items])))
+    f = d.Facts(generic_name="x", drug_class="", uses=("headache", "take 2 tablets daily"), cautions=("stomach ulcer",), food="", hosts=("a.com",), urls=("https://a.com/x",), two_source=True, on_date="2026-12-10")
+    ma._store_web_facts(object(), "Zorbitolum", "Zorbitol", "en", f)
+    assert stored == [("Zorbitolum", "medicine", ["uses: headache", "cautions: stomach ulcer"])]
+    ma._store_web_facts(object(), "", "", "en", f)  # no topic: nothing
+    ma._store_web_facts(object(), "Zorbitolum", "Zorbitol", "en", d.Facts(uses=("headache",)))  # no url: nothing
+    assert len(stored) == 1
