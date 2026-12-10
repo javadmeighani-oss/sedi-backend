@@ -204,3 +204,13 @@ def test_the_structured_flagged_list_carries_the_test_and_its_sentence_for_the_a
     by = {f["name"]: f for f in out["flagged"]}
     assert by["LDL"]["test"] == "ldl" and by["LDL"]["what"] == sedi_copy.t("doc.test.ldl", lang)
     assert "test" not in by["Mystery marker"] and "what" not in by["Mystery marker"]  # an unknown name stays plain
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_the_lab_result_is_also_given_as_head_and_notes_for_the_card(no_history, lang):
+    out = hd.analyse(None, 1, LAB, attachment_id=None, language=lang, confirmed=False)
+    assert out["head"] and out["head"] in out["text"]
+    assert sedi_copy.t("doc.analysis.lab.see_doctor", lang) in out["notes"]
+    assert sedi_copy.t("doc.analysis.lab.saved_pending", lang) in out["notes"] and len(out["notes"]) == 3  # groups + doctor + saved
+    plain = hd.analyse(None, 1, {**LAB, "document_type": "prescription", "medications": ["A"]}, attachment_id=None, language=lang, confirmed=True)
+    assert plain["head"] == "" and plain["notes"] == []

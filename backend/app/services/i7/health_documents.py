@@ -157,6 +157,8 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
     flagged: list[dict[str, str]] = []
     trends: list[dict[str, Any]] = []
     domain_counts: dict[str, int] = {}
+    head_line = ""  # R-171 D2: the app draws the lab result as a card (head + rows + trends + notes) from these structured parts
+    note_lines: list[str] = []
     modality: Optional[str] = None
     t = sedi_copy.t
 
@@ -165,6 +167,7 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
         n = len(findings)
         if flagged:
             lines.append(t("doc.analysis.lab.head", lang, n=_show(n, lang), k=_show(len(flagged), lang)))
+            head_line = lines[-1]
             for f in flagged:
                 test_id = dd.match_test(f.get("name"))  # R-171 D1: what the test is about (known tests only; an unknown name keeps the plain line)
                 domain = dd.domain_of(test_id)
@@ -186,8 +189,10 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
                     f"{t('doc.domain.' + d, lang)} ({_show(c, lang)})" for d, c in domain_counts.items()
                 )
                 lines.append(t("doc.analysis.lab.groups", lang, groups=groups))
+                note_lines.append(lines[-1])
         else:
             lines.append(t("doc.analysis.lab.none_flagged", lang, n=_show(n, lang)))
+            head_line = lines[-1]
         trends = _trends(findings, _previous_docs(db, user_id, attachment_id), str(parsed.get("date") or ""))
         for tr in trends:
             lines.append(
@@ -204,7 +209,9 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
             )
         if flagged:
             lines.append(t("doc.analysis.lab.see_doctor", lang))
+            note_lines.append(lines[-1])
         lines.append(t("doc.analysis.lab.saved" if confirmed else "doc.analysis.lab.saved_pending", lang))
+        note_lines.append(lines[-1])
     elif doc_type in ("imaging", "report") and dd.modality_of(parsed):
         modality = dd.modality_of(parsed)  # R-171 D1: an imaging report - what it is + the conclusion exactly as printed; no reading of our own
         lines.append(t("doc.analysis.img.head", lang, modality=t(f"doc.modality.{modality}", lang)))
@@ -252,6 +259,8 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
         "trends": trends,
         "domains": [{"id": d, "count": c} for d, c in domain_counts.items()],
         "modality": modality or "",
+        "head": head_line,
+        "notes": note_lines,
         "text": "\n".join(lines),
     }
 
