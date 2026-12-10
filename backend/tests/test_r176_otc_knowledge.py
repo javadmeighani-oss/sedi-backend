@@ -216,3 +216,19 @@ def test_the_medicine_lane_keeps_every_distinct_fact_of_one_page_and_dedupes_rep
     b = store._dedupe_key("Zorbitolum", "https://a.com/x", "cautions: stomach ulcer")
     assert a != b and a == store._dedupe_key("Zorbitolum", "https://a.com/x#top", "  uses:  Headache ")
     assert store._dedupe_key("plank", "https://a.com/x") == store._dedupe_key("plank", "https://a.com/x", "")  # the other lanes keep their key
+
+
+@pytest.mark.parametrize("med,text,must,must_not", [
+    ("Dextromethorphan", "I have a cough", "cough", "fever"),
+    ("Cetirizine", "I have a runny nose", "runny nose", "fever"),
+    ("Paracetamol", "I have a fever", "fever", "cough"),
+    ("Loperamide", "I have diarrhoea", "diarrhoea", "constipation"),
+    ("Ibuprofen", "I have a headache", "headache", "your"),
+])
+def test_library_facts_hold_only_the_entrys_own_indication_for_the_confirmed_complaint(med, text, must, must_not):
+    cat = ma.category_of(text)
+    wanted = ma.sub_symptoms(cat, text)
+    entry = kb.find(med)
+    assert entry.fits(cat, wanted)
+    uses = " | ".join(ma.facts_from_entry(entry, cat, "en", wanted).uses).lower()
+    assert must in uses and must_not not in uses

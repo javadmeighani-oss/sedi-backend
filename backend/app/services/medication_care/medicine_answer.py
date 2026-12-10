@@ -45,7 +45,7 @@ _CATEGORIES = (
     ("allergy", r"آلرژی", r"حساسیت", r"عطسه", r"خارش", r"\ballerg", r"hay ?fever", r"sneez", r"\bitch", r"حساسية|عطاس|حكة"),
     ("bowel", r"اسهال", r"یبوست", r"\bdiarrh", r"\bconstipat", r"loose stool", r"إسهال|اسهال|إمساك"),
     ("sleep", r"بی ?خوابی", r"خوابم نمی ?برد", r"\binsomnia", r"can.?t sleep", r"trouble sleeping", r"أرق|لا أستطيع النوم"),
-    ("cold", r"\bتب\b", r"سرما", r"آنفلوانزا", r"گلو ?درد", r"آبریزش", r"سرفه", r"لرز", r"\bfever\b", r"\bcold\b", r"\bflu\b", r"sore throat", r"cough", r"chills", r"حمی", r"زکام", r"سعال"),
+    ("cold", r"\bتب\b", r"سرما", r"آنفلوانزا", r"گلو ?درد", r"آبریزش", r"سرفه", r"لرز", r"\bfever\b", r"\bcold\b", r"\bflu\b", r"sore throat", r"cough", r"chills", r"runny nose", r"stuffy nose", r"blocked nose", r"nasal congestion", r"حمی", r"زکام", r"سعال", r"سيلان الأنف|انسداد الأنف"),
     ("muscle", r"کمر", r"گردن", r"زانو", r"عضله", r"مفصل", r"کتف", r"پا ?درد", r"\bback\b", r"\bneck\b", r"\bknee\b", r"muscle", r"joint", r"عضل", r"مفصل", r"ظهر"),
 )
 _CATEGORY_RX = [(key, re.compile(_f("|".join(parts)), re.I)) for key, *parts in _CATEGORIES]
@@ -85,7 +85,7 @@ _SUB_TEXT = {
         "fever": r"\bتب\b|\bfever|حمی|حمى|chills|لرز|\bflu\b|آنفلوانزا",
         "cough": r"سرفه|cough|سعال",
         "throat": r"گلو ?درد|sore throat|\bthroat",
-        "runny": r"آبریزش|runny|رشح",
+        "runny": r"آبریزش|runny nose|stuffy nose|blocked nose|nasal congestion|رشح|سيلان الأنف|انسداد الأنف",
         "general": r"سرما|\bcold\b|زکام|\bflu\b|آنفلوانزا",
     },
 }
@@ -342,13 +342,39 @@ def safe_facts(facts: Any) -> Any:
                                drug_class=facts.drug_class if ok(facts.drug_class) else "")
 
 
-def facts_from_entry(entry: Any, category: str, lang: str) -> "db_.Facts":
+# plain indication words for the voice facts (NOT the catalog symptom lines, which are phrased about the user - «your headache», «your cold and fever symptoms»)
+_Z = "\u200c"
+_PLAIN_CATEGORY = {
+    "headache": {"fa": "سردرد", "ar": "الصداع", "en": "headache"},
+    "tooth": {"fa": f"دندان{_Z}درد", "ar": "ألم الأسنان", "en": "toothache"},
+    "period": {"fa": f"درد قاعدگی", "ar": "ألم الدورة الشهرية", "en": "period pain"},
+    "stomach": {"fa": f"ناراحتی معده", "ar": "اضطراب المعدة", "en": "stomach upset"},
+    "allergy": {"fa": f"آلرژی", "ar": "الحساسية", "en": "allergy symptoms"},
+    "sleep": {"fa": f"بی{_Z}خوابی", "ar": "الأرق", "en": "trouble sleeping"},
+    "muscle": {"fa": f"درد عضله و مفصل", "ar": "آلام العضلات والمفاصل", "en": "muscle and joint pain"},
+}
+_PLAIN_SUB = {
+    "diarrhoea": {"fa": "اسهال", "ar": "الإسهال", "en": "diarrhoea"},
+    "constipation": {"fa": "یبوست", "ar": "الإمساك", "en": "constipation"},
+    "fever": {"fa": "تب", "ar": "الحمى", "en": "fever"},
+    "cough": {"fa": "سرفه", "ar": "السعال", "en": "cough"},
+    "throat": {"fa": f"گلو{_Z}درد", "ar": "التهاب الحلق", "en": "sore throat"},
+    "runny": {"fa": "آبریزش بینی", "ar": "سيلان الأنف", "en": "runny nose"},
+    "general": {"fa": f"سرما{_Z}خوردگی", "ar": "نزلات البرد", "en": "the common cold"},
+}
+
+
+def facts_from_entry(entry: Any, category: str, lang: str, wanted: frozenset = frozenset()) -> "db_.Facts":
     """R-177 step C: the reviewed library entry in the SAME shape as a web search result, so the voice layer (and its validator) work unchanged.
-    ``uses`` carries what the medicine is and - only because the caller confirmed the fit - the user's own complaint."""
-    symptom = sedi_copy.t(f"medpack.symptom.{category}", lang) if category != "general" else ""
-    uses = tuple(u for u in (entry.text("what", lang), symptom) if u)
-    return db_.Facts(generic_name=entry.key, drug_class="", uses=uses, cautions=(entry.text("care", lang),), food="with_food" if entry.with_food else "any",
-                     hosts=(), urls=(), two_source=False, on_date=date.today().isoformat())
+    ``uses`` holds only the entry's OWN indications for the confirmed complaint (Codex P2, PR 295: never the user's broad category label)."""
+    uses = [entry.text("what", lang)]
+    allowed = entry.subs.get(category)
+    if allowed:
+        uses += [_PLAIN_SUB[k].get(lang) or _PLAIN_SUB[k]["en"] for k in allowed if k in wanted and k in _PLAIN_SUB]
+    elif category in _PLAIN_CATEGORY and category in entry.suits:
+        uses.append(_PLAIN_CATEGORY[category].get(lang) or _PLAIN_CATEGORY[category]["en"])
+    return db_.Facts(generic_name=entry.key, drug_class="", uses=tuple(u for u in uses if u), cautions=(entry.text("care", lang),),
+                     food="with_food" if entry.with_food else "any", hosts=(), urls=(), two_source=False, on_date=date.today().isoformat())
 
 
 def _store_web_facts(db: Any, generic: str, name: str, lang: str, facts: Any) -> None:
@@ -386,8 +412,9 @@ def compose_sick(db: Any, user_id: int, name: str, generic: str, symptom: str, l
     facts = None
     spoken = None
     if entry is not None:
-        if entry.fits(category, sub_symptoms(category, symptom)):  # the voice only ever sees a confirmed fit (Codex P1 round 2, PR 293)
-            spoken = voice(facts_from_entry(entry, category, lang), name, symptom, _user_context(db, user_id), lang, client)
+        wanted = sub_symptoms(category, symptom)
+        if entry.fits(category, wanted):  # the voice only ever sees a confirmed fit (Codex P1 round 2, PR 293)
+            spoken = voice(facts_from_entry(entry, category, lang, wanted), name, symptom, _user_context(db, user_id), lang, client)
         body = spoken or kb_reply(entry, name, category, lang, symptom)
     else:
         try:
