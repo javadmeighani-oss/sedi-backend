@@ -59,3 +59,24 @@ def test_wrap_is_idempotent_and_install_patches_the_sdk():
 
     assert getattr(Responses.create, rr._MARK, False) and getattr(Transcriptions.create, rr._MARK, False)
     assert rr.wrap(Responses.create) is Responses.create
+
+
+def test_retries_ask_on_a_fresh_connection_when_fresh_is_on():
+    """R-176: from the 2nd try the request carries Connection: close so the next try cannot ride the refused kept-alive connection."""
+    seen = []
+
+    def fn(**kw):
+        seen.append(dict(kw.get("extra_headers") or {}))
+        if len(seen) < 3:
+            raise _refusal()
+        return "ok"
+
+    assert rr.wrap(fn, sleep=lambda s: None, fresh=True)(extra_headers={"X-A": "1"}) == "ok"
+    assert seen[0] == {"X-A": "1"} and seen[1] == {"X-A": "1", "Connection": "close"} and seen[2]["Connection"] == "close"
+
+
+def test_five_attempts_in_total():
+    fn, st = _flaky(99, _refusal())
+    with pytest.raises(openai.PermissionDeniedError):
+        rr.wrap(fn, sleep=lambda s: None)()
+    assert st["n"] == 5

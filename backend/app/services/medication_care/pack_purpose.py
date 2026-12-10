@@ -102,8 +102,9 @@ def packs(db: Any, user_id: int) -> list[dict[str, str]]:
         head = re.split(r"\s*\[|,\s", item, maxsplit=1)[0].strip()
         m = re.match(r"^(.*?)\s*\(([^)]*)\)\s*$", head)
         name, generic = (m.group(1).strip(), m.group(2).strip()) if m else (head, "")
+        tail = re.split(r"\s*\[", item.split(", ", 1)[1], maxsplit=1)[0].strip() if ", " in item else ""  # «strength form» printed on the pack
         if name:
-            out.append({"name": name, "generic": generic})
+            out.append({"name": name, "generic": generic, "form": tail})
     return out
 
 
@@ -178,11 +179,11 @@ def _join(items: list[str], lang: str) -> str:
 
 
 def _ask_purpose(db: Any, uid: int, pack: dict, lang: str) -> str:
-    _write_draft(db, uid, {"step": "purpose", "name": pack["name"], "generic": pack.get("generic", "")})
+    _write_draft(db, uid, {"step": "purpose", "name": pack["name"], "generic": pack.get("generic", ""), "form": pack.get("form", "")})
     return sedi_copy.t("medpack.ask.purpose", lang, name=pack["name"])
 
 
-def open_purpose(db: Any, user_id: Optional[int], name: str, generic: str = "") -> None:
+def open_purpose(db: Any, user_id: Optional[int], name: str, generic: str = "", form: str = "") -> None:
     """The pack card was just shown: its question is now open (I6 draft, 24 h), so the user's next sentence is read as the answer."""
     if db is not None and user_id and (name or "").strip():
         running = _read_draft(db, int(user_id))
@@ -190,16 +191,19 @@ def open_purpose(db: Any, user_id: Optional[int], name: str, generic: str = "") 
                 and am.norm(str(running.get("name") or "")) == am.norm(name)):  # Codex P2, PR 290: re-reading the SAME pack never overwrites a RUNNING question;
             return  # a NEW pack (another name) replaces the old draft, so «I take it» can never start the previous medicine
         # phone test 2026-12-10: a finished answer (status / detail, kept 48 h for the outcome) must NOT swallow the new photo - the card asks its purpose again
-        _write_draft(db, int(user_id), {"step": "purpose", "name": " ".join(name.split()), "generic": " ".join((generic or "").split())})
+        draft = {"step": "purpose", "name": " ".join(name.split()), "generic": " ".join((generic or "").split())}
+        if (form or "").strip():
+            draft["form"] = " ".join(form.split())  # the printed «strength form» decides whether the with-food guidance may be said (Codex P2, PR 293)
+        _write_draft(db, int(user_id), draft)
 
 
 def _start_take(db: Any, uid: int, pack: dict, lang: str) -> str:
-    _write_draft(db, uid, {"step": "take", "name": pack["name"], "generic": pack.get("generic", "")})
+    _write_draft(db, uid, {"step": "take", "name": pack["name"], "generic": pack.get("generic", ""), "form": pack.get("form", "")})
     return sedi_copy.t("medpack.take.ask", lang, name=pack["name"])
 
 
 def _start_sick(db: Any, uid: int, pack: dict, lang: str, said: str = "") -> Optional[str]:
-    draft = {"step": "sick", "name": pack["name"], "generic": pack.get("generic", "")}
+    draft = {"step": "sick", "name": pack["name"], "generic": pack.get("generic", ""), "form": pack.get("form", "")}
     from backend.app.services.medication_care import medicine_answer as ma
 
     if said and ma.category_of(said) != "general":  # R-066 / R-174: the symptom is already in the sentence («my head hurts and I want to take this») - no second question
@@ -271,7 +275,7 @@ def _sick_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Option
 
     _clear_draft(db, uid)
     _record_use(db, uid, f"{name}: sick, wants to take it ({_reason_of(text) or '-'}) [{_today(db, uid).isoformat()}]")
-    answer = ma.compose_sick(db, uid, name, str(draft.get("generic") or ""), text, lang)  # R-174: the symptom understood in relation to THIS medicine
+    answer = ma.compose_sick(db, uid, name, str(draft.get("generic") or ""), text, lang, form=str(draft.get("form") or ""))  # R-174: the symptom understood in relation to THIS medicine
     if answer.urls:
         ma.remember_sources(db, uid, name, answer.urls)
     parts = [answer.text]
@@ -348,7 +352,7 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
             if step == "purpose":
                 purpose = purpose_of(msg)
                 _clear_draft(db, uid)
-                pack = {"name": str(draft["name"]), "generic": str(draft.get("generic") or "")}
+                pack = {"name": str(draft["name"]), "generic": str(draft.get("generic") or ""), "form": str(draft.get("form") or "")}
                 if purpose == "take":
                     return _start_take(db, uid, pack, lang)
                 if purpose == "sick":

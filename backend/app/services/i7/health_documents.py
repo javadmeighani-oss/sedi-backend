@@ -267,7 +267,7 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
         try:
             from backend.app.services.medication_care import pack_purpose as _pp
 
-            _pp.open_purpose(db, user_id, pack["name"], pack.get("generic", ""))  # Codex P1, PR 290: the card's question is open, so «I take it» / «I am ill» answers it without repeating the name
+            _pp.open_purpose(db, user_id, pack["name"], pack.get("generic", ""), f"{pack.get('strength', '')} {pack.get('form', '')}".strip())  # Codex P1, PR 290: the card's question is open, so «I take it» / «I am ill» answers it without repeating the name
         except Exception:  # noqa: BLE001
             logger.info("pack_purpose_open_failed")
         details = rv.details_of(parsed)  # the ONE medicine, like a prescription row (no checks: a pack is not a prescription)

@@ -37,10 +37,14 @@ _f = am._f
 
 # ---- the symptom category, from the user's OWN words (never from the bare word «pain») -----------------------------------------------------------------------
 _CATEGORIES = (
-    ("headache", r"سر(?:م|ت|ش)? ?درد", r"میگرن", r"headache", r"migraine", r"صداع", r"شقيقة|شقیقه"),
+    ("headache", r"سر(?:م|ت|ش)? ?درد", r"میگرن", r"headache", r"migraine", r"\bhead\b[^.?!]{0,14}(?:hurt|ach|pain|pound|throb|split)", r"صداع", r"شقيقة|شقیقه",
+                 r"(?:الرأس|رأسي|راسي)[^.؟!]{0,14}(?:يؤلم|ألم|وجع|يوجع)", r"(?:ألم|وجع) (?:في )?(?:ال)?رأس"),
     ("tooth", r"دندان", r"toothache", r"\btooth\b", r"اسنان|ضرس"),
     ("period", r"پریود", r"قاعدگی", r"\bperiod\b", r"menstrual", r"حیض|الدورة الشهرية|دورة"),
     ("stomach", r"معده", r"دل ?درد", r"تهوع", r"سوزش سر ?دل", r"stomach", r"nausea", r"heartburn", r"معدة|غثيان"),
+    ("allergy", r"آلرژی", r"حساسیت", r"عطسه", r"خارش", r"\ballerg", r"hay ?fever", r"sneez", r"\bitch", r"حساسية|عطاس|حكة"),
+    ("bowel", r"اسهال", r"یبوست", r"\bdiarrh", r"\bconstipat", r"loose stool", r"إسهال|اسهال|إمساك"),
+    ("sleep", r"بی ?خوابی", r"خوابم نمی ?برد", r"\binsomnia", r"can.?t sleep", r"trouble sleeping", r"أرق|لا أستطيع النوم"),
     ("cold", r"\bتب\b", r"سرما", r"آنفلوانزا", r"گلو ?درد", r"آبریزش", r"سرفه", r"لرز", r"\bfever\b", r"\bcold\b", r"\bflu\b", r"sore throat", r"cough", r"chills", r"حمی", r"زکام", r"سعال"),
     ("muscle", r"کمر", r"گردن", r"زانو", r"عضله", r"مفصل", r"کتف", r"پا ?درد", r"\bback\b", r"\bneck\b", r"\bknee\b", r"muscle", r"joint", r"عضل", r"مفصل", r"ظهر"),
 )
@@ -52,6 +56,9 @@ _USE_WORDS = {
     "period": r"قاعدگی|پریود|menstrual|period|حیض",
     "stomach": r"معده|تهوع|سوزش\s+معده|stomach|nausea|heartburn|acid\s+reflux|معدة|غثيان",
     "cold": r"تب|سرما|آنفلوانزا|گلو|سرفه|fever|cold|flu|throat|cough|حمی|زکام",
+    "allergy": r"آلرژی|حساسیت|عطسه|خارش|allerg|hay fever|sneez|itch|حساسية|عطاس",
+    "bowel": r"اسهال|یبوست|diarrh?oea|diarrhea|constipation|constipated|bowel|إسهال|إمساك",
+    "sleep": r"خواب|insomnia|sleep|أرق|نوم",
     "muscle": r"عضله|مفصل|کمر|muscle|joint|back|arthritis|عضل|مفصل",
 }
 
@@ -68,6 +75,36 @@ def _bounded(pattern: str) -> str:
 
 
 _USE_RX = {k: re.compile(_bounded(_f(v)), re.I) for k, v in _USE_WORDS.items()}
+
+
+# Codex P1 round 2, PR 293: SYMPTOM-level distinctions inside a broad category - «constipation» must never be answered with the anti-diarrhoeal's «commonly used
+# for», nor a fever-only complaint with a cough suppressant. A medicine fits only when it is used for the user's own sub-symptom.
+_SUB_TEXT = {
+    "bowel": {"diarrhoea": r"اسهال|diarrh?oea|diarrhea|loose stools?|إسهال", "constipation": r"یبوست|constipation|constipated|إمساك"},
+    "cold": {
+        "fever": r"\bتب\b|\bfever|حمی|حمى|chills|لرز|\bflu\b|آنفلوانزا",
+        "cough": r"سرفه|cough|سعال",
+        "throat": r"گلو ?درد|sore throat|\bthroat",
+        "runny": r"آبریزش|runny|رشح",
+        "general": r"سرما|\bcold\b|زکام|\bflu\b|آنفلوانزا",
+    },
+}
+# the same distinctions read inside a searched medicine's «uses» (a general cold accepts fever / throat relief)
+_SUB_USES = {
+    "bowel": {"diarrhoea": r"اسهال|diarrh?oea|diarrhea|إسهال", "constipation": r"یبوست|constipation|constipated|laxatives?|ملین|إمساك"},
+    "cold": {
+        "fever": r"تب|fever|حمی|حمى", "cough": r"سرفه|cough|سعال", "throat": r"گلو|throat",
+        "runny": r"آبریزش|runny|رشح", "general": r"سرما|آنفلوانزا|زکام|\bcold\b|\bflu\b|fever|throat|تب|گلو",
+    },
+}
+_SUB_TEXT_RX = {c: {k: re.compile(_bounded(_f(v)), re.I) for k, v in d.items()} for c, d in _SUB_TEXT.items()}
+_SUB_USES_RX = {c: {k: re.compile(_bounded(_f(v)), re.I) for k, v in d.items()} for c, d in _SUB_USES.items()}
+
+
+def sub_symptoms(category: str, text: str) -> frozenset:
+    """Which specific complaint(s) inside the category the user named (empty for a category without distinctions)."""
+    t = am.norm(text or "")
+    return frozenset(k for k, rx in _SUB_TEXT_RX.get(category, {}).items() if rx.search(t))
 
 
 def category_of(text: str) -> str:
@@ -257,14 +294,27 @@ def _join(items: list[str], lang: str) -> str:
     return ("، " if lang in ("fa", "ar") else ", ").join(items)
 
 
-def fallback(facts: Optional["db_.Facts"], name: str, category: str, lang: str) -> dict[str, Any]:
+def fallback(facts: Optional["db_.Facts"], name: str, category: str, lang: str, text: str = "") -> dict[str, Any]:
     symptom = sedi_copy.t(f"medpack.symptom.{category}", lang)
     if facts is None:
         relation = sedi_copy.t("medpack.rel.unknown", lang, name=name, symptom=symptom)
     else:
         uses = _join(list(facts.uses[:4]), lang)
         among = category in _USE_RX and any(_USE_RX[category].search(am.norm(u)) for u in facts.uses)
+        want = sub_symptoms(category, text)
+        if among and want and category in _SUB_USES_RX:
+            among = any(_SUB_USES_RX[category][k].search(am.norm(u)) for k in want if k in _SUB_USES_RX[category] for u in facts.uses)
         relation = sedi_copy.t("medpack.rel.match" if among else "medpack.rel.other", lang, name=name, symptom=symptom, uses=uses)
+    return {"relation": relation, "care": [sedi_copy.t(f"medpack.care.{category}", lang)], "question": sedi_copy.t(f"medpack.q.{category}", lang)}
+
+
+def kb_reply(entry: Any, name: str, category: str, lang: str, text: str = "") -> dict[str, Any]:
+    """R-176: Sedi's own knowledge of the common painkillers (no search needed): what it is, whether the symptom is among its usual uses, with food or not,
+    who must check first. Same body shape as ``fallback`` so the rest of the answer is shared."""
+    symptom = sedi_copy.t(f"medpack.symptom.{category}", lang)
+    what = entry.text("what", lang)
+    fit = entry.fits(category, sub_symptoms(category, text))
+    relation = sedi_copy.t("medpack.kb.fit" if fit else "medpack.kb.nofit", lang, name=name, what=what, symptom=symptom)
     return {"relation": relation, "care": [sedi_copy.t(f"medpack.care.{category}", lang)], "question": sedi_copy.t(f"medpack.q.{category}", lang)}
 
 
@@ -292,7 +342,7 @@ def safe_facts(facts: Any) -> Any:
                                drug_class=facts.drug_class if ok(facts.drug_class) else "")
 
 
-def compose_sick(db: Any, user_id: int, name: str, generic: str, symptom: str, lang: str, *, client: Any = None) -> Reply:
+def compose_sick(db: Any, user_id: int, name: str, generic: str, symptom: str, lang: str, *, client: Any = None, form: str = "") -> Reply:
     """The whole «ill and wants to take it» answer (the 12 h follow-up sentence is added by the caller)."""
     category = category_of(symptom)
     facts = None
@@ -302,13 +352,22 @@ def compose_sick(db: Any, user_id: int, name: str, generic: str, symptom: str, l
         logger.info("medicine_answer_facts_skipped")
     facts = safe_facts(facts)
     spoken = voice(facts, name, symptom, _user_context(db, user_id), lang, client)
-    body = spoken or fallback(facts, name, category, lang)
-    parts = [body["relation"], "\n".join(body["care"])]
-    if facts is not None and facts.food == "with_food":
-        parts.append(sedi_copy.t("medpack.label.food", lang, name=name))
+    from backend.app.services.medication_care import otc_knowledge
+
+    kind = otc_knowledge.form_kind(form)  # Codex P2, PR 293: oral food guidance only for a confirmed oral form; a topical product gets neither
+    entry = None
+    if facts is None and kind != "topical":  # R-176: no search result (the server's OpenAI egress is sometimes refused): Sedi's own knowledge of the common painkillers
+        entry = otc_knowledge.find(generic, name)
+    if entry is not None:
+        body = kb_reply(entry, name, category, lang, symptom)
     else:
-        parts.append(sedi_copy.t("medpack.label.plain", lang, name=name))
-    if facts is not None and facts.cautions:
+        body = spoken or fallback(facts, name, category, lang, symptom)
+    parts = [body["relation"], "\n".join(body["care"])]
+    with_food = (entry.with_food if entry is not None else (facts is not None and facts.food == "with_food")) and kind == "oral"
+    parts.append(sedi_copy.t("medpack.label.food" if with_food else "medpack.label.plain", lang, name=name))
+    if entry is not None:
+        parts.append(sedi_copy.t("medpack.cautions", lang, cautions=entry.text("care", lang)))
+    elif facts is not None and facts.cautions:
         parts.append(sedi_copy.t("medpack.cautions", lang, cautions=_join(list(facts.cautions[:4]), lang)))
     parts.append(sedi_copy.t("medpack.doctor", lang))
     parts.append(body["question"])
