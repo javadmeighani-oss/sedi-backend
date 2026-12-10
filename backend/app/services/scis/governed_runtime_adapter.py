@@ -91,8 +91,12 @@ def filter_scis_evidence_for_governed_boundary(
     *,
     language: Optional[str],
     authorized_ku_ids: Optional[set[int]],
+    domain: Optional[str] = None,
 ) -> List[Any]:
     """Shared language/concept boundary for SCIS evidence.
+
+    R-177 step B (Codex P2, PR 294): medicine-lane units (medicine_information / dietary_supplements / herbal_products) are dropped here unless the caller
+    names a medicine domain, so EVERY SCIS consumer is covered by the one choke point.
 
     authorized_ku_ids is None when no verified concept authority exists:
     keep the historical same-language gate (KU language or evidence language).
@@ -116,6 +120,10 @@ def filter_scis_evidence_for_governed_boundary(
         if ku is None:
             continue
         ku_id = int(ev.knowledge_unit_id)
+        from backend.app.services.i5.governed_medicine_info_eligibility import excluded_from_general_retrieval
+
+        if excluded_from_general_retrieval(str(ku.domain), domain):
+            continue
         if authorized_ku_ids is not None:
             if ku_id not in authorized_ku_ids:
                 continue
@@ -142,6 +150,7 @@ def _map_evidence_to_items(
         evidence,
         language=language,
         authorized_ku_ids=authorized_ku_ids,
+        domain=domain,
     )
     ku_ids = [e.knowledge_unit_id for e in evidence if e.knowledge_unit_id is not None]
     units: dict[int, Any] = {}
@@ -158,6 +167,10 @@ def _map_evidence_to_items(
         if ku is None:
             continue
         if domain and str(ku.domain) != domain:
+            continue
+        from backend.app.services.i5.governed_medicine_info_eligibility import excluded_from_general_retrieval
+
+        if excluded_from_general_retrieval(str(ku.domain), domain):  # R-177 step B (Codex P2, PR 294): the medicine lane is read only by a caller naming its domain
             continue
         if evaluate_knowledge_unit_eligibility(ku) != KnowledgeUnitRuntimeEligibility.ELIGIBLE:
             continue

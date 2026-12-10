@@ -174,3 +174,45 @@ def test_the_general_low_risk_path_stays_blind_to_the_medicine_domains():
 ])
 def test_general_retrieval_exclusion(ku_domain, flt, hidden):
     assert lane.excluded_from_general_retrieval(ku_domain, flt) is hidden
+
+
+# ---- Codex round 1, PR 294 ---------------------------------------------------------------------------------------------------------------------------
+MORE_DIRTY = [
+    "Swallow tablets whole.", "Take ibuprofen with a glass of water.", "Stop metformin if you become dehydrated.", "Chew the tablet well.",
+    "You should take it at the same time each day.", "Use a spacer with the inhaler.", "Tell your doctor before you start.", "Keep it out of reach of children.",
+    "Avoid alcohol while using it.", "Ask a pharmacist for advice.", "It can be taken with other painkillers.", "Stop it if a rash appears.",
+]
+
+
+@pytest.mark.parametrize("text", MORE_DIRTY)
+def test_administration_and_advice_sentences_never_pass(text):
+    assert not lane.statement_passes_dose_gate(text)
+
+
+def test_descriptive_leaflet_sentences_still_pass_after_the_stronger_gate():
+    for text in CLEAN + ["It can irritate the stomach lining in some people.", "Antihistamines block the effect of histamine, a chemical released during an allergic reaction.",
+                         "Probiotics are live bacteria that are similar to those found naturally in the gut."]:
+        assert lane.statement_passes_dose_gate(text), text
+
+
+def test_the_scis_boundary_filter_drops_medicine_units_unless_the_caller_names_a_medicine_domain():
+    from backend.app.services.scis import governed_runtime_adapter as gra
+
+    ev = [SimpleNamespace(knowledge_unit_id=1, language="en"), SimpleNamespace(knowledge_unit_id=2, language="en")]
+    units = {1: SimpleNamespace(id=1, domain="medicine_information", language="en"), 2: SimpleNamespace(id=2, domain="nutrition", language="en")}
+
+    class _Q:
+        def filter(self, *a, **k):
+            return self
+
+        def all(self):
+            return list(units.values())
+
+    db = SimpleNamespace(query=lambda *_a, **_k: _Q())
+    assert [e.knowledge_unit_id for e in gra.filter_scis_evidence_for_governed_boundary(db, ev, language="en", authorized_ku_ids=None)] == [2]
+    assert [e.knowledge_unit_id for e in gra.filter_scis_evidence_for_governed_boundary(db, ev, language="en", authorized_ku_ids=None, domain="nutrition")] == [2]
+    assert [e.knowledge_unit_id for e in gra.filter_scis_evidence_for_governed_boundary(db, ev, language="en", authorized_ku_ids=None, domain="medicine_information")] == [1, 2]
+
+
+def test_is_used_to_treat_is_descriptive_and_passes():
+    assert lane.statement_passes_dose_gate("Ibuprofen is used to relieve pain and reduce a high temperature. The results are mixed.")

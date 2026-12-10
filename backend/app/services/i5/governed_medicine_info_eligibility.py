@@ -34,11 +34,14 @@ _DOSE_GATE = re.compile(
     r"\b(?:once|twice|thrice)\b|\b(?:two|three|four|five|six|several|few)\s+times\b|\bdaily\b|\bnightly\b|\bhourly\b|\bweekly\b|"
     r"\bevery\s+(?:\d+|\w+)\s*(?:to\s+\d+\s*)?(?:hours?|days?|weeks?|months?|minutes?)\b|\bevery\s+(?:day|night|morning|evening|week)\b|\b(?:per|a)\s+(?:day|night|week)\b|"
     r"\bat\s+bed\s?time\b|\bbefore\s+bed\b|\bin\s+the\s+(?:morning|evening)\b|\bwith\s+(?:a\s+)?(?:meal|meals|breakfast|dinner)\b|"
-    # how to take / use
-    r"\b(?:take|taking|takes|swallow|chew|dissolve|apply|inhale|inject|insert|give|giving)\s+(?:it|them|this|one|the|your|a|an|with|after|before|on|at|by|up)\b|"
+    # how to take / use: any instruction verb at the start of a sentence, after a modal, or followed by a medicine object (Codex P2, PR 294)
+    r"(?:^|[.!?;:]\s+)(?:please\s+|always\s+|also\s+|then\s+)?(?:take|swallow|chew|dissolve|apply|inhale|inject|insert|give|use|stop|start|skip|increase|reduce|double|switch|drink|rinse|spray|put|wash|measure|shake|crush|cut|break|try|avoid|make\s+sure|check|ask|tell|speak|talk|call|contact|see|keep|store|read|follow|carry|finish|continue|wait|remove|take\s+out)\b|"
+    r"\b(?:should|must|need\s+to|needs\s+to|have\s+to|ought\s+to|can|could|may|might|will|shall|would)\s+(?:also\s+|usually\s+|normally\s+|then\s+)?(?:take|swallow|chew|dissolve|apply|inhale|inject|insert|give|use|stop|start|skip|increase|reduce|double|switch|drink|rinse|spray|crush|break)\b|"
+    r"\b(?:take|taking|takes|swallow|swallowing|chew|dissolve|apply|applying|inhale|inject|insert|give|giving)\b[^.?!;]{0,60}\b(?:whole|tablets?|capsules?|pills?|syrup|cream|gel|ointment|patch|inhaler|water|food|meal|milk|juice|medicine|medicines|medication)\b|"
     r"\b(?:with|after|before)\s+(?:food|water|milk)\b|\bon\s+an\s+empty\s+stomach\b|"
+    r"\b(?:be|is|are|been|being|get|gets)\s+(?:taken|swallowed|chewed|given|applied|inhaled|injected|dissolved|inserted|stopped|started|crushed)\b|"
     # start / stop / change / combine
-    r"\b(?:stop|stopping|start|starting|increase|increasing|reduce|reducing|double|doubling|skip|skipping|switch|switching)\s+(?:taking|it|your|the|using|this|medicine|medicines)\b|"
+    r"\b(?:stop|stopping|start|starting|increase|increasing|reduce|reducing|double|doubling|skip|skipping|switch|switching)\b[^.?!;]{0,40}\b(?:taking|it|your|the|using|this|medicine|medicines|medication|treatment|dose|doses|tablets?|capsules?|[a-z]+(?:ine|ol|in|en|ide|ate|one|pril|sartan|statin|azole|mycin|cillin))\b|"
     r"\b(?:do\s+not|don't|never)\s+(?:take|use|stop|give|drink|mix)\b|"
     # emergency numbers, links, contact routes
     r"\b(?:999|111|911|112|115)\b|https?://|www\.|"
