@@ -18,9 +18,11 @@ from typing import Any, Optional
 from sqlalchemy.orm import Session
 
 from backend.app import models, sedi_copy
+from backend.app.services.i7 import document_domains as dd
 
 MAX_LAB_FACT_ITEMS = 20
 MAX_MEDS = 15
+MAX_IMAGING = 6
 MAX_TREND_LINES = 6
 MAX_FLAG_LINES = 8
 _PREV_DOCS = 12
@@ -87,6 +89,9 @@ def _previous_docs(db: Session, user_id: int, exclude_id: Optional[int]) -> list
                 "type": data.get("document_type"),
                 "findings": [f for f in (data.get("findings") or []) if isinstance(f, dict)],
                 "medications": [str(m) for m in (data.get("medications") or []) if str(m).strip()],
+                "modality": str(data.get("modality") or ""),
+                "impression": str(data.get("impression") or ""),
+                "summary": str(data.get("summary") or ""),
             }
         )
     return _by_date_desc(out)[:_PREV_DOCS]
@@ -137,6 +142,11 @@ def _trends(current: list[dict[str, Any]], previous: list[dict[str, Any]], curre
     return out
 
 
+def _what(finding: dict[str, Any], lang: str) -> dict[str, str]:
+    test_id = dd.match_test(finding.get("name"))
+    return {"test": test_id, "what": sedi_copy.t(f"doc.test.{test_id}", lang)} if test_id else {}
+
+
 def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id: Optional[int], language: str, confirmed: bool) -> dict[str, Any]:
     """Deterministic plain-words analysis of one read document (never raises past the caller's guard)."""
     lang = _lang(language)
@@ -146,6 +156,10 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
     lines: list[str] = []
     flagged: list[dict[str, str]] = []
     trends: list[dict[str, Any]] = []
+    domain_counts: dict[str, int] = {}
+    head_line = ""  # R-171 D2: the app draws the lab result as a card (head + rows + trends + notes) from these structured parts
+    note_lines: list[str] = []
+    modality: Optional[str] = None
     t = sedi_copy.t
 
     if doc_type == "lab_result" and findings:
@@ -153,19 +167,32 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
         n = len(findings)
         if flagged:
             lines.append(t("doc.analysis.lab.head", lang, n=_show(n, lang), k=_show(len(flagged), lang)))
+            head_line = lines[-1]
             for f in flagged:
+                test_id = dd.match_test(f.get("name"))  # R-171 D1: what the test is about (known tests only; an unknown name keeps the plain line)
+                domain = dd.domain_of(test_id)
+                if domain:
+                    domain_counts[domain] = domain_counts.get(domain, 0) + 1
                 lines.append(
                     t(
-                        "doc.analysis.lab.flag_line",
+                        "doc.analysis.lab.flag_line_what" if test_id else "doc.analysis.lab.flag_line",
                         lang,
                         name=str(f.get("name")),
                         value=_show(f.get("value"), lang),
                         unit=str(f.get("unit") or ""),
                         dir=t(f"doc.analysis.dir.{f.get('flag')}", lang),
+                        **({"what": t(f"doc.test.{test_id}", lang)} if test_id else {}),
                     ).replace("  ", " ")
                 )
+            if domain_counts:
+                groups = ("، " if lang in ("fa", "ar") else ", ").join(
+                    f"{t('doc.domain.' + d, lang)} ({_show(c, lang)})" for d, c in domain_counts.items()
+                )
+                lines.append(t("doc.analysis.lab.groups", lang, groups=groups))
+                note_lines.append(lines[-1])
         else:
             lines.append(t("doc.analysis.lab.none_flagged", lang, n=_show(n, lang)))
+            head_line = lines[-1]
         trends = _trends(findings, _previous_docs(db, user_id, attachment_id), str(parsed.get("date") or ""))
         for tr in trends:
             lines.append(
@@ -180,7 +207,19 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
                     date=_show(tr["date"], lang),
                 ).replace("  ", " ")
             )
+        if flagged:
+            lines.append(t("doc.analysis.lab.see_doctor", lang))
+            note_lines.append(lines[-1])
         lines.append(t("doc.analysis.lab.saved" if confirmed else "doc.analysis.lab.saved_pending", lang))
+        note_lines.append(lines[-1])
+    elif doc_type in ("imaging", "report") and dd.modality_of(parsed):
+        modality = dd.modality_of(parsed)  # R-171 D1: an imaging report - what it is + the conclusion exactly as printed; no reading of our own
+        lines.append(t("doc.analysis.img.head", lang, modality=t(f"doc.modality.{modality}", lang)))
+        impression = " ".join(str(parsed.get("impression") or "").split())[:400]
+        if impression:
+            lines.append(t("doc.analysis.img.impression", lang, impression=impression))
+        lines.append(t("doc.analysis.img.see_doctor", lang))
+        lines.append(t("doc.analysis.img.saved" if confirmed else "doc.analysis.img.saved_pending", lang))
     elif meds:
         names = "، ".join(meds[:MAX_MEDS]) if lang in ("fa", "ar") else ", ".join(meds[:MAX_MEDS])
         lines.append(t("doc.analysis.rx", lang, n=_show(len(meds), lang), names=names))
@@ -212,8 +251,16 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
     return {
         "suggestions": suggestions,
         "document_type": doc_type,
-        "flagged": [{"name": str(f.get("name")), "value": str(f.get("value")), "unit": str(f.get("unit") or ""), "flag": f.get("flag")} for f in flagged],
+        "flagged": [
+            {"name": str(f.get("name")), "value": str(f.get("value")), "unit": str(f.get("unit") or ""), "flag": f.get("flag"),
+             **_what(f, lang)}  # R-171 D2: the structured card shows the same «what this test is about» sentence (known tests only)
+            for f in flagged
+        ],
         "trends": trends,
+        "domains": [{"id": d, "count": c} for d, c in domain_counts.items()],
+        "modality": modality or "",
+        "head": head_line,
+        "notes": note_lines,
         "text": "\n".join(lines),
     }
 
@@ -229,7 +276,7 @@ def _sync_picture(db: Session, user_id: int, docs: list[dict[str, Any]]) -> dict
     """Write (or, when nothing remains, forget) the two I6 facts from the user's confirmed documents, newest first."""
     from backend.app.services.i6.memory_writes import delete_fact, write_fact
 
-    done = {"lab_results": False, "prescribed_medications": False}
+    done = {"lab_results": False, "prescribed_medications": False, "imaging_reports": False}
     docs = _by_date_desc(docs)
     latest: dict[str, str] = {}
     for doc in docs:  # the first sighting of a test is its latest value
@@ -247,7 +294,15 @@ def _sync_picture(db: Session, user_id: int, docs: list[dict[str, Any]]) -> dict
             if k and k not in seen and len(meds) < MAX_MEDS:
                 seen.add(k)
                 meds.append(m.strip())
-    for key, items, limit in (("lab_results", list(latest.values()), 900), ("prescribed_medications", meds, 600)):
+    imaging: list[str] = []
+    for doc in docs:  # R-171 D1: imaging reports (newest first), only what the report itself printed
+        if doc.get("type") in ("imaging", "report") and len(imaging) < MAX_IMAGING:
+            mid = dd.modality_of({"document_type": doc.get("type"), "modality": doc.get("modality"), "summary": doc.get("summary"), "impression": doc.get("impression")})
+            if mid:
+                when = f" [{doc.get('date')}]" if doc.get("date") else ""
+                imp = " ".join(str(doc.get("impression") or "").split())[:160]
+                imaging.append(f"{mid}{when}" + (f": {imp}" if imp else ""))
+    for key, items, limit in (("lab_results", list(latest.values()), 900), ("prescribed_medications", meds, 600), ("imaging_reports", imaging, 700)):
         try:
             if items:
                 write_fact(db, user_id, "medical", key, "؛ ".join(items)[:limit], source="document", sensitivity_class="high")
@@ -266,6 +321,9 @@ def record_into_picture(db: Session, user_id: int, parsed: dict[str, Any], *, at
         "type": parsed.get("document_type"),
         "findings": [f for f in (parsed.get("findings") or []) if isinstance(f, dict)],
         "medications": [str(m) for m in (parsed.get("medications") or [])],
+        "modality": str(parsed.get("modality") or ""),
+        "impression": str(parsed.get("impression") or ""),
+        "summary": str(parsed.get("summary") or ""),
     }
     done = _sync_picture(db, user_id, [current] + _previous_docs(db, user_id, attachment_id))
     try:  # R-153: a flagged marker in the user's own confirmed lab sheet can confirm a condition the user stated (never a diagnosis)

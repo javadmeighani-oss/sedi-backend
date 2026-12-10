@@ -58,6 +58,7 @@ ALLOWED_KEYS: Dict[str, List[str]] = {
         # R-074 step 4: what the user's own CONFIRMED documents say (lab values, prescribed medicines).
         "lab_results",
         "prescribed_medications",
+        "imaging_reports",  # R-171 D1: imaging report type + date + the conclusion as printed
         # R-153: verification status of each stated condition (stated / doctor_confirmed / document_supported) - vocabulary only.
         "condition_verification",
     ],
@@ -193,6 +194,7 @@ KEY_OWNERSHIP_OVERRIDES: Dict[tuple, str] = {
     ("medical", "family_history"): CANONICAL_I6,
     ("medical", "lab_results"): CANONICAL_I6,
     ("medical", "prescribed_medications"): CANONICAL_I6,
+    ("medical", "imaging_reports"): CANONICAL_I6,
     ("medical", "condition_verification"): CANONICAL_I6,
 }
 
@@ -205,6 +207,7 @@ I6_USER_STATED_HEALTH_KEYS = (
     ("medical", "family_history"),
     ("medical", "lab_results"),
     ("medical", "prescribed_medications"),
+    ("medical", "imaging_reports"),
 )
 
 DOMAIN_OWNERSHIP_DEFAULT: Dict[str, str] = {
