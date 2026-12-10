@@ -306,9 +306,9 @@ def test_the_relation_says_whether_the_symptom_is_among_the_uses(offline, monkey
 
 def test_without_any_facts_the_answer_is_still_useful_and_honest(offline, monkeypatch):
     monkeypatch.setattr(db_, "lookup_facts", lambda name, l, client=None: None)
-    r = ma.compose_sick(object(), 1, "ژلوپین", "", "از صبح سردرد دارم", "fa")
-    assert sedi_copy.t("medpack.rel.unknown", "fa", name="ژلوپین", symptom=sedi_copy.t("medpack.symptom.headache", "fa")) in r.text
-    assert sedi_copy.t("medpack.care.headache", "fa") in r.text and sedi_copy.t("medpack.label.plain", "fa", name="ژلوپین") in r.text and not r.searched and r.urls == ()
+    r = ma.compose_sick(object(), 1, "دارونامعلوم", "", "از صبح سردرد دارم", "fa")
+    assert sedi_copy.t("medpack.rel.unknown", "fa", name="دارونامعلوم", symptom=sedi_copy.t("medpack.symptom.headache", "fa")) in r.text
+    assert sedi_copy.t("medpack.care.headache", "fa") in r.text and sedi_copy.t("medpack.label.plain", "fa", name="دارونامعلوم") in r.text and not r.searched and r.urls == ()
 
 
 def test_the_brand_is_tried_after_the_generic(offline, monkeypatch):

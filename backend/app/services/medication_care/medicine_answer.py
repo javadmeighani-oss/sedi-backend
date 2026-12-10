@@ -37,7 +37,8 @@ _f = am._f
 
 # ---- the symptom category, from the user's OWN words (never from the bare word «pain») -----------------------------------------------------------------------
 _CATEGORIES = (
-    ("headache", r"سر(?:م|ت|ش)? ?درد", r"میگرن", r"headache", r"migraine", r"صداع", r"شقيقة|شقیقه"),
+    ("headache", r"سر(?:م|ت|ش)? ?درد", r"میگرن", r"headache", r"migraine", r"\bhead\b[^.?!]{0,14}(?:hurt|ach|pain|pound|throb|split)", r"صداع", r"شقيقة|شقیقه",
+                 r"(?:الرأس|رأسي|راسي)[^.؟!]{0,14}(?:يؤلم|ألم|وجع|يوجع)", r"(?:ألم|وجع) (?:في )?(?:ال)?رأس"),
     ("tooth", r"دندان", r"toothache", r"\btooth\b", r"اسنان|ضرس"),
     ("period", r"پریود", r"قاعدگی", r"\bperiod\b", r"menstrual", r"حیض|الدورة الشهرية|دورة"),
     ("stomach", r"معده", r"دل ?درد", r"تهوع", r"سوزش سر ?دل", r"stomach", r"nausea", r"heartburn", r"معدة|غثيان"),
@@ -268,6 +269,16 @@ def fallback(facts: Optional["db_.Facts"], name: str, category: str, lang: str) 
     return {"relation": relation, "care": [sedi_copy.t(f"medpack.care.{category}", lang)], "question": sedi_copy.t(f"medpack.q.{category}", lang)}
 
 
+def kb_reply(entry: Any, name: str, category: str, lang: str) -> dict[str, Any]:
+    """R-176: Sedi's own knowledge of the common painkillers (no search needed): what it is, whether the symptom is among its usual uses, with food or not,
+    who must check first. Same body shape as ``fallback`` so the rest of the answer is shared."""
+    symptom = sedi_copy.t(f"medpack.symptom.{category}", lang)
+    what = sedi_copy.t(f"medpack.kb.what.{entry.kind}", lang)
+    fit = category in entry.suits
+    relation = sedi_copy.t("medpack.kb.fit" if fit else "medpack.kb.nofit", lang, name=name, what=what, symptom=symptom)
+    return {"relation": relation, "care": [sedi_copy.t(f"medpack.care.{category}", lang)], "question": sedi_copy.t(f"medpack.q.{category}", lang)}
+
+
 @dataclass
 class Reply:
     text: str
@@ -302,13 +313,21 @@ def compose_sick(db: Any, user_id: int, name: str, generic: str, symptom: str, l
         logger.info("medicine_answer_facts_skipped")
     facts = safe_facts(facts)
     spoken = voice(facts, name, symptom, _user_context(db, user_id), lang, client)
-    body = spoken or fallback(facts, name, category, lang)
-    parts = [body["relation"], "\n".join(body["care"])]
-    if facts is not None and facts.food == "with_food":
-        parts.append(sedi_copy.t("medpack.label.food", lang, name=name))
+    entry = None
+    if facts is None:  # R-176: no search result (the server's OpenAI egress is sometimes refused): Sedi's own knowledge of the common painkillers
+        from backend.app.services.medication_care import otc_knowledge
+
+        entry = otc_knowledge.find(generic, name)
+    if entry is not None:
+        body = kb_reply(entry, name, category, lang)
     else:
-        parts.append(sedi_copy.t("medpack.label.plain", lang, name=name))
-    if facts is not None and facts.cautions:
+        body = spoken or fallback(facts, name, category, lang)
+    parts = [body["relation"], "\n".join(body["care"])]
+    with_food = entry.with_food if entry is not None else (facts is not None and facts.food == "with_food")
+    parts.append(sedi_copy.t("medpack.label.food" if with_food else "medpack.label.plain", lang, name=name))
+    if entry is not None:
+        parts.append(sedi_copy.t("medpack.cautions", lang, cautions=sedi_copy.t(f"medpack.kb.cautions.{entry.key}", lang)))
+    elif facts is not None and facts.cautions:
         parts.append(sedi_copy.t("medpack.cautions", lang, cautions=_join(list(facts.cautions[:4]), lang)))
     parts.append(sedi_copy.t("medpack.doctor", lang))
     parts.append(body["question"])

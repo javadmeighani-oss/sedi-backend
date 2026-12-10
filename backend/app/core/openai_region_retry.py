@@ -12,8 +12,8 @@ from typing import Any, Callable
 
 logger = logging.getLogger(__name__)
 
-ATTEMPTS = 3
-PAUSE_SECONDS = 0.5
+ATTEMPTS = 5  # R-176: the first try rides the pooled connection; every retry asks on a FRESH one (a kept-alive connection can stay tied to a refused address)
+PAUSE_SECONDS = 0.3
 DISABLED_ENV = "SEDI_OPENAI_REGION_RETRY_DISABLED"
 _MARK = "_sedi_region_retry"
 
@@ -30,7 +30,7 @@ def is_region_refusal(exc: BaseException) -> bool:
     return "country" in text or "region" in text or "territory" in text
 
 
-def wrap(fn: Callable[..., Any], *, sleep: Callable[[float], None] = time.sleep) -> Callable[..., Any]:
+def wrap(fn: Callable[..., Any], *, sleep: Callable[[float], None] = time.sleep, fresh: bool = False) -> Callable[..., Any]:
     if getattr(fn, _MARK, False):
         return fn
 
@@ -40,6 +40,10 @@ def wrap(fn: Callable[..., Any], *, sleep: Callable[[float], None] = time.sleep)
             return fn(*args, **kwargs)
         for attempt in range(1, ATTEMPTS + 1):
             try:
+                if fresh and attempt > 1:
+                    headers = dict(kwargs.get("extra_headers") or {})
+                    headers.setdefault("Connection", "close")  # the refused connection is closed after this try, the next one is new
+                    kwargs["extra_headers"] = headers
                 return fn(*args, **kwargs)
             except Exception as exc:  # noqa: BLE001
                 if attempt >= ATTEMPTS or not is_region_refusal(exc):
@@ -60,7 +64,7 @@ def install() -> bool:
         from openai.resources.responses import Responses
 
         for cls in (Responses, Completions, Transcriptions):  # Codex P2, PR 292: the voice-message transcription is an OpenAI call too
-            cls.create = wrap(cls.create)  # type: ignore[method-assign]
+            cls.create = wrap(cls.create, fresh=True)  # type: ignore[method-assign]
         return True
     except Exception:  # noqa: BLE001
         logger.warning("openai_region_retry_not_installed")
