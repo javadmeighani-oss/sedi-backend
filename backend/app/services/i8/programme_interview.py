@@ -1098,6 +1098,9 @@ def _answer_core(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Op
     return None
 
 
+_DISLIKE = re.compile(r"(?:\bdislike|\bdon['’]?t\s+like|\bdo\s+not\s+like|\bhate\b|\bcan['’]?t\s+(?:eat|stand)|\bavoid\b|دوست\s*ندارم|نمی\s*[‌ ]?خورم|نمیخورم|متنفرم|بدم\s+می\s*[‌ ]?آید|بدم\s+میاد|لا\s+أحب|لا\s+احب|لا\s+آكل|لا\s+اكل|أكره|اكره)", re.I)
+
+
 def _answer_foodlimits(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optional[str]:
     """R-170: «any food allergy, or a food you dislike?» is ONE question: an allergen is recorded as the allergy (and avoided), «none» answers both, a named
     disliked food is avoided and the allergy question follows alone."""
@@ -1107,9 +1110,10 @@ def _answer_foodlimits(db: Any, user_id: int, draft: dict, text: str, lang: str)
     a = draft.setdefault("a", {})
     allergy = ei.parse_allergies(text)
     named = [r["food"] for r in fe.find(text)]
+    disliked = bool(named) and bool(_DISLIKE.search(text))  # «no allergies, but I dislike chicken»: the denial answers the allergy part only
     if allergy == "none":
         ei._record(db, int(user_id), "allergies", "none", lang)
-        a["allergies"], a["avoid"], a["avoid_text"] = True, [], ""
+        a["allergies"], a["avoid"], a["avoid_text"] = True, (named if disliked else []), (" ".join(text.split())[:120] if disliked else "")
     elif allergy:
         ei._record(db, int(user_id), "allergies", allergy, lang)
         a["allergies"], a["avoid"], a["avoid_text"] = True, named, allergy[:120]

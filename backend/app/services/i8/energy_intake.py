@@ -451,21 +451,39 @@ _WEIGHT_MENTION = re.compile(
 _WEIGHT_GOAL = re.compile(
     r"(?:هدف|می\s*[‌ ]?خوا(?:م|هم)|میخوا(?:م|هم)|بشه|بشود|بشم|برسم|برسد|برسه|دوست\s*دارم|\btarget\b|\bgoal\b|\bwant\b|\bwish\b|\breach\b|\bwould\s+like\b|\bhope\b|أريد|اريد|أتمنى)", re.I)
 _WEIGHT_PAST = re.compile(r"(?:قبلاً|قبلا|پارسال|سال\s*پیش|ماه\s*پیش|هفته\s*پیش|قبل\s*از|\bused\s+to\b|\blast\s+(?:year|month|week)\b|\bago\b|\bbefore\b|\bwas\b|بود|بودم|كان|كنت)", re.I)
+_OTHER_PERSON = re.compile(
+    r"(?:\bhe\b|\bshe\b|\bthey\b|\bhis\b|\bher\b|\bmy\s+(?:friend|sister|brother|son|daughter|wife|husband|mother|mom|father|dad|child|kid|boyfriend|girlfriend|partner|colleague)\b|"
+    r"دوستم|خواهرم|برادرم|پسرم|دخترم|همسرم|مادرم|پدرم|همکارم|او\s|اون\s|ابني|ابنتي|صديقي|أختي|أخي|زوجتي|زوجي|أمي|أبي|هو\s|هي\s)", re.I)
 _WEIGHT_NOW = re.compile(r"(?:امروز|الان|اکنون|همین\s*حالا|صبح|\btoday\b|\bnow\b|\bthis\s+morning\b|اليوم|الآن|الان)", re.I)
 
 
 def weight_mention(text: str) -> Optional[float]:
     """The weight (kg) the user states about THEMSELVES NOW inside any message, however long («امروز رفتم باشگاه و وقتی وزن کردم، وزنم ۹۲ بود»); None for a goal, a past
-    value, a question, another person or an implausible number."""
+    value, a question, another person or an implausible number. With several mentions every marker («last year», «now», «I want») belongs to the NEAREST mention
+    and the LAST valid one wins («last year 90 kg, now 80 kg» = 80)."""
     t = " ".join((text or "").split()).translate(_DIGITS)
-    m = _WEIGHT_MENTION.search(t)
-    if not m:
+    found = list(_WEIGHT_MENTION.finditer(t))
+    chosen = None
+    for i, m in enumerate(found):
+        window_start, window_end = max(0, m.start() - 40), m.end() + 40
+
+        def mine(rx):
+            for hit in rx.finditer(t, window_start, window_end):
+                centre = (hit.start() + hit.end()) / 2
+                nearest = min(range(len(found)), key=lambda k: 0 if found[k].start() <= centre <= found[k].end() else min(abs(centre - found[k].start()), abs(centre - found[k].end())))
+                if nearest == i:
+                    return True
+            return False
+
+        window = t[window_start:window_end]
+        if "?" in window or "؟" in window or mine(eb._NOT_SELF) or mine(_WEIGHT_GOAL):
+            continue
+        if mine(_WEIGHT_PAST) and not mine(_WEIGHT_NOW):
+            continue
+        chosen = m
+    if chosen is None:
         return None
-    window = t[max(0, m.start() - 40): m.end() + 40]
-    if "?" in window or "؟" in window or eb._NOT_SELF.search(window) or _WEIGHT_GOAL.search(window):
-        return None
-    if _WEIGHT_PAST.search(window) and not _WEIGHT_NOW.search(window):
-        return None
+    m = chosen
     try:
         n = float(m.group(1).replace(",", "."))
     except ValueError:
@@ -611,7 +629,7 @@ def handle(db: Any, user_id: int, text: str, lang: str) -> Optional[str]:
             open_item = None
         bound = None
         body_got: list = []
-        if open_item == "body" and "?" not in text and "؟" not in text and not _is_report_like(text):  # R-170: the ONE cluster question - every fact the reply gives is recorded
+        if open_item == "body" and "?" not in text and "؟" not in text and not _is_report_like(text) and not _OTHER_PERSON.search(text):  # R-170: the ONE cluster question - every fact the reply gives is recorded
             missing = _missing_body(db, user_id, lang) or list(BODY_ITEMS)
             body_got = parse_body(text, missing)
             if not body_got and _num(text) is not None:  # numbers that fit nothing: ask again for the still-missing facts only, never record a guess

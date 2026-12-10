@@ -166,3 +166,38 @@ def test_the_catalog_texts_of_the_cluster_exist_in_every_language():
     for key in ("programme.ix.core", "programme.ix.foodlimits", "programme.ix.complaint", "today.energy.ask.body", "today.energy.ask.weight_again"):
         for lang in LANGS:
             assert sedi_copy.t(key, lang, **{k: "x" for k in ("items", "example", "hint", "kg", "days", "facts")}).strip()
+
+
+# ---- Codex round 1 (PR 284): third person, per-mention time markers, dislikes beside a denied allergy ------------------------------------------------
+@pytest.mark.parametrize("text", ["My brother is 35 years old, 175 cm and 70 kg", "برادرم ۳۵ ساله است، ۱۷۵ سانتی‌متر و ۷۰ کیلو", "أخي عمره ٣٥ سنة وطوله ١٧٥ سم ووزنه ٧٠ كغ", "she is 28 years old, 165 cm, 60 kg"])
+def test_a_third_person_answer_is_not_recorded_as_the_users_body(text):
+    assert ei._OTHER_PERSON.search(text)
+
+
+@pytest.mark.parametrize("text, kg", [
+    ("Last year I weighed 90 kg, now I weigh 80 kg and I feel healthier and much more active in my daily routine", 80.0),
+    ("I weigh 80 kg now but last year I weighed 90 kg and I feel healthier and much more active in my daily routine", 80.0),
+    ("پارسال وزنم ۹۰ کیلو بود ولی الان وزنم ۸۰ کیلو است و خیلی سالم‌تر و پرانرژی‌تر شده‌ام در زندگی روزانه", 80.0),
+])
+def test_the_current_weight_wins_over_a_past_one_in_the_same_message(text, kg):
+    assert ei.weight_mention(text) == kg
+
+
+@pytest.mark.parametrize("text", ["No allergies, but I dislike chicken", "حساسیت ندارم ولی ماهی دوست ندارم"])
+def test_a_denied_allergy_keeps_the_stated_dislike(w, text):
+    w.allergens = (False, set())
+    _say(w, NU_ASK)
+    _say(w, "حفظ وزن")
+    w.last_reply = _fa("programme.ix.foodlimits")
+    _say(w, text)
+    assert ("allergies", "none") in w.recorded
+    assert w.draft["a"]["avoid"], w.draft["a"]
+
+
+def test_a_denied_allergy_to_a_named_food_is_not_a_dislike(w):
+    w.allergens = (False, set())
+    _say(w, NU_ASK)
+    _say(w, "حفظ وزن")
+    w.last_reply = _fa("programme.ix.foodlimits")
+    _say(w, "No allergy to chicken")
+    assert w.draft["a"]["avoid"] == []
