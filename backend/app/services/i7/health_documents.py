@@ -142,6 +142,11 @@ def _trends(current: list[dict[str, Any]], previous: list[dict[str, Any]], curre
     return out
 
 
+def _what(finding: dict[str, Any], lang: str) -> dict[str, str]:
+    test_id = dd.match_test(finding.get("name"))
+    return {"test": test_id, "what": sedi_copy.t(f"doc.test.{test_id}", lang)} if test_id else {}
+
+
 def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id: Optional[int], language: str, confirmed: bool) -> dict[str, Any]:
     """Deterministic plain-words analysis of one read document (never raises past the caller's guard)."""
     lang = _lang(language)
@@ -239,7 +244,11 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
     return {
         "suggestions": suggestions,
         "document_type": doc_type,
-        "flagged": [{"name": str(f.get("name")), "value": str(f.get("value")), "unit": str(f.get("unit") or ""), "flag": f.get("flag")} for f in flagged],
+        "flagged": [
+            {"name": str(f.get("name")), "value": str(f.get("value")), "unit": str(f.get("unit") or ""), "flag": f.get("flag"),
+             **_what(f, lang)}  # R-171 D2: the structured card shows the same «what this test is about» sentence (known tests only)
+            for f in flagged
+        ],
         "trends": trends,
         "domains": [{"id": d, "count": c} for d, c in domain_counts.items()],
         "modality": modality or "",

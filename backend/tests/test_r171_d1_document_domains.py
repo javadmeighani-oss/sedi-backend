@@ -196,3 +196,11 @@ def test_the_new_key_is_part_of_the_memory_contract_and_the_chat_context():
 
     assert ("medical", "imaging_reports") in mc.I6_USER_STATED_HEALTH_KEYS
     assert adapters._STATED_HEALTH_LABELS["imaging_reports"] == "documented_imaging_reports"
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_the_structured_flagged_list_carries_the_test_and_its_sentence_for_the_app(no_history, lang):
+    out = hd.analyse(None, 1, LAB, attachment_id=None, language=lang, confirmed=True)
+    by = {f["name"]: f for f in out["flagged"]}
+    assert by["LDL"]["test"] == "ldl" and by["LDL"]["what"] == sedi_copy.t("doc.test.ldl", lang)
+    assert "test" not in by["Mystery marker"] and "what" not in by["Mystery marker"]  # an unknown name stays plain
