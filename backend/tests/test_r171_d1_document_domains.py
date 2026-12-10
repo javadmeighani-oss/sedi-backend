@@ -20,7 +20,7 @@ LANGS = ["fa", "ar", "en"]
     ("Total Cholesterol", "cholesterol"), ("کلسترول", "cholesterol"), ("كوليسترول", "cholesterol"),
     ("Triglycerides", "triglyceride"), ("TG", "triglyceride"), ("تری گلیسرید", "triglyceride"),
     ("HbA1c", "hba1c"), ("Hb A1c", "hba1c"), ("A1C", "hba1c"), ("هموگلوبین گلیکوزیله", "hba1c"),
-    ("FBS", "fbs"), ("Fasting Blood Sugar", "fbs"), ("قند ناشتا", "fbs"), ("Glucose", "fbs"), ("سكر الدم", "fbs"),
+    ("FBS", "fbs"), ("Fasting Blood Sugar", "fbs"), ("قند ناشتا", "fbs"), ("قند خون ناشتا", "fbs"), ("Glucose", "glucose"), ("Random Blood Glucose", "glucose"), ("سكر الدم", "glucose"), ("قند خون", "glucose"),
     ("Hemoglobin", "hemoglobin"), ("Hb", "hemoglobin"), ("هموگلوبین", "hemoglobin"), ("هيموغلوبين", "hemoglobin"),
     ("WBC", "wbc"), ("White Blood Cells", "wbc"), ("گلبول‌های سفید", "wbc"), ("كريات الدم البيضاء", "wbc"),
     ("Platelet count", "platelet"), ("PLT", "platelet"), ("پلاکت", "platelet"),
@@ -41,7 +41,7 @@ def test_a_printed_test_name_maps_to_its_test(name, want):
     assert dd.match_test(name) == want
 
 
-@pytest.mark.parametrize("name", ["", "Salt intake", "Sodium", "Potassium", "Colour of urine sample report page", "یک چیز ناشناس", None, "x" * 200])
+@pytest.mark.parametrize("name", ["", "Salt intake", "Sodium", "Potassium", "Colour of urine sample report page", "Urine glucose", "گلوکز ادرار", "Stool occult blood", "یک چیز ناشناس", None, "x" * 200])
 def test_an_unknown_name_is_never_guessed(name):
     assert dd.match_test(name) is None
 
@@ -71,6 +71,11 @@ def test_every_test_has_a_domain_and_every_text_in_three_languages():
     ({"document_type": "imaging", "summary": "MRI of the lumbar spine"}, "mri_ct"),
     ({"document_type": "imaging", "summary": "رادیوگرافی زانو"}, "xray"),
     ({"document_type": "imaging", "summary": "a scan", "modality": "xray"}, "xray"),
+    ({"document_type": "imaging", "summary": "Breast ultrasound", "impression": "BI-RADS 2", "modality": "sonography"}, "sonography"),  # explicit wins (Codex P2)
+    ({"document_type": "imaging", "summary": "Echocardiography: normal EF"}, "sonography"),
+    ({"document_type": "imaging", "summary": "اکوکاردیوگرافی قلب"}, "sonography"),
+    ({"document_type": "imaging", "summary": "Resting ECG, sinus rhythm"}, "ecg"),
+    ({"document_type": "imaging", "summary": "ماموگرافی", "modality": "other"}, "mammography"),
     ({"document_type": "imaging", "summary": "a picture of something"}, "other"),
     ({"document_type": "lab_result", "summary": "آزمایش خون"}, None),
     ({"document_type": "other", "summary": "a photo of a cat"}, None),

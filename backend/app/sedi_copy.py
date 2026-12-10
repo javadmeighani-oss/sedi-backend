@@ -6708,4 +6708,5 @@ CATALOG: Dict[str, Dict[str, Any]] = {
     'doc.analysis.img.saved': {'fa': 'این گزارش در پروندهٔ سلامتت ثبت شد.', 'ar': 'سُجّل هذا التقرير في ملفك الصحي.', 'en': 'This report is recorded in your health file.'},
     'doc.analysis.img.saved_pending': {'fa': 'اگر خواندنش درست است تأیید کن تا در پروندهٔ سلامتت ثبت شود.', 'ar': 'إن كانت القراءة صحيحة فأكّدها ليُسجَّل في ملفك الصحي.', 'en': 'If I read it correctly, confirm it and it is recorded in your health file.'},
     'doc.analysis.img.see_doctor': {'fa': 'برای تفسیر گزارش، آن را در ویزیت بعدی با پزشک مرور کن.', 'ar': 'لتفسير التقرير راجعه مع طبيبك في الزيارة القادمة.', 'en': 'For its interpretation, review the report with your doctor at the next visit.'},
+    'doc.test.glucose': {'fa': 'قند خون در لحظهٔ نمونه‌گیری، بدون شرط ناشتا بودن.', 'ar': 'سكر الدم لحظة أخذ العينة دون اشتراط الصيام.', 'en': 'your blood sugar at the moment of the sample, not necessarily fasting.'},
 }

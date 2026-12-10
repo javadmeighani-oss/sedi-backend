@@ -19,7 +19,8 @@ def _latin(*words: str) -> str:
 # (test id, domain id, pattern on the normalised lower-case name). ORDER MATTERS: the first match wins (specific before generic).
 _TESTS: tuple = (
     ("hba1c", "sugar", re.compile(_latin("hba1c", "a1c", "hb a1c", "glycated hemoglobin", "glycosylated hemoglobin", "glycohemoglobin") + r"|گلیکوزیله|گلیکوزیلات|هموگلوبین گلیکه|الهيموغلوبين السكري|الهيموجلوبين السكري")),
-    ("fbs", "sugar", re.compile(_latin("fbs", "fbg", "fasting glucose", "fasting blood sugar", "fasting blood glucose", "glucose", "blood sugar", "bs") + r"|قند ناشتا|قند خون|گلوکز|سكر|جلوكوز|غلوكوز")),
+    ("fbs", "sugar", re.compile(_latin("fbs", "fbg", "fasting glucose", "fasting blood sugar", "fasting blood glucose", "fasting plasma glucose") + r"|قند ناشتا|قند خون ناشتا|گلوکز ناشتا|سكر صائم|سكر الدم الصائم|سكر الدم صائم")),
+    ("glucose", "sugar", re.compile(_latin("glucose", "blood sugar", "random glucose", "random blood sugar", "random blood glucose", "rbs", "bs") + r"|قند خون|قند|گلوکز|سكر|جلوكوز|غلوكوز")),
     ("ldl", "lipids", re.compile(_latin("ldl", "ldl c", "ldl cholesterol") + r"|ال دی ال|ال\.دی\.ال|الدي ال")),
     ("hdl", "lipids", re.compile(_latin("hdl", "hdl c", "hdl cholesterol") + r"|اچ دی ال|اچ\.دی\.ال|اتش دی ال")),
     ("triglyceride", "lipids", re.compile(_latin("tg", "tgs", "triglyceride", "triglycerides", "trigs") + r"|تری گلیسرید|تری گلیسیرید|ثلاثي|الدهون الثلاثية")),
@@ -47,6 +48,7 @@ _TESTS: tuple = (
 TEST_IDS = tuple(t[0] for t in _TESTS)
 DOMAIN_IDS = ("blood", "sugar", "lipids", "thyroid", "vitamins", "kidney", "liver", "inflammation")
 
+_URINE = re.compile(_latin("urine", "urinary", "stool", "csf", "sputum") + r"|(?<![\u0600-\u06ff])(?:ادرار|مدفوع|بول|البراز)(?![\u0600-\u06ff])")
 _SEP = re.compile(r"[\s‌\-_/().,:;]+")
 
 
@@ -57,7 +59,7 @@ def _norm(name: Any) -> str:
 def match_test(name: Any) -> Optional[str]:
     """The test id a printed test name stands for, or None (unknown names get no explanation and are never guessed)."""
     n = _norm(name)
-    if not n or len(n) > 80:
+    if not n or len(n) > 80 or _URINE.search(n):  # a urine / stool / other specimen is not explained as a blood test
         return None
     for test_id, _domain, pattern in _TESTS:
         if pattern.search(n):
@@ -76,8 +78,8 @@ def domain_of(test_id: Optional[str]) -> Optional[str]:
 _MODALITIES: tuple = (
     ("mammography", re.compile(_latin("mammography", "mammogram", "mammo", "breast imaging", "birads", "bi rads") + r"|ماموگرافی|ماموگرام|ماموغرافي|ماموجرام|تصوير الثدي|بی ?رادز")),
     ("bone_density", re.compile(_latin("dexa", "dxa", "bmd", "bone density", "bone mineral density", "densitometry") + r"|تراکم استخوان|دانسیتومتری|بونه دنسیتومتری|كثافة العظام|قياس كثافة")),
-    ("ecg", re.compile(_latin("ecg", "ekg", "electrocardiogram", "echocardiography", "echo") + r"|نوار قلب|الکتروکاردیوگرافی|اکوکاردیوگرافی|تخطيط القلب|ايكو القلب")),
-    ("sonography", re.compile(_latin("ultrasound", "ultrasonography", "sonography", "sono", "doppler") + r"|سونوگرافی|سونوگرافي|اولتراسوند|دوپلر|دابلر|الموجات فوق الصوتية|سونار")),
+    ("ecg", re.compile(_latin("ecg", "ekg", "electrocardiogram", "electrocardiography") + r"|نوار قلب|الکتروکاردیوگرافی|تخطيط القلب")),
+    ("sonography", re.compile(_latin("ultrasound", "ultrasonography", "sonography", "sono", "doppler", "echocardiography", "echocardiogram", "echo") + r"|سونوگرافی|سونوگرافي|اولتراسوند|دوپلر|دابلر|الموجات فوق الصوتية|سونار|اکوکاردیوگرافی|اکو قلب|ايكو القلب|إيكو")),
     ("mri_ct", re.compile(_latin("mri", "ct", "ct scan", "cat scan", "magnetic resonance", "computed tomography") + r"|ام آر آی|سی تی اسکن|سی تی|الرنين المغناطيسي|المقطعي|الطبقي")),
     ("xray", re.compile(_latin("x ray", "xray", "radiograph", "radiography") + r"|رادیوگرافی|عکس رادیولوژی|عکس ساده|اشعه ایکس|الأشعة السينية|اشعة سينية")),
 )
@@ -88,12 +90,15 @@ MODALITY_IDS = tuple(m[0] for m in _MODALITIES) + ("other",)
 def modality_of(parsed: dict) -> Optional[str]:
     """The imaging kind of a read document (from the vision model's own `modality`, else words in its summary/impression); None when it is not imaging."""
     doc_type = str(parsed.get("document_type") or "")
+    explicit = str(parsed.get("modality") or "").strip()
+    if explicit in MODALITY_IDS and explicit != "other":  # the reader's own answer wins over incidental words («BI-RADS» in a breast ultrasound)
+        return explicit
     text = " ".join(_norm(parsed.get(k)) for k in ("modality", "summary", "impression"))
     for mid, pattern in _MODALITIES:
         if pattern.search(text):
             return mid
-    if str(parsed.get("modality") or "").strip() in MODALITY_IDS and str(parsed.get("modality")).strip() != "":
-        return str(parsed.get("modality")).strip()
+    if explicit == "other":
+        return "other"
     if doc_type == "imaging":
         return "other"
     return None
