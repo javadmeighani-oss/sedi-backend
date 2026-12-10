@@ -105,11 +105,8 @@ def test_exercise_interview_end_to_end_builds_card_memory_event_and_reminders(w)
     _say(w, EX_ASK)
     assert _say(w, "باشگاه") == _fa("programme.ix.athlete")
     assert _say(w, "گاهی ورزش می‌کنم") == _fa("programme.ix.goal")
-    assert _say(w, "عضله‌سازی") == _fa("programme.ix.days")
-    assert _say(w, "سه روز") == _fa("programme.ix.minutes")
-    assert _say(w, "یک ساعت") == _fa("programme.ix.time")
-    assert _say(w, "۶ عصر") == _fa("programme.ix.limit")
-    proposal = _say(w, "ندارم")
+    assert _say(w, "عضله‌سازی") == pi._core_question(["days", "minutes", "time", "limit"], "fa")  # R-170: one question for the session facts
+    proposal = _say(w, "سه روز، یک ساعت، ۶ عصر، ندارم")
     assert "«" + _fa("programme.name.exercise") + "»" in proposal and w.draft["await"] == "name"
     assert not w.blob  # still only a proposal: saved only after the user agrees
     saved = _say(w, "بله")
@@ -228,8 +225,8 @@ def test_the_energy_guard_turns_a_refused_goal_into_a_keep_weight_proposal(w, mo
 def test_allergy_first_the_interview_asks_it_when_unknown(w):
     w.allergens = (False, set())
     _say(w, NU_ASK)
-    assert _say(w, "حفظ وزن") == _fa("today.energy.ask.allergies")
-    w.last_reply = _fa("today.energy.ask.allergies")
+    assert _say(w, "حفظ وزن") == _fa("programme.ix.foodlimits")  # R-170: allergy + disliked food in ONE question
+    w.last_reply = _fa("programme.ix.foodlimits")
     assert _say(w, "ندارم") == _fa("programme.ix.n.meals")
     assert ("allergies", "none") in w.recorded
 

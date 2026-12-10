@@ -83,16 +83,24 @@ ANSWERS = {
 
 
 # --- the whole conversation, in every language ------------------------------------------------------------------------------------------------------
+BODY_TOGETHER = {
+    "fa": "مرد، ۳۵ ساله، ۱۷۵ سانتی‌متر، ۷۰ کیلو",
+    "en": "male, 35 years, 175 cm, 70 kg",
+    "ar": "رجل، ٣٥ سنة، ١٧٥ سم، ٧٠ كغ",
+}
+
+
 @pytest.mark.parametrize("lang", ["fa", "en", "ar"])
-def test_sedi_asks_one_question_at_a_time_records_each_answer_and_ends_with_the_number(world, lang):
+def test_sedi_asks_the_body_facts_together_records_each_answer_and_ends_with_the_number(world, lang):
     a = ANSWERS[lang]
     out = say(world, a["ask"], lang)
-    assert out == sedi_copy.t("today.energy.ask.sex", lang)  # the first question, alone
-    for item, next_item in (("sex", "age"), ("age", "height"), ("height", "weight"), ("weight", "day"), ("day", "goal")):
-        out = say(world, a[item], lang)
-        assert sedi_copy.t(f"today.energy.ask.{next_item}", lang) in out  # one new question
-        assert out.count("؟") + out.count("?") <= 3
-        assert not any(sedi_copy.t(f"today.energy.ask.{later}", lang) in out for later in ("pregnant",))
+    assert out == ei.body_question(list(ei.BODY_ITEMS), lang)  # R-170: sex+age+height+weight in ONE question
+    assert ei.asked_item(out) == "body"
+    out = say(world, BODY_TOGETHER[lang], lang)
+    assert sedi_copy.t("today.energy.ask.day", lang) in out  # the next question is a NEW topic (daily activity)
+    assert out.count("؟") + out.count("?") <= 3
+    out = say(world, a["day"], lang)
+    assert sedi_copy.t("today.energy.ask.goal", lang) in out
     out = say(world, a["goal"], lang)
     en = world.energy()
     assert en["state"] == "ok" and str(en["low"]) in out and str(en["high"]) in out
@@ -101,6 +109,18 @@ def test_sedi_asks_one_question_at_a_time_records_each_answer_and_ends_with_the_
     # nothing is asked again
     again = say(world, a["ask"], lang)
     assert again and asked(again) is None and str(en["low"]) in again
+
+
+@pytest.mark.parametrize("lang", ["fa", "en", "ar"])
+def test_a_partial_answer_is_recorded_and_only_the_missing_part_is_asked_next(world, lang):
+    a = ANSWERS[lang]
+    say(world, a["ask"], lang)
+    out = say(world, a["sex"], lang)
+    assert world.profile.get("sex") == "male"
+    assert out.endswith(ei.body_question(["age", "height", "weight"], lang)) or ei.body_question(["age", "height", "weight"], lang) in out
+    out = say(world, {"fa": "۳۵ ساله", "en": "35 years", "ar": "٣٥ سنة"}[lang], lang)
+    assert world.profile.get("birth_year") == YEAR - 35
+    assert ei.body_question(["height", "weight"], lang) in out
 
 
 def asked(reply):
@@ -187,7 +207,8 @@ def test_a_correction_in_chat_replaces_the_value(world):
 
 def test_a_long_message_is_never_swallowed(world):
     text = "وزنم ۷۰ کیلو است ولی مشکل اصلی من این است که زانوم چند روزه خیلی درد می‌کند و نمی‌دانم چه کنم"
-    assert tc.handle(object(), 7, text, "fa") is None and world.profile["weight_kg"] is None
+    # R-170 am.1: the weight mentioned inside a long message is learned silently, the message itself still goes to the normal conversation
+    assert tc.handle(object(), 7, text, "fa") is None and world.profile["weight_kg"] == 70.0
 
 
 @pytest.mark.parametrize("text", ["سلام", "من ۷۰ نفر را دعوت کردم", "I have 70 apples", "قیمت ۱۷۵ هزار تومان است", "خوبم"])
@@ -250,7 +271,7 @@ def test_without_memory_read_the_calorie_question_still_works(world, monkeypatch
         raise RuntimeError("no consent")
 
     monkeypatch.setattr(place_prompt, "_recent_rows", boom)
-    assert tc.handle(object(), 7, "امروز چقدر کالری باید بخورم؟", "fa") == sedi_copy.t("today.energy.ask.sex", "fa")
+    assert tc.handle(object(), 7, "امروز چقدر کالری باید بخورم؟", "fa") == ei.body_question(list(ei.BODY_ITEMS), "fa")
 
 
 def test_a_failing_write_falls_back_to_the_normal_conversation(world, monkeypatch):

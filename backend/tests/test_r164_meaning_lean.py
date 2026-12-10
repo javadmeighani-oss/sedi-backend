@@ -126,8 +126,8 @@ def test_a_home_session_never_asks_morning_or_evening(w):
 
 def test_a_gym_programme_still_asks_the_time(w):
     _say(w, EX_ASK)
-    replies = [_say(w, a) for a in ("باشگاه", "گاهی ورزش می‌کنم", "عضله‌سازی", "سه روز", "یک ساعت")]
-    assert replies[-1] == _fa("programme.ix.time")
+    replies = [_say(w, a) for a in ("باشگاه", "گاهی ورزش می‌کنم", "عضله‌سازی", "سه روز، یک ساعت")]
+    assert replies[-1] == pi._core_question(["time", "limit"], "fa")  # R-170: the time is still asked (with the pain / limit part)
 
 
 def test_a_short_sentence_at_the_proposal_changes_the_time(w):

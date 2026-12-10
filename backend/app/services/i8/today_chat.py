@@ -97,6 +97,9 @@ def handle(db, user_id: Optional[int], message: str, language: Optional[str]) ->
         from backend.app.services.i8 import energy_budget as eb
 
         eb.note_eating_disorder_signal(db, int(user_id), text)  # R-133: signs seen in the user's own words stop every calorie number (cheap regex first)
+        from backend.app.services.i8 import energy_intake as _ei_weight
+
+        _ei_weight.watch_weight(db, int(user_id), text, lang)  # R-170 am.1: a weight the user mentions inside ANY message is recorded (profile + dated history); silent, fail-open
         from backend.app.services.i8 import move_library as ml
 
         how_to = ml.handle(db, int(user_id), text, lang)  # R-158: «how do I do a plank / push-up?» - the library answer (steps, mistake, easier version, care for a known sore area)
