@@ -110,9 +110,14 @@ def handle(db, user_id: Optional[int], message: str, language: Optional[str]) ->
         managed = pmg.handle(db, int(user_id), text, lang)  # R-168: delete / rename / pause / restore / change the time or days of an EXISTING programme by chat (before a new interview can hijack the sentence)
         if managed:
             return managed
+        from backend.app.services.medication_care import pack_purpose as pk
+
+        pack_reply = pk.handle(db, int(user_id), text, lang)  # R-172 B: the purpose of a medicine-pack photo (take / ill / info) - an open question of the pack or a sentence naming a pack the user showed
+        if pack_reply:
+            return pack_reply
         from backend.app.services.i8 import womens_care as wc
 
-        womens = wc.handle(db, int(user_id), text, lang)  # R-171 W1: a woman of 40+ asks about menopause / bones / mammography / pap smear / pelvic floor, or names a red-flag sign (before the programme interview, which never owns these words)
+        womens =wc.handle(db, int(user_id), text, lang)  # R-171 W1: a woman of 40+ asks about menopause / bones / mammography / pap smear / pelvic floor, or names a red-flag sign (before the programme interview, which never owns these words)
         if womens:
             return womens
         from backend.app.services.i8 import pain_log as pl

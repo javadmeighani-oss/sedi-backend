@@ -117,7 +117,7 @@ def test_a_pack_goes_to_medicines_shown_and_never_to_prescribed_medications(monk
         {"type": "prescription", "date": "2026-11-02", "findings": [], "medications": ["Metformin"], "details": [{"name": "Metformin", "strength": "500 mg"}]},
     ]
     done = hd._sync_picture(None, 1, docs)
-    assert done["medicines_shown"] is True and "GELOPAIN 400 (Ibuprofen) 400 mg tablet [2026-12-10]" in written["medicines_shown"]
+    assert done["medicines_shown"] is True and "GELOPAIN 400 (Ibuprofen), 400 mg tablet [2026-12-10]" in written["medicines_shown"]
     assert "GELOPAIN" not in written["prescribed_medications"] and "Metformin" in written["prescribed_medications"]
 
 
@@ -154,5 +154,5 @@ def test_confirming_a_pack_records_it_in_medicines_shown(monkeypatch):
 
     monkeypatch.setattr(conditions, "document_support", lambda *a, **k: None)
     done = hd.record_into_picture(None, 1, att.validate_document_findings(RAW), attachment_id=5)
-    assert done["medicines_shown"] is True and written["medicines_shown"].startswith("GELOPAIN 400 (Ibuprofen) 400 mg tablet [")
+    assert done["medicines_shown"] is True and written["medicines_shown"].startswith("GELOPAIN 400 (Ibuprofen), 400 mg tablet [")
     assert "medicines_shown" not in forgotten and "prescribed_medications" in forgotten  # a pack is never a prescription

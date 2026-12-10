@@ -60,6 +60,7 @@ ALLOWED_KEYS: Dict[str, List[str]] = {
         "prescribed_medications",
         "imaging_reports",  # R-171 D1: imaging report type + date + the conclusion as printed
         "medicines_shown",  # R-172: medicine packs the user photographed (name, generic, printed strength / form, date)
+        "medicine_use",  # R-172 B: what the user does with a medicine he showed (take / ill / outcome), one line each, his own answers
         "pain_log",  # R-171 P3a: dated pain scores 0-10 per body region («knee 2026-12-10 6»), the user's own numbers
         "screening_history",  # R-171 W1: when the user last had mammography / pap smear / bone density (her own words, year only)
         # R-153: verification status of each stated condition (stated / doctor_confirmed / document_supported) - vocabulary only.
@@ -87,6 +88,7 @@ ALLOWED_KEYS: Dict[str, List[str]] = {
         "programmes",
         # R-149: the open programme interview (draft answers + the question Sedi is waiting for); machine state, never shown to the model.
         "programme_draft",
+        "medicine_draft",  # R-172 B: the open «why this pack?» / take / ill question (machine state, 24 h)
         "pain_draft",  # R-171 P3a: the open «how strong is it now, 0-10?» question (machine state, 24 h)
         "womens_care_draft",  # R-171 W1: the open women's-care question (screening dates / reminder offer); machine state, 24 h
         "symptom_draft",  # R-153 2c: the open symptom-interview state (machine state, 24 h)
@@ -203,6 +205,7 @@ KEY_OWNERSHIP_OVERRIDES: Dict[tuple, str] = {
     ("medical", "screening_history"): CANONICAL_I6,
     ("medical", "pain_log"): CANONICAL_I6,
     ("medical", "medicines_shown"): CANONICAL_I6,
+    ("medical", "medicine_use"): CANONICAL_I6,
     ("medical", "condition_verification"): CANONICAL_I6,
 }
 
@@ -219,6 +222,7 @@ I6_USER_STATED_HEALTH_KEYS = (
     ("medical", "screening_history"),
     ("medical", "pain_log"),
     ("medical", "medicines_shown"),
+    ("medical", "medicine_use"),
 )
 
 DOMAIN_OWNERSHIP_DEFAULT: Dict[str, str] = {
@@ -245,6 +249,9 @@ I6_CONTEXT_EXCLUDED_KEYS = frozenset({
     ("preferences", "programmes"),  # R-145: the structured programme blob; chat gets programmes.summary_lines instead
     ("preferences", "programme_draft"),  # R-149: the open interview state (machine state)
     ("preferences", "symptom_draft"),  # R-153 2c: the open symptom-interview state (machine state)
+    ("preferences", "medicine_draft"),  # R-172 B (Codex P2, PR 290): the open medicine-purpose state - reason / pending answer, never sent to the model
+    ("preferences", "pain_draft"),  # same class (R-065): the open pain question
+    ("preferences", "womens_care_draft"),  # same class (R-065): the open women's-care question
 })
 I6_CONTEXT_EXCLUDED_DOMAINS = frozenset({"medical", "vitals", "goals"})
 
