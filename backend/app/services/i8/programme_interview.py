@@ -46,7 +46,7 @@ _OUR_KEYS = ("programme.ix.scope", "programme.ix.kind", "programme.ix.own", "pro
              "programme.ix.time", "programme.ix.limit", "programme.ix.job", "programme.ix.offer.breakfast", "programme.ix.offer.train", "programme.ix.protein",
              "programme.ix.ability", "programme.ix.motivation", "programme.ix.n.goal", "programme.ix.n.meals", "programme.ix.n.avoid", "programme.ix.n.times",
              "programme.ix.propose.exercise", "programme.ix.propose.nutrition", "programme.ix.name.ask", "programme.ix.reask", "programme.ix.n.condition",
-             "today.energy.ask.allergies")
+             "today.energy.ask.allergies", "programme.ix.core", "programme.ix.foodlimits")
 
 EX_SLOTS = ("athlete", "goal", "days", "minutes", "time", "limit")
 # R-150: the slot tables of the internal interview engine - the next question is the first slot, in this order, that is unknown and still worth asking.
@@ -574,7 +574,12 @@ def _absorb(text: str, a: dict, skip: tuple = ()) -> bool:
     pain = _x_limit(text)
     if pain and not (recovered and not _has_pain(_RECOVERED.sub(" ", fold(text)))):
         a.update(pain)  # a pain / injury the user states NOW always counts (even after «محدودیتی تعریف نکرده»)
+    held = {k: a.pop(k) for k in list(a.get("prev") or []) if k in a}  # R-170: a value taken from the PREVIOUS programme is only a default - what the user says now beats it
     eng.extract_extra(text, a, EXERCISE_EXTRACTORS, skip=tuple(skip) + ("limit",))
+    for key, value in held.items():
+        a.setdefault(key, value)
+        if a[key] != value:
+            a["prev"] = [k for k in a.get("prev") or [] if k != key]  # the user changed it: no longer a default
     focus = _x_focus(text)
     if focus:
         a["focus"] = [k for k, _rx in _FOCUS if k in set(a.get("focus") or []) | set(focus["focus"])]
@@ -629,7 +634,7 @@ def _session_items(a: dict, lang: str) -> list:
     and sore areas (R-163) choose WHICH moves come first. Fewer words: the text of a move lives on its card, not in the programme."""
     minutes = int(a.get("minutes") or 30)
     days = list(_DAY_PATTERN.get(int(a.get("days") or 3), _DAY_PATTERN[3]))
-    gentle = bool(a.get("limit")) or a.get("goal") == "rehab" or bool(a.get("gentle_age")) or a.get("clearance") == "no"
+    gentle = bool(a.get("limit")) or a.get("goal") == "rehab" or bool(a.get("gentle_age")) or bool(a.get("gentle_prev")) or a.get("clearance") == "no"
     warm, n_stretch, n_strength = _session_shape(minutes)
     wanted = [k for k in (a.get("focus") or []) if k in _MOVES] or list(_GENERAL_FOCUS)
     from itertools import zip_longest
@@ -1026,17 +1031,192 @@ def _qkey(draft: dict, slot: str) -> str:
     return QUESTION["n_goal"] if slot == "goal" and draft.get("domain") == "nutrition" else QUESTION[slot]
 
 
+# ---- R-170 (Javad 2026-12-10): conversation economy - ONE question per topic, the open parts only; the next programme starts from the previous one ----------
+CORE_SLOTS = ("days", "minutes", "time", "limit")  # the session topic: how often, how long, when, any pain / limit
+_COMPLAINT = re.compile(r"(?:باید\s*(?:می\s*[‌ ]?)?دون|قبلا(?:ً)?\s*(?:که\s*)?گفتم|گفتم\s*که|یادت\s*(?:نیست|رفته)|دوباره\s*(?:می\s*[‌ ]?)?پرس|\byou\s+should\s+know\b|\bi\s+(?:already\s+)?(?:told|said)\b|\balready\s+told\b|\bagain\s*\?|مجددا\s*تسأل|قلت\s*لك)", re.I)
+
+
+def _open_core(draft: dict) -> list:
+    """The session-topic slots that are still open AND worth asking (the slot table's own conditions), in table order."""
+    a = draft.get("a") or {}
+    out = []
+    for slot in EXERCISE_TABLE:
+        if slot.key in CORE_SLOTS and slot.key not in a:
+            try:
+                worth = bool(slot.when(a))
+            except Exception:  # noqa: BLE001
+                worth = True
+            if worth:
+                out.append(slot.key)
+    return out
+
+
+def _core_question(core: list, lang: str) -> str:
+    from backend.app.services.i8 import energy_intake as ei
+
+    items = [sedi_copy.t(f"programme.ix.core.item.{k}", lang) for k in core]
+    example = [sedi_copy.t(f"programme.ix.core.example.{k}", lang) for k in core if k != "limit"]
+    hint = sedi_copy.t("programme.ix.core.limit_hint", lang) if "limit" in core else ""
+    return sedi_copy.t("programme.ix.core", lang, items=ei._join(items, lang), example=("، " if lang in ("fa", "ar") else ", ").join(example), hint=hint)
+
+
+def _limit_none(text: str) -> bool:
+    """«مشکلی ندارم» inside a longer answer: a clause WITHOUT a number that says there is nothing (by meaning) and names no pain."""
+    for clause in _CLAUSES.split(str(text or "")):
+        c = " ".join(clause.split())
+        if len(c) >= 2 and not re.search(r"\d", c.translate(_DIGITS)) and not _has_pain(c) and (am.nothing(c) or _NONE.match(c.lower())):
+            return True
+    return False
+
+
+def _answer_core(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optional[str]:
+    """R-170: ONE reply may carry days, minutes, time and the pain / limit answer: every part is read (the strict extractors), the still-open parts are asked next."""
+    a = draft.setdefault("a", {})
+    core = [k for k in (draft.get("core") or []) if k not in a] or _open_core(draft)
+    before = repr(sorted((k, repr(v)) for k, v in a.items()))
+    _absorb(text, a)
+    if "limit" in core and "limit" not in a and _limit_none(text):
+        a["limit"] = False
+    bare = re.fullmatch(r"\W*(\d{1,3})\W*", " ".join(text.split()).translate(_DIGITS))
+    if bare:  # a bare number answers the one numeric part that is open («۳۰» = minutes, «۵» = days)
+        n = int(bare.group(1))
+        if "minutes" in core and "minutes" not in a and (n >= 8 or "days" not in core) and 5 <= n <= 600:
+            a["minutes"] = n
+        elif "days" in core and "days" not in a and 1 <= n <= 7:
+            a["days"] = n
+    if repr(sorted((k, repr(v)) for k, v in a.items())) != before:
+        draft["tries"] = {}
+        _why("CORE_CONTINUE")
+        return _ask(db, user_id, draft, lang)
+    tries = dict(draft.get("tries") or {})
+    tries["core"] = int(tries.get("core", 0)) + 1
+    draft["tries"] = tries
+    if tries["core"] == 1:
+        _write(db, user_id, draft)
+        return sedi_copy.t("programme.ix.reask", lang, question=_core_question(core, lang))
+    _clear(db, user_id)  # asked twice and still no answer: Sedi does not interrogate - the normal conversation goes on
+    return None
+
+
+_DISLIKE = re.compile(r"(?:\bdislike|\bdon['’]?t\s+like|\bdo\s+not\s+like|\bhate\b|\bcan['’]?t\s+(?:eat|stand)|\bavoid\b|دوست\s*ندارم|نمی\s*[‌ ]?خورم|نمیخورم|متنفرم|بدم\s+می\s*[‌ ]?آید|بدم\s+میاد|لا\s+أحب|لا\s+احب|لا\s+آكل|لا\s+اكل|أكره|اكره)", re.I)
+
+
+_FOOD_CLAUSES = re.compile(r"[,،;.؛]|\bbut\b|\band\b|ولی|اما|ولكن|لكن|\sو\s", re.I)
+
+
+def _answer_foodlimits(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optional[str]:
+    """R-170: «any food allergy, or a food you dislike?» is ONE question: an allergen is recorded as the allergy (and avoided), «none» answers both, a named
+    disliked food is avoided and the allergy question follows alone."""
+    from backend.app.services.i8 import energy_intake as ei
+    from backend.app.services.i8 import food_energy as fe
+
+    a = draft.setdefault("a", {})
+    parts = [c for c in _FOOD_CLAUSES.split(text) if c and c.strip()]
+    dislike_text = " ".join(c for c in parts if _DISLIKE.search(c))
+    allergy_text = " ".join(c for c in parts if not _DISLIKE.search(c)) if dislike_text else text  # «no allergies, but I dislike fish»: each part answers its own question
+    allergy = ei.parse_allergies(allergy_text) if allergy_text.strip() else None
+    named = [r["food"] for r in fe.find(dislike_text or text)]
+    disliked = bool(named) and bool(dislike_text)
+    if allergy == "none":
+        ei._record(db, int(user_id), "allergies", "none", lang)
+        a["allergies"], a["avoid"], a["avoid_text"] = True, (named if disliked else []), (" ".join(text.split())[:120] if disliked else "")
+    elif allergy:
+        ei._record(db, int(user_id), "allergies", allergy, lang)
+        a["allergies"], a["avoid"], a["avoid_text"] = True, named, allergy[:120]
+    elif named and not _limit_none(text):
+        a["avoid"], a["avoid_text"] = named, " ".join(text.split())[:120]  # disliked, not (yet) an allergy: the allergy question follows alone
+    elif _limit_none(text):
+        ei._record(db, int(user_id), "allergies", "none", lang)
+        a["allergies"], a["avoid"], a["avoid_text"] = True, [], ""
+    else:
+        tries = dict(draft.get("tries") or {})
+        tries["foodlimits"] = int(tries.get("foodlimits", 0)) + 1
+        draft["tries"] = tries
+        if tries["foodlimits"] == 1:
+            _write(db, user_id, draft)
+            return sedi_copy.t("programme.ix.reask", lang, question=_q("programme.ix.foodlimits", lang))
+        _clear(db, user_id)
+        return None
+    draft["tries"] = {}
+    return _ask(db, user_id, draft, lang)
+
+
+def _previous_params(db: Any, user_id: int) -> Optional[dict]:
+    """What the user's newest daily home programme looked like (deleted ones count: «replace the old one» means «like it, but ...») and how it felt."""
+    try:
+        from backend.app.services.i8 import programmes as pg
+
+        rows = [p for p in pg._items(db, int(user_id)) if p.get("domain") == "exercise" and p.get("kind") in ("home", "other") and p.get("items")]
+        if not rows:
+            return None
+        rows.sort(key=lambda p: str(p.get("deleted_at") or p.get("created_at") or ""), reverse=True)
+        p = rows[0]
+        items = [i for i in p["items"] if isinstance(i, dict)]
+        days = {int(d) for d in (items[0].get("days") or []) if str(d).isdigit()} if items else set()
+        minutes = sum(int(i.get("minutes") or 0) for i in items)
+        time = next((i["time"] for i in items if i.get("time")), None)
+        hard = [f for f in (p.get("feedback") or [])[-8:] if f.get("rating") in ("hard", "pain", "unsuitable")]
+        return {"minutes": minutes if 10 <= minutes <= 180 else None, "time": time if re.fullmatch(r"\d{2}:\d{2}", str(time or "")) else None,
+                "days": len(days) if 1 <= len(days) <= 7 else None, "gentle": bool(hard)}
+    except Exception:  # noqa: BLE001
+        logger.info("programme_previous_failed")
+        return None
+
+
+def _apply_previous(db: Any, user_id: int, draft: dict, lang: str) -> str:
+    """R-170: once the kind is a daily home session, the previous one's minutes / time / days are the defaults (never asked again; what the user says beats them)
+    and a programme that felt hard or painful starts gentler. Returns the ONE sentence that says so ('' when nothing was used)."""
+    a = draft.setdefault("a", {})
+    if draft.get("domain") != "exercise" or draft.get("prev_done") or a.get("kind") not in ("home", "other"):
+        return ""
+    draft["prev_done"] = True
+    prev = _previous_params(db, user_id)
+    if not prev:
+        return ""
+    facts, used = [], []
+    for key in ("minutes", "time", "days"):
+        if key not in a and prev.get(key):
+            a[key] = prev[key]
+            used.append(key)
+            facts.append(sedi_copy.t(f"programme.ix.previous.fact.{key}", lang, value=_digits(str(prev[key]), lang)))
+    if prev.get("gentle"):
+        a["gentle_prev"] = True
+        facts.append(sedi_copy.t("programme.ix.previous.fact.gentle", lang))
+    if used:
+        a["prev"] = used
+    if not facts:
+        return ""
+    from backend.app.services.i8 import energy_intake as ei
+
+    return sedi_copy.t("programme.ix.known.previous", lang, facts=ei._join(facts, lang)) + "\n\n"
+
+
 def _ask(db: Any, user_id: int, draft: dict, lang: str, *, prefix: str = "") -> Optional[str]:
     """The next question (or the proposal when everything is known); stores what Sedi now waits for."""
     slot = _next_slot(draft)
+    previous = _apply_previous(db, user_id, draft, lang)  # R-170: the next programme starts FROM the previous one (minutes, time, days, how it felt)
+    if previous:
+        prefix, slot = prefix + previous, _next_slot(draft)
     if slot is None:
         return _propose(db, user_id, draft, lang, prefix=prefix)
+    if draft.get("domain") == "exercise" and slot in CORE_SLOTS:  # R-170: days / minutes / time / pain are ONE topic = ONE question (the open ones only)
+        core = _open_core(draft)
+        if len(core) >= 2:
+            draft["await"], draft["core"] = "core", core
+            _write(db, user_id, draft)
+            return prefix + _core_question(core, lang)
     if slot == "energy":
         from backend.app.services.i8 import energy_intake as ei
         from backend.app.services.i8 import today as td
 
         energy = (td.today_state(db, int(user_id), lang) or {}).get("energy")
         if isinstance(energy, dict) and energy.get("state") == "ok" and energy.get("low") and energy.get("high"):
+            stale = None if (draft.get("a") or {}).get("weight_checked") else ei.stale_weight(db, user_id)
+            if stale:  # R-170 am.1: weight is a care fact - the last one Sedi knows is old: confirm it ONCE (the answer feeds the plan and the history)
+                draft.setdefault("a", {})["weight_checked"] = True
+                draft["await"], draft["refresh"] = "energy", True
+                _write(db, user_id, draft)
+                return prefix + ei.weight_again_question(stale[0], stale[1], lang)
             draft.setdefault("a", {})["energy"] = True
             return _ask(db, user_id, draft, lang, prefix=prefix)
         if isinstance(energy, dict) and energy.get("state") == "withheld":
@@ -1051,6 +1231,10 @@ def _ask(db: Any, user_id: int, draft: dict, lang: str, *, prefix: str = "") -> 
         if fc._allergens(db, user_id)[0]:  # R-115: a known answer is never asked again - the intake owner already holds it
             draft.setdefault("a", {})["allergies"] = True
             return _ask(db, user_id, draft, lang, prefix=prefix)
+        if draft.get("domain") == "nutrition" and "avoid" not in (draft.get("a") or {}):  # R-170: allergies + disliked foods are ONE topic = ONE question
+            draft["await"] = "foodlimits"
+            _write(db, user_id, draft)
+            return prefix + _q("programme.ix.foodlimits", lang)
     draft["await"] = slot
     _write(db, user_id, draft)
     return prefix + _q(_qkey(draft, slot), lang)
@@ -1238,6 +1422,8 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
     slot, a = draft.get("await"), draft.setdefault("a", {})
     if slot == "scope" or draft.get("domain") == "fitness":
         return _answer_scope(db, user_id, draft, text, lang)
+    if slot not in ("name", "kind", "own", "offer_ok") and _COMPLAINT.search(fold(text)):  # R-170: «you should know that» is answered at once and kindly, then only the missing part is asked
+        return _q("programme.ix.complaint", lang) + "\n\n" + (_ask(db, user_id, draft, lang) or "")
     if slot == "name":
         revised = draft.get("domain") == "exercise" and _revise_time(text, a)  # R-164: a clock time at the proposal changes the time even if the sentence also has an agreeing verb («بگذار»)
         yn = None if revised else am.yes_no(text)
@@ -1255,8 +1441,12 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
         name = draft["proposal"]["name"] if yn else _clean_name(text)
         return _create(db, user_id, draft, name, lang) if name else None
     if slot == "energy":
+        refresh = bool(draft.pop("refresh", False))  # R-170 am.1: the answer to «the last weight you told me was ... how much now?»
         reply = ei.handle(db, int(user_id), text, lang)
         if not reply:
+            if refresh:  # «the same», «I don't know»: the known weight stands
+                a["energy"] = True
+                return _ask(db, user_id, draft, lang)
             return None
         from backend.app.services.i8 import today as td
 
@@ -1271,6 +1461,10 @@ def _answer(db: Any, user_id: int, draft: dict, text: str, lang: str) -> Optiona
         if _TELL_ME.search(fold(text)):
             return _ask(db, user_id, draft, lang)  # D-731: «what should I tell you?» is answered by Sedi's own next question
         return None  # a question of the user's own is not the answer: the normal conversation answers it, the interview waits
+    if slot == "core":
+        return _answer_core(db, user_id, draft, text, lang)
+    if slot == "foodlimits":
+        return _answer_foodlimits(db, user_id, draft, text, lang)
     value: Any = None
     if slot == "kind":
         got = parse_kind(text)
