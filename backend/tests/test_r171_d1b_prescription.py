@@ -136,3 +136,11 @@ def test_the_new_texts_exist_in_three_languages():
     for key in ("doc.analysis.rx.line", "doc.analysis.rx.duplicate", "doc.analysis.rx.allergy", "doc.analysis.rx.tracked"):
         for lang in LANGS:
             assert sedi_copy.t(key, lang, name="X", detail="", allergy="y", names="Z").strip()
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_the_app_gets_the_warning_sentences_and_the_saved_note(world, lang):
+    out = hd.analyse(None, 1, RX, attachment_id=None, language=lang, confirmed=False)
+    dup = [a for a in out["alerts"] if a["kind"] == "duplicate"][0]
+    assert dup["text"] == sedi_copy.t("doc.analysis.rx.duplicate", lang, name="Metformin")
+    assert out["notes"] == [sedi_copy.t("doc.analysis.rx.pending", lang)]

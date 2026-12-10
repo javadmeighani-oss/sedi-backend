@@ -237,10 +237,12 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
                 lines.append(t("doc.analysis.rx.duplicate", lang, name=al["name"]))
             else:
                 lines.append(t("doc.analysis.rx.allergy", lang, name=al["name"], allergy=al.get("allergy", "")))
+            al["text"] = lines[-1]  # the app shows the same sentence in its warning row
         tracked = [i["name"] for i in rx["items"] if i["state"] == "tracked"]
         if tracked:
             lines.append(t("doc.analysis.rx.tracked", lang, names=("، " if lang in ("fa", "ar") else ", ").join(tracked)))
         lines.append(t("doc.analysis.rx.saved" if confirmed else "doc.analysis.rx.pending", lang))
+        note_lines.append(lines[-1])
     else:
         lines.append(t("doc.analysis.other.saved" if confirmed else "doc.analysis.other", lang))
 
