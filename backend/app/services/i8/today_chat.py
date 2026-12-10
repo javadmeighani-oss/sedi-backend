@@ -115,6 +115,11 @@ def handle(db, user_id: Optional[int], message: str, language: Optional[str]) ->
         womens = wc.handle(db, int(user_id), text, lang)  # R-171 W1: a woman of 40+ asks about menopause / bones / mammography / pap smear / pelvic floor, or names a red-flag sign (before the programme interview, which never owns these words)
         if womens:
             return womens
+        from backend.app.services.i8 import pain_log as pl
+
+        pain = pl.handle(db, int(user_id), text, lang)  # R-171 P3a: a pain number 0-10 is recorded + its trend read back (a first complaint stays with the care journey)
+        if pain:
+            return pain
         from backend.app.services.i8 import programme_interview as pi
 
         from backend.app.services.i5 import health_research as _hr
