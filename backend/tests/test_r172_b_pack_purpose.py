@@ -44,6 +44,12 @@ def w(monkeypatch):
     monkeypatch.setattr(pk, "_write_draft", lambda db, uid, d: world.draft.clear() or world.draft.update(d))
     monkeypatch.setattr(pk, "_clear_draft", lambda db, uid: world.draft.clear())
     monkeypatch.setattr(pk, "_record_use", lambda db, uid, line: world.use.append(line) or True)
+    from backend.app.services.medication_care import medicine_answer as ma
+
+    monkeypatch.setattr(ma, "source_reply", lambda db, uid, text, lang: None)
+    monkeypatch.setattr(ma, "remember_sources", lambda db, uid, name, urls: True)
+    monkeypatch.setattr(ma.db_, "lookup_facts", lambda name, lang, client=None: None)  # offline: the deterministic text from no facts
+    monkeypatch.setattr(ma, "_voice_enabled", lambda: False)
 
     def _create(db, uid, body):
         if world.duplicate:
@@ -150,7 +156,7 @@ def test_the_quick_answer_after_the_card_starts_the_take_flow(w):
 # ---- Codex round 1 (PR 290) ---------------------------------------------------------------------------------------------------------------------------------
 def test_the_card_opens_the_purpose_question_so_a_bare_answer_works(w):
     pk.open_purpose(_DB(), 1, "GELOPAIN 400")  # what the document owner does when it presents the card
-    assert w.draft == {"step": "purpose", "name": "GELOPAIN 400"}
+    assert w.draft == {"step": "purpose", "name": "GELOPAIN 400", "generic": ""}
     assert say("مصرفش می‌کنم") == sedi_copy.t("medpack.take.ask", "fa", name="GELOPAIN 400")
 
 
@@ -163,7 +169,7 @@ def test_the_document_owner_opens_the_purpose_draft_when_it_shows_the_pack_card(
     from backend.app.services.i7 import health_documents as hd
 
     opened = []
-    monkeypatch.setattr(pk, "open_purpose", lambda db, uid, name: opened.append(name))
+    monkeypatch.setattr(pk, "open_purpose", lambda db, uid, name, generic="": opened.append(name))
     parsed = {"document_type": "medicine_package", "package": {"brand": "GELOPAIN 400", "generic": "Ibuprofen", "strength": "400 mg", "form": "tablet"}, "findings": []}
     out = hd.analyse(_DB(), 1, parsed, attachment_id=None, language="fa", confirmed=False)
     assert out["pack"] and opened == ["GELOPAIN 400"]
@@ -205,7 +211,7 @@ def test_a_new_pack_replaces_the_old_draft_so_the_answer_never_starts_the_previo
     monkeypatch.setattr(pk, "_write_draft", lambda db, uid, d: stored.clear() or stored.update(d))
     stored.update(step="purpose", name="GELOPAIN 400")
     pk.open_purpose(_DB(), 1, "Panadol 500")
-    assert stored == {"step": "purpose", "name": "Panadol 500"}
+    assert stored == {"step": "purpose", "name": "Panadol 500", "generic": ""}
 
 
 @pytest.mark.parametrize("answer, lang", [("بهتر نشده‌ام", "fa"), ("هنوز خوب نیستم", "fa"), ("I'm not getting better", "en"), ("I don't feel better", "en"), ("it isn't better", "en"), ("لم أتحسن", "ar")])
@@ -223,13 +229,19 @@ def test_the_medicine_draft_is_excluded_from_the_model_context():
 
 
 # ---- ill ---------------------------------------------------------------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("answer, kind", [("تب و گلودرد از دیروز", "cold"), ("کمردرد از دو روز پیش", "pain"), ("بی‌حالی و ضعف", "general")])
-def test_ill_gets_care_suggestions_beside_the_medicine_and_one_followup(w, answer, kind):
+@pytest.mark.parametrize("answer, cat", [("تب و گلودرد از دیروز", "cold"), ("کمردرد از دو روز پیش", "muscle"), ("بی‌حالی و ضعف", "general"), ("از صبح سردرد دارم", "headache")])
+def test_ill_gets_a_symptom_aware_answer_and_one_followup(w, answer, cat):
     assert say("مریض شده‌ام و GELOPAIN 400 می‌خورم") == sedi_copy.t("medpack.sick.ask", "fa", name="GELOPAIN 400")
     r = say(answer)
-    assert sedi_copy.t(f"medpack.sick.care.{kind}", "fa") in r and sedi_copy.t("medpack.sick.followup", "fa", hours=12) in r
+    assert sedi_copy.t(f"medpack.care.{cat}", "fa") in r and sedi_copy.t(f"medpack.q.{cat}", "fa") in r and sedi_copy.t("medpack.doctor", "fa") in r
+    assert sedi_copy.t("medpack.sick.followup", "fa", hours=12) in r
     assert len(w.followups) == 1 and w.followups[0][1] == "soon" and w.followups[0][2]["first_hours"] == 12
-    assert w.draft["step"] == "status"
+    assert w.draft["step"] == "detail"
+
+
+def test_a_symptom_already_in_the_first_sentence_is_not_asked_again(w):
+    r = say("سرم درد می‌کند و می‌خواهم GELOPAIN 400 بخورم، مریضم")
+    assert r and sedi_copy.t("medpack.care.headache", "fa") in r and w.draft["step"] == "detail"
 
 
 def test_a_red_flag_in_the_ill_answer_is_left_to_the_safety_layer(w):
@@ -289,7 +301,7 @@ def test_every_text_exists_in_three_languages_with_the_same_placeholders(lang):
     import re
 
     for key in ("medpack.ask.purpose", "medpack.take.ask", "medpack.take.ask_times", "medpack.take.no_reminder", "medpack.take.ask_period", "medpack.take.exists", "medpack.take.done", "medpack.take.followup",
-                "medpack.sick.ask", "medpack.sick.care.cold", "medpack.sick.care.pain", "medpack.sick.care.general", "medpack.sick.step", "medpack.sick.followup",
+                "medpack.sick.ask", "medpack.sick.step", "medpack.sick.followup",
                 "medpack.status.better", "medpack.status.worse", "medpack.other"):
         fa_ph = set(re.findall(r"\{(\w+)\}", sedi_copy.t(key, "fa", **{"name": "{name}", "times": "{times}", "hours": "{hours}"})))
         assert set(re.findall(r"\{(\w+)\}", sedi_copy.t(key, lang, **{"name": "{name}", "times": "{times}", "hours": "{hours}"}))) == fa_ph
@@ -342,3 +354,10 @@ def test_the_journey_first_send_can_be_set_by_the_caller(monkeypatch):
     twelve = cf.journey_due(_D(), 1, base_utc=base, tier="soon", attempt=1, first_hours=12)
     assert default.hour == 13 and twelve.hour == 21
     assert cf.journey_due(_D(), 1, base_utc=base, tier="soon", attempt=2, first_hours=12).hour == 17  # only the FIRST send is set by the caller
+
+
+def test_answer_to_the_clinical_question_is_a_detail_not_an_outcome(w):
+    """Codex P2 round 3, PR 291: «it gets worse with movement» answers Sedi's question; it must not be recorded as «not better»."""
+    w.draft.update(step="detail", name="GELOPAIN 400")
+    assert say("با حرکت بدتر می‌شود") is None
+    assert w.draft["step"] == "status" and not w.use

@@ -52,8 +52,6 @@ _NOT_BETTER = _rx(r"بهتر نشد", r"بهتر نیست", r"بهتر نمی ?�
 _BETTER = _rx(r"بهترم", r"بهتر شدم", r"خوب شدم", r"خوبم", r"\bbetter\b", r"improved", r"recovered", r"احسن", r"تحسنت")
 _WORSE = _rx(r"بدترم", r"بدتر", r"همان طور", r"همان ?جور", r"تغییری نکرد", r"هنوز", r"\bworse\b", r"same", r"no change", r"not better", r"still", r"اسوا", r"لم یتحسن", r"ما تحسنت")
 _WITHDRAW = _rx(r"نساز", r"نسازی", r"بدون یادآور")  # imperative forms the reminder owner's withdrawal pattern does not list
-_COLD = _rx(r"تب", r"سرما", r"آنفلوانزا", r"گلو ?درد", r"آبریزش", r"سرفه", r"لرز", r"fever", r"cold", r"\bflu\b", r"sore throat", r"cough", r"chills", r"حمی", r"زکام", r"سعال")
-_PAIN = _rx(r"درد", r"سردرد", r"دندان", r"پریود", r"\bpain\b", r"\bache\b", r"headache", r"toothache", r"الم\b", r"صداع")
 
 
 def purpose_of(text: str) -> Optional[str]:
@@ -129,7 +127,7 @@ def _read_draft(db: Any, user_id: int) -> dict:
             if row.key == DRAFT_KEY:
                 data = json.loads(row.value_json or "{}")
                 if isinstance(data, dict) and data.get("step") and data.get("at"):
-                    ttl = STATUS_WINDOW if data["step"] == "status" else IDLE
+                    ttl = STATUS_WINDOW if data["step"] in ("status", "detail") else IDLE
                     if datetime.utcnow() - datetime.fromisoformat(str(data["at"])) <= ttl:
                         return data
     except Exception:  # noqa: BLE001
@@ -180,26 +178,31 @@ def _join(items: list[str], lang: str) -> str:
 
 
 def _ask_purpose(db: Any, uid: int, pack: dict, lang: str) -> str:
-    _write_draft(db, uid, {"step": "purpose", "name": pack["name"]})
+    _write_draft(db, uid, {"step": "purpose", "name": pack["name"], "generic": pack.get("generic", "")})
     return sedi_copy.t("medpack.ask.purpose", lang, name=pack["name"])
 
 
-def open_purpose(db: Any, user_id: Optional[int], name: str) -> None:
+def open_purpose(db: Any, user_id: Optional[int], name: str, generic: str = "") -> None:
     """The pack card was just shown: its question is now open (I6 draft, 24 h), so the user's next sentence is read as the answer."""
     if db is not None and user_id and (name or "").strip():
         running = _read_draft(db, int(user_id))
         if running and am.norm(str(running.get("name") or "")) == am.norm(name):  # Codex P2, PR 290: re-reading the SAME pack never overwrites its running flow;
             return  # a NEW pack (another name) replaces the old draft, so «I take it» can never start the previous medicine
-        _write_draft(db, int(user_id), {"step": "purpose", "name": " ".join(name.split())})
+        _write_draft(db, int(user_id), {"step": "purpose", "name": " ".join(name.split()), "generic": " ".join((generic or "").split())})
 
 
 def _start_take(db: Any, uid: int, pack: dict, lang: str) -> str:
-    _write_draft(db, uid, {"step": "take", "name": pack["name"]})
+    _write_draft(db, uid, {"step": "take", "name": pack["name"], "generic": pack.get("generic", "")})
     return sedi_copy.t("medpack.take.ask", lang, name=pack["name"])
 
 
-def _start_sick(db: Any, uid: int, pack: dict, lang: str) -> str:
-    _write_draft(db, uid, {"step": "sick", "name": pack["name"]})
+def _start_sick(db: Any, uid: int, pack: dict, lang: str, said: str = "") -> Optional[str]:
+    draft = {"step": "sick", "name": pack["name"], "generic": pack.get("generic", "")}
+    from backend.app.services.medication_care import medicine_answer as ma
+
+    if said and ma.category_of(said) != "general":  # R-066 / R-174: the symptom is already in the sentence («my head hurts and I want to take this») - no second question
+        return _sick_answer(db, uid, draft, said, lang)
+    _write_draft(db, uid, draft)
     return sedi_copy.t("medpack.sick.ask", lang, name=pack["name"])
 
 
@@ -255,15 +258,6 @@ def _take_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Option
     return "\n\n".join(parts)
 
 
-def _care_kind(text: str) -> str:
-    t = am.norm(text)
-    if _COLD.search(t):
-        return "cold"
-    if _PAIN.search(t):
-        return "pain"
-    return "general"
-
-
 def _sick_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Optional[str]:
     from backend.app.services.care_navigation.symptom_triage import triage
 
@@ -271,10 +265,14 @@ def _sick_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Option
         _clear_draft(db, uid)
         return None  # a real emergency sign is the safety layer's turn
     name = str(draft["name"])
-    kind = _care_kind(text)
+    from backend.app.services.medication_care import medicine_answer as ma
+
     _clear_draft(db, uid)
     _record_use(db, uid, f"{name}: sick, wants to take it ({_reason_of(text) or '-'}) [{_today(db, uid).isoformat()}]")
-    parts = [sedi_copy.t(f"medpack.sick.care.{kind}", lang)]
+    answer = ma.compose_sick(db, uid, name, str(draft.get("generic") or ""), text, lang)  # R-174: the symptom understood in relation to THIS medicine
+    if answer.urls:
+        ma.remember_sources(db, uid, name, answer.urls)
+    parts = [answer.text]
     task = None
     try:
         from backend.app.services.i10 import commitment_followup as cf
@@ -289,7 +287,8 @@ def _sick_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Option
         except Exception:  # noqa: BLE001
             pass
     if task is not None:
-        _write_draft(db, uid, {"step": "status", "name": name})
+        # Codex P2 round 3, PR 291: the answer ends with a clinical question; its answer is a DETAIL, never an outcome report
+        _write_draft(db, uid, {"step": "detail", "name": name})
         parts.append(sedi_copy.t("medpack.sick.followup", lang, hours=FOLLOWUP_HOURS))
     return "\n\n".join(parts)
 
@@ -322,19 +321,27 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
             return None
         uid = int(user_id)
         msg = " ".join(text.split())
+        from backend.app.services.medication_care import medicine_answer as _ma
+
+        source = _ma.source_reply(db, uid, msg, lang)  # R-174: «how do you know?» -> the kept pages as independent openable bubbles
+        if source is not None:
+            return source
         draft = _read_draft(db, uid)
         if draft:
             step = draft.get("step")
+            if step == "detail":
+                _write_draft(db, uid, {"step": "status", "name": str(draft["name"])})  # the next messages may report the outcome
+                return None  # the detail goes to the normal chat (it is the user's answer to Sedi's question)
             if step == "status":
                 return _status_answer(db, uid, draft, msg, lang)
             if step == "purpose":
                 purpose = purpose_of(msg)
                 _clear_draft(db, uid)
-                pack = {"name": str(draft["name"]), "generic": ""}
+                pack = {"name": str(draft["name"]), "generic": str(draft.get("generic") or "")}
                 if purpose == "take":
                     return _start_take(db, uid, pack, lang)
                 if purpose == "sick":
-                    return _start_sick(db, uid, pack, lang)
+                    return _start_sick(db, uid, pack, lang, msg)
                 if purpose == "other":
                     return sedi_copy.t("medpack.other", lang, name=pack["name"])
                 return None  # info / pharmacy / similar / harms / anything else: the normal conversation answers it
@@ -354,7 +361,7 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
         if purpose == "take":
             return _start_take(db, uid, pack, lang)
         if purpose == "sick":
-            return _start_sick(db, uid, pack, lang)
+            return _start_sick(db, uid, pack, lang, msg)
         if purpose == "other":
             return sedi_copy.t("medpack.other", lang, name=pack["name"])
         return None
