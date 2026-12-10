@@ -311,13 +311,15 @@ JOURNEY_MAX_ATTEMPTS = 14  # about a week of acute follow-up; then the chain end
 _JOURNEY_PREFIX = "journey_"
 
 
-def journey_due(db: Session, user_id: int, *, base_utc: datetime, tier: str, attempt: int) -> datetime:
+def journey_due(db: Session, user_id: int, *, base_utc: datetime, tier: str, attempt: int, first_hours: Optional[int] = None) -> datetime:
     """Naive-UTC due time of journey attempt ``attempt``: hours by tier, moved out of quiet hours, and past a full day (cap)."""
     seq = JOURNEY_HOURS.get(tier)
     if seq is None:
         # ``attempt`` is the one being scheduled; the day ladder wants the attempt just DELIVERED (Codex P2, PR 196)
         return follow_up_time(db, user_id, base_utc=base_utc, days_ahead=interval_days_after(max(int(attempt) - 1, 0)))
     hours = seq[min(max(int(attempt), 1) - 1, len(seq) - 1)]
+    if first_hours and int(attempt) == 1:  # R-172 B: a caller that promised a time (e.g. «about 12 hours») sets the first send
+        hours = int(first_hours)
     base = base_utc if base_utc.tzinfo else base_utc.replace(tzinfo=timezone.utc)
     zone = _zone(db, user_id)
     local = (base + timedelta(hours=hours)).astimezone(zone)
@@ -461,7 +463,9 @@ def escalate_journey(db: Session, user_id: int, step: str) -> bool:
         return False
 
 
-def create_journey_followup(db: Session, user_id: int, step: str, tier: str, *, now: Optional[datetime] = None) -> Optional[models.CareFollowUpTask]:
+def create_journey_followup(
+    db: Session, user_id: int, step: str, tier: str, *, now: Optional[datetime] = None, first_hours: Optional[int] = None
+) -> Optional[models.CareFollowUpTask]:
     """ONE tracked care-journey chain, attempt 1 due in hours (tier). Memory-write consent gated; None = nothing tracked."""
     try:
         from backend.app.services.i6.consent_service import PERM_WRITE, has_permission
@@ -472,7 +476,7 @@ def create_journey_followup(db: Session, user_id: int, step: str, tier: str, *, 
         when = now or datetime.now(timezone.utc)
         with db.begin_nested():
             _supersede(db, user_id, domain)
-            due = journey_due(db, user_id, base_utc=when, tier=tier, attempt=1)
+            due = journey_due(db, user_id, base_utc=when, tier=tier, attempt=1, first_hours=first_hours)
             return _create_task(db, user_id, step, due, attempt=1, domain=domain, chain_id=None, approach="first")
     except Exception:
         logger.exception("[R-109] journey follow-up not created")

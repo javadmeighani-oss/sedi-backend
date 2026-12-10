@@ -376,8 +376,9 @@ def _sync_picture(db: Session, user_id: int, docs: list[dict[str, Any]]) -> dict
             if nm:
                 extra = " ".join(x for x in (str(pack.get("strength") or ""), str(pack.get("form") or "")) if x)
                 gen = f" ({pack.get('generic')})" if pack.get("generic") and pack.get("brand") else ""
+                head = f"{nm}{gen}"
                 when = f" [{doc.get('date')}]" if doc.get("date") else ""
-                shown.append(f"{nm}{gen} {extra}{when}".replace("  ", " ").strip())
+                shown.append(f"{head}, {extra}{when}".replace("  ", " ").strip() if extra else f"{head}{when}")
     imaging: list[str] = []
     for doc in docs:  # R-171 D1: imaging reports (newest first), only what the report itself printed
         if doc.get("type") in ("imaging", "report") and len(imaging) < MAX_IMAGING:
