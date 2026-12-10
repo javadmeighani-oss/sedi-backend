@@ -248,7 +248,7 @@ def offline(monkeypatch):
 def test_headache_with_an_ibuprofen_pack_gets_a_meaningful_answer_with_voice(offline, monkeypatch):
     facts = db_.validate_facts(FACTS_JSON)
     monkeypatch.setattr(db_, "lookup_facts", lambda name, lang, client=None: facts)
-    r = ma.compose_sick(object(), 1, "ژلوپین", "Ibuprofen", "از صبح سردرد دارم", "fa", client=_Client(GOOD_VOICE))
+    r = ma.compose_sick(object(), 1, "ژلوپین", "Ibuprofen", "از صبح سردرد دارم", "fa", client=_Client(GOOD_VOICE), form="tablet")
     assert GOOD_VOICE["relation"] in r.text and GOOD_VOICE["care"][0] in r.text and GOOD_VOICE["question"] in r.text
     assert sedi_copy.t("medpack.label.food", "fa", name="ژلوپین") in r.text and sedi_copy.t("medpack.doctor", "fa") in r.text
     assert "زخم معده" in r.text and r.voiced and r.searched and r.urls == facts.urls

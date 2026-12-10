@@ -42,6 +42,9 @@ _CATEGORIES = (
     ("tooth", r"دندان", r"toothache", r"\btooth\b", r"اسنان|ضرس"),
     ("period", r"پریود", r"قاعدگی", r"\bperiod\b", r"menstrual", r"حیض|الدورة الشهرية|دورة"),
     ("stomach", r"معده", r"دل ?درد", r"تهوع", r"سوزش سر ?دل", r"stomach", r"nausea", r"heartburn", r"معدة|غثيان"),
+    ("allergy", r"آلرژی", r"حساسیت", r"عطسه", r"خارش", r"\ballerg", r"hay ?fever", r"sneez", r"\bitch", r"حساسية|عطاس|حكة"),
+    ("bowel", r"اسهال", r"یبوست", r"\bdiarrh", r"constipat", r"loose stool", r"إسهال|اسهال|إمساك"),
+    ("sleep", r"بی ?خوابی", r"خوابم نمی ?برد", r"\binsomnia", r"can.?t sleep", r"trouble sleeping", r"أرق|لا أستطيع النوم"),
     ("cold", r"\bتب\b", r"سرما", r"آنفلوانزا", r"گلو ?درد", r"آبریزش", r"سرفه", r"لرز", r"\bfever\b", r"\bcold\b", r"\bflu\b", r"sore throat", r"cough", r"chills", r"حمی", r"زکام", r"سعال"),
     ("muscle", r"کمر", r"گردن", r"زانو", r"عضله", r"مفصل", r"کتف", r"پا ?درد", r"\bback\b", r"\bneck\b", r"\bknee\b", r"muscle", r"joint", r"عضل", r"مفصل", r"ظهر"),
 )
@@ -53,6 +56,9 @@ _USE_WORDS = {
     "period": r"قاعدگی|پریود|menstrual|period|حیض",
     "stomach": r"معده|تهوع|سوزش\s+معده|stomach|nausea|heartburn|acid\s+reflux|معدة|غثيان",
     "cold": r"تب|سرما|آنفلوانزا|گلو|سرفه|fever|cold|flu|throat|cough|حمی|زکام",
+    "allergy": r"آلرژی|حساسیت|عطسه|خارش|allerg|hay fever|sneez|itch|حساسية|عطاس",
+    "bowel": r"اسهال|یبوست|diarrh|constipat|bowel|إسهال|إمساك",
+    "sleep": r"خواب|insomnia|sleep|أرق|نوم",
     "muscle": r"عضله|مفصل|کمر|muscle|joint|back|arthritis|عضل|مفصل",
 }
 
@@ -273,7 +279,7 @@ def kb_reply(entry: Any, name: str, category: str, lang: str) -> dict[str, Any]:
     """R-176: Sedi's own knowledge of the common painkillers (no search needed): what it is, whether the symptom is among its usual uses, with food or not,
     who must check first. Same body shape as ``fallback`` so the rest of the answer is shared."""
     symptom = sedi_copy.t(f"medpack.symptom.{category}", lang)
-    what = sedi_copy.t(f"medpack.kb.what.{entry.kind}", lang)
+    what = entry.text("what", lang)
     fit = category in entry.suits
     relation = sedi_copy.t("medpack.kb.fit" if fit else "medpack.kb.nofit", lang, name=name, what=what, symptom=symptom)
     return {"relation": relation, "care": [sedi_copy.t(f"medpack.care.{category}", lang)], "question": sedi_copy.t(f"medpack.q.{category}", lang)}
@@ -303,7 +309,7 @@ def safe_facts(facts: Any) -> Any:
                                drug_class=facts.drug_class if ok(facts.drug_class) else "")
 
 
-def compose_sick(db: Any, user_id: int, name: str, generic: str, symptom: str, lang: str, *, client: Any = None) -> Reply:
+def compose_sick(db: Any, user_id: int, name: str, generic: str, symptom: str, lang: str, *, client: Any = None, form: str = "") -> Reply:
     """The whole «ill and wants to take it» answer (the 12 h follow-up sentence is added by the caller)."""
     category = category_of(symptom)
     facts = None
@@ -313,20 +319,21 @@ def compose_sick(db: Any, user_id: int, name: str, generic: str, symptom: str, l
         logger.info("medicine_answer_facts_skipped")
     facts = safe_facts(facts)
     spoken = voice(facts, name, symptom, _user_context(db, user_id), lang, client)
-    entry = None
-    if facts is None:  # R-176: no search result (the server's OpenAI egress is sometimes refused): Sedi's own knowledge of the common painkillers
-        from backend.app.services.medication_care import otc_knowledge
+    from backend.app.services.medication_care import otc_knowledge
 
+    kind = otc_knowledge.form_kind(form)  # Codex P2, PR 293: oral food guidance only for a confirmed oral form; a topical product gets neither
+    entry = None
+    if facts is None and kind != "topical":  # R-176: no search result (the server's OpenAI egress is sometimes refused): Sedi's own knowledge of the common painkillers
         entry = otc_knowledge.find(generic, name)
     if entry is not None:
         body = kb_reply(entry, name, category, lang)
     else:
         body = spoken or fallback(facts, name, category, lang)
     parts = [body["relation"], "\n".join(body["care"])]
-    with_food = entry.with_food if entry is not None else (facts is not None and facts.food == "with_food")
+    with_food = (entry.with_food if entry is not None else (facts is not None and facts.food == "with_food")) and kind == "oral"
     parts.append(sedi_copy.t("medpack.label.food" if with_food else "medpack.label.plain", lang, name=name))
     if entry is not None:
-        parts.append(sedi_copy.t("medpack.cautions", lang, cautions=sedi_copy.t(f"medpack.kb.cautions.{entry.key}", lang)))
+        parts.append(sedi_copy.t("medpack.cautions", lang, cautions=entry.text("care", lang)))
     elif facts is not None and facts.cautions:
         parts.append(sedi_copy.t("medpack.cautions", lang, cautions=_join(list(facts.cautions[:4]), lang)))
     parts.append(sedi_copy.t("medpack.doctor", lang))

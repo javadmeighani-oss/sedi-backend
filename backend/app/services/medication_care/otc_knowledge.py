@@ -1,8 +1,9 @@
-"""R-176: Sedi's OWN knowledge of the common over-the-counter painkillers / fever reducers - used when the web search is unavailable (the server's
+"""R-176 / R-177 step A: Sedi's OWN reviewed knowledge of common medicines and supplements - used when the web search is unavailable (the server's
 egress to OpenAI is sometimes refused) so the «I am ill and want to take it» answer still connects the symptom with THIS medicine.
-Leaflet-level facts only (what the medicine is, which complaints it is commonly used for, with food or not, who must check first). NEVER a dose,
-a schedule, a start / stop / change instruction - that stays with the leaflet, the doctor and the pharmacist (R-014 / R-172 am.2).
-All texts live in the catalog (R-043): ``medpack.kb.*``. Clinical review of this table is a standing debt (DEBT-R176-1)."""
+Leaflet-level facts only (what it is, which complaints it is commonly used for, with food or not, who must check first). NEVER a dose, a schedule or a
+start / stop / change instruction - that stays with the leaflet, the doctor and the pharmacist (R-014 / R-172 am.2).
+The data lives in ``registry_data`` (own quality gate); every entry is «ifda unverified» until the Food and Drug Organization check (R-177 am.1);
+clinical review of the table is a standing debt (DEBT-R176-1)."""
 from __future__ import annotations
 
 import re
@@ -10,51 +11,100 @@ from dataclasses import dataclass
 from typing import Optional
 
 from backend.app.services.i8 import answer_meaning as am
+from backend.app.services.medication_care import registry_data
+
+ZWNJ = "\u200c"
 
 
 @dataclass(frozen=True)
 class Entry:
-    key: str  # catalog key part: medpack.kb.<key>.cautions
-    kind: str  # catalog key part: medpack.kb.what.<kind>
+    key: str
+    kind: str  # "med" | "supp"
     suits: frozenset  # symptom categories (medicine_answer.category_of) the medicine is commonly used for
     with_food: bool
     aliases: tuple
+    what: dict
+    care: dict
+
+    def text(self, field: str, lang: str) -> str:
+        data = self.what if field == "what" else self.care
+        return data.get(lang) or data["en"]
 
 
-_ENTRIES = (
-    Entry("ibuprofen", "nsaid", frozenset({"headache", "tooth", "period", "muscle", "cold"}), True,
-          ("ibuprofen", "ایبوپروفن", "ایبو پروفن", "ژلوفن", "ژلوپین", "بروفن", "brufen", "advil", "gelofen", "gelopain", "إيبوبروفين", "ايبوبروفين")),
-    Entry("paracetamol", "apap", frozenset({"headache", "tooth", "period", "muscle", "cold"}), False,
-          ("paracetamol", "acetaminophen", "پاراستامول", "استامینوفن", "استامینوفن", "تایلنول", "پانادول", "panadol", "tylenol", "باراسيتامول", "أسيتامينوفين")),
-    Entry("aspirin", "aspirin", frozenset({"headache", "tooth", "muscle", "cold"}), True,
-          ("aspirin", "آسپرین", "اسپرین", "asa", "أسبرين", "اسبرين")),
-    Entry("naproxen", "nsaid", frozenset({"headache", "tooth", "period", "muscle"}), True,
-          ("naproxen", "ناپروکسن", "ناپروکسین", "نابروکسن", "نابروكسين", "نابروكسن")),
-    Entry("diclofenac", "nsaid", frozenset({"tooth", "period", "muscle"}), True,
-          ("diclofenac", "دیکلوفناک", "دیکلوفنک", "ولتارن", "voltaren", "ديكلوفيناك")),
-    Entry("mefenamic", "nsaid", frozenset({"headache", "tooth", "period", "muscle"}), True,
-          ("mefenamic", "مفنامیک", "مفنامیک اسید", "پونستان", "ponstan", "ميفيناميك")),
-)
+def _fix(text: str) -> str:
+    return text.replace("~", ZWNJ)
+
+
+def _build() -> tuple:
+    out = []
+    for d in registry_data.ENTRIES:
+        out.append(Entry(
+            key=d["key"], kind=d["kind"], suits=frozenset(d["suits"]), with_food=bool(d["food"]), aliases=tuple(d["aliases"]),
+            what={k: _fix(v) for k, v in d["what"].items()}, care={k: _fix(v) for k, v in d["care"].items()},
+        ))
+    return tuple(out)
+
+
+_ENTRIES = _build()
+_PERSIAN = re.compile(r"[\u0600-\u06ff]")
 
 
 def _has(text: str, alias: str) -> bool:
     a = am.norm(alias)
     if not a:
         return False
-    if re.search(r"[\u0600-\u06ff]", a):
-        return a in text
+    if _PERSIAN.search(a):
+        return re.search(r"(?<![\u0600-\u06ff\u200c])" + re.escape(a) + r"(?![\u0600-\u06ff\u200c])", text) is not None
     return re.search(r"(?<![a-z0-9])" + re.escape(a) + r"(?![a-z])", text) is not None
 
 
-def find(*names: Optional[str]) -> Optional[Entry]:
-    """The curated entry for a medicine named by any of ``names`` (generic first). None = not one of the common painkillers."""
-    for raw in names:
+_SPLIT = re.compile(r"\s*(?:\+|&|/|،|,|;|\band\b|\bwith\b|\bplus\b|\s+و\s+)\s*", re.I)
+_ORAL = re.compile(r"\b(?:tablets?|tabs?|capsules?|caps?|caplets?|softgels?|syrup|suspension|chewable)\b|قرص|کپسول|شربت|جویدنی|أقراص|قرص|كبسولة|شراب", re.I)
+_TOPICAL = re.compile(r"\b(?:gel|cream|ointment|lotion|spray|patch|drops?|inhaler|suppositor(?:y|ies)|eye|ear|nasal|topical|foam|shampoo)\b|"
+                      r"ژل|کرم|پماد|لوسیون|اسپری|قطره|شیاف|پچ|مرهم|كريم|جل|بخاخ|قطرة|تحميلة", re.I)
+
+
+def form_kind(form: Optional[str]) -> str:
+    """Codex P2, PR 293: the oral food guidance is for CONFIRMED oral forms only. «oral» / «topical» / «unknown» from the pack's printed form."""
+    t = " ".join(str(form or "").split())
+    if not t:
+        return "unknown"
+    if _TOPICAL.search(t):
+        return "topical"
+    return "oral" if _ORAL.search(t) else "unknown"
+
+
+def _entries_in(text: str) -> list:
+    return [e for e in _ENTRIES if any(_has(text, a) for a in e.aliases)]
+
+
+def is_combination(generic: Optional[str]) -> bool:
+    """Codex P1, PR 293: a generic field naming SEVERAL substances («Paracetamol + Aspirin + Caffeine») is a combination product - never one entry."""
+    parts = [p for p in _SPLIT.split(am.norm(generic or "")) if re.search(r"[^\W\d_]", p)]
+    if len(parts) < 2:
+        return False
+    keys = set()
+    for p in parts:
+        hits = _entries_in(p)
+        if len(hits) != 1:
+            return True  # a part that is not one registry medicine
+        keys.add(hits[0].key)
+    return len(keys) > 1 or len(parts) > 1 and len(keys) == 0
+
+
+def find(generic: Optional[str], name: Optional[str] = "") -> Optional[Entry]:
+    """The reviewed entry for the medicine (generic first, then the brand name). None = not in the registry, or a combination product."""
+    if is_combination(generic):
+        return None
+    for raw in (generic, name):
         t = am.norm(raw or "")
         if not t:
             continue
-        for e in _ENTRIES:
-            if any(_has(t, a) for a in e.aliases):
-                return e
+        hits = _entries_in(t)
+        if len(hits) > 1:
+            return None  # two different registry medicines in one name = a combination
+        if hits:
+            return hits[0]
     return None
 
 

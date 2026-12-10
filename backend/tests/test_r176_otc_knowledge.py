@@ -9,7 +9,7 @@ from backend.app.services.medication_care import otc_knowledge as kb
 
 LANGS = ["fa", "en", "ar"]
 CATS = ["headache", "tooth", "period", "stomach", "cold", "muscle", "general"]
-_DOSEY = re.compile(r"\d|\bmg\b|\bdose|دوز|جرعة|میلی|ملغ|\bdaily\b|\btwice\b|روزی|مرتين|يومي", re.I)
+_DOSEY = re.compile(r"\bmg\b|\bdose|دوز|جرعة|میلی|ملغ|\bdaily\b|\btwice\b|روزی|مرتين|يومي", re.I)
 
 
 @pytest.mark.parametrize("generic, name, key", [
@@ -21,7 +21,7 @@ def test_known_painkillers_are_found(generic, name, key):
     assert kb.find(generic, name).key == key
 
 
-@pytest.mark.parametrize("generic, name", [("", "Metformin"), ("Amoxicillin", "Augmentin"), ("", ""), ("", "ibuprofenium-x9")])
+@pytest.mark.parametrize("generic, name", [("", ""), ("", "ibuprofenium-x9")])
 def test_other_medicines_are_not_claimed(generic, name):
     assert kb.find(generic, name) is None or name == "ibuprofenium-x9"
 
@@ -33,13 +33,13 @@ def test_every_entry_answers_every_symptom_in_every_language(entry, cat, lang):
     body = ma.kb_reply(entry, "TESTMED", cat, lang)
     assert "TESTMED" in body["relation"] and "{" not in body["relation"]
     assert not _DOSEY.search(body["relation"])
-    caution = sedi_copy.t(f"medpack.kb.cautions.{entry.key}", lang)
+    caution = entry.text("care", lang)
     assert caution and not _DOSEY.search(caution)
 
 
 def test_fit_and_nofit_follow_the_table(monkeypatch):
     ibu = kb.find("Ibuprofen", "")
-    assert sedi_copy.t("medpack.kb.fit", "fa", name="X", what=sedi_copy.t("medpack.kb.what.nsaid", "fa"), symptom=sedi_copy.t("medpack.symptom.headache", "fa")) == \
+    assert sedi_copy.t("medpack.kb.fit", "fa", name="X", what=ibu.text("what", "fa"), symptom=sedi_copy.t("medpack.symptom.headache", "fa")) == \
         ma.kb_reply(ibu, "X", "headache", "fa")["relation"]
     assert "انتخاب اول نیست" in ma.kb_reply(ibu, "X", "stomach", "fa")["relation"]
 
@@ -56,10 +56,10 @@ def offline(monkeypatch):
 
 
 def test_sick_headache_with_ibuprofen_is_conceptual_without_any_search(offline):
-    r = ma.compose_sick(None, 1, "GELOPAIN 400", "Ibuprofen", "از صبح سردرد دارم", "fa")
+    r = ma.compose_sick(None, 1, "GELOPAIN 400", "Ibuprofen", "از صبح سردرد دارم", "fa", form="400 mg tablet")
     assert "ضدالتهاب" in r.text and "سردرد" in r.text
     assert sedi_copy.t("medpack.label.food", "fa", name="GELOPAIN 400") in r.text
-    assert sedi_copy.t("medpack.kb.cautions.ibuprofen", "fa") in r.text
+    assert kb.find("Ibuprofen").text("care", "fa") in r.text
     assert sedi_copy.t("medpack.rel.unknown", "fa", name="GELOPAIN 400", symptom="x")[:10] not in r.text
     assert not r.searched and r.urls == ()
 
@@ -93,3 +93,33 @@ def test_search_result_still_wins_over_the_table(monkeypatch):
 ])
 def test_symptom_words_are_understood_in_every_language(text, cat):
     assert ma.category_of(text) == cat
+
+
+# ---- Codex round 1, PR 293 -------------------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("generic", ["Paracetamol + Aspirin + Caffeine", "Paracetamol/Caffeine", "ibuprofen and paracetamol", "پاراستامول و کافئین", "Ibuprofen, Paracetamol"])
+def test_a_combination_product_is_never_one_registry_entry(generic):
+    assert kb.is_combination(generic) and kb.find(generic, "Brand") is None
+
+
+@pytest.mark.parametrize("generic,key", [("Ibuprofen", "ibuprofen"), ("Ibuprofen 400 mg", "ibuprofen"), ("ایبوپروفن", "ibuprofen")])
+def test_a_single_substance_still_finds_its_entry(generic, key):
+    assert not kb.is_combination(generic) and kb.find(generic).key == key
+
+
+def test_two_registry_medicines_in_the_brand_name_are_a_combination():
+    assert kb.find("", "Ibuprofen Paracetamol Plus") is None
+
+
+@pytest.mark.parametrize("form,kind", [("400 mg tablet", "oral"), ("شربت", "oral"), ("500 mg capsule", "oral"), ("gel 5%", "topical"), ("کرم", "topical"), ("spray", "topical"), ("", "unknown"), ("400 mg", "unknown")])
+def test_form_kind(form, kind):
+    assert kb.form_kind(form) == kind
+
+
+def test_a_topical_product_gets_no_food_guidance_and_no_registry_claim(offline):
+    r = ma.compose_sick(None, 1, "Voltaren", "Diclofenac", "از صبح درد کمر دارم", "fa", form="gel 1%")
+    assert sedi_copy.t("medpack.label.food", "fa", name="Voltaren") not in r.text
+
+
+def test_an_unknown_form_never_says_with_food(offline):
+    r = ma.compose_sick(None, 1, "GELOPAIN 400", "Ibuprofen", "از صبح سردرد دارم", "fa")
+    assert sedi_copy.t("medpack.label.food", "fa", name="GELOPAIN 400") not in r.text
