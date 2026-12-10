@@ -50,9 +50,9 @@ _USE_WORDS = {
     "headache": r"سر(?:م|ت|ش)? ?درد|میگرن|headache|migraine|صداع",
     "tooth": r"دندان|tooth|dental|اسنان|ضرس",
     "period": r"قاعدگی|پریود|menstrual|period|حیض",
-    "stomach": r"معده|تهوع|سوزش|stomach|nausea|heartburn|acid|معدة|غثيان",
+    "stomach": r"معده|تهوع|سوزش\s+معده|stomach|nausea|heartburn|acid\s+reflux|معدة|غثيان",
     "cold": r"تب|سرما|آنفلوانزا|گلو|سرفه|fever|cold|flu|throat|cough|حمی|زکام",
-    "muscle": r"عضله|مفصل|کمر|درد|muscle|joint|back|pain|arthritis|عضل|ألم|مفصل",
+    "muscle": r"عضله|مفصل|کمر|muscle|joint|back|arthritis|عضل|مفصل",
 }
 
 

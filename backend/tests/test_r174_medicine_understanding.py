@@ -419,3 +419,12 @@ def test_every_new_text_exists_in_three_languages_with_the_same_placeholders(lan
     fill = {"name": "{name}", "symptom": "{symptom}", "uses": "{uses}", "cautions": "{cautions}", "site": "{site}", "summary": "{summary}"}
     for key in keys:
         assert set(re.findall(r"\{(\w+)\}", sedi_copy.t(key, lang, **fill))) == set(re.findall(r"\{(\w+)\}", sedi_copy.t(key, "fa", **fill)))
+
+
+# ---- Codex P2 round 2 (PR 291): ambiguous words must not assert suitability --------------------------------------------
+def test_ambiguous_use_words_do_not_match_symptom():
+    assert not ma._USE_RX["stomach"].search("high uric acid levels")
+    assert not ma._USE_RX["muscle"].search("migraine pain")
+    assert ma._USE_RX["stomach"].search("acid reflux")
+    assert ma._USE_RX["muscle"].search("back pain")
+    assert ma._USE_RX["muscle"].search("کمر درد")
