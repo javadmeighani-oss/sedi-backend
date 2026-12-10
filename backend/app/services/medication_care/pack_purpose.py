@@ -333,7 +333,9 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
         if draft and draft.get("step") in ("status", "detail"):
             # phone test 2026-12-10: a sentence that names the medicine and says WHY the user takes it is a new purpose answer, not a report on the old treatment
             named = {"name": str(draft.get("name") or ""), "generic": str(draft.get("generic") or "")}
-            if find_pack(msg, [named]) is not None and purpose_of(msg) in ("take", "sick", "other", "sent"):
+            tn = am.norm(msg)
+            reports_outcome = bool(_WORSE.search(tn) or _NOT_BETTER.search(tn) or _BETTER.search(tn))  # Codex P2, PR 292: «I take it but I am not better» is an OUTCOME
+            if not reports_outcome and find_pack(msg, [named]) is not None and purpose_of(msg) in ("take", "sick", "other", "sent"):
                 _clear_draft(db, uid)
                 draft, shown = {}, named
         if draft:

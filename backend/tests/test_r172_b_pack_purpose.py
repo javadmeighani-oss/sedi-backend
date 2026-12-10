@@ -391,3 +391,14 @@ def test_purpose_sentence_naming_the_pack_beats_an_old_status_draft(w):
 def test_plain_status_report_still_works_after_the_change(w):
     w.draft.update(step="status", name="GELOPAIN 400")
     assert say("بهتر شدم") == sedi_copy.t("medpack.status.better", "fa") and w.resolved == 1
+
+
+@pytest.mark.parametrize("text, kind", [("I take GELOPAIN 400 but I am still not better", "worse"), ("من GELOPAIN 400 را مصرف کردم و بهتر شدم", "better"),
+                                        ("GELOPAIN 400 را مصرف کردم ولی بدتر شدم", "worse")])
+def test_outcome_report_naming_the_medicine_stays_an_outcome(w, text, kind):
+    """Codex P2, PR 292: naming the medicine in an outcome report must not restart the purpose flow."""
+    w.draft.update(step="status", name="GELOPAIN 400")
+    r = say(text, "en" if text.startswith("I ") else "fa")
+    lang = "en" if text.startswith("I ") else "fa"
+    assert r == sedi_copy.t(f"medpack.status.{'better' if kind == 'better' else 'worse'}", lang)
+    assert w.use and "outcome" in w.use[0]

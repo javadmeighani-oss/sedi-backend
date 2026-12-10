@@ -55,10 +55,11 @@ def wrap(fn: Callable[..., Any], *, sleep: Callable[[float], None] = time.sleep)
 def install() -> bool:
     """Wrap the synchronous ``create`` of the Responses and Chat Completions resources once (idempotent). True when installed."""
     try:
+        from openai.resources.audio.transcriptions import Transcriptions
         from openai.resources.chat.completions import Completions
         from openai.resources.responses import Responses
 
-        for cls in (Responses, Completions):
+        for cls in (Responses, Completions, Transcriptions):  # Codex P2, PR 292: the voice-message transcription is an OpenAI call too
             cls.create = wrap(cls.create)  # type: ignore[method-assign]
         return True
     except Exception:  # noqa: BLE001

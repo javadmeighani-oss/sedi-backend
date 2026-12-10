@@ -55,5 +55,7 @@ def test_wrap_is_idempotent_and_install_patches_the_sdk():
     from openai.resources.responses import Responses
 
     assert rr.install() and rr.install()
-    assert getattr(Responses.create, rr._MARK, False)
+    from openai.resources.audio.transcriptions import Transcriptions
+
+    assert getattr(Responses.create, rr._MARK, False) and getattr(Transcriptions.create, rr._MARK, False)
     assert rr.wrap(Responses.create) is Responses.create
