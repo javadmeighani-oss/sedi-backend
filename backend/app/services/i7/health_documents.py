@@ -409,7 +409,10 @@ def record_into_picture(db: Session, user_id: int, parsed: dict[str, Any], *, at
         "impression": str(parsed.get("impression") or ""),
         "summary": str(parsed.get("summary") or ""),
         "details": [d for d in (parsed.get("medication_details") or []) if isinstance(d, dict)],
+        "package": parsed.get("package") if isinstance(parsed.get("package"), dict) else {},  # R-172 (Codex P2, PR 289): the pack just confirmed reaches medicines_shown
     }
+    if parsed.get("document_type") == "medicine_package" and not current["date"]:
+        current["date"] = date.today().isoformat()  # a pack photo prints no date: the day it was shown orders it among the other packs
     done = _sync_picture(db, user_id, [current] + _previous_docs(db, user_id, attachment_id))
     try:  # R-153: a flagged marker in the user's own confirmed lab sheet can confirm a condition the user stated (never a diagnosis)
         from backend.app.services.care_state import conditions as _conditions

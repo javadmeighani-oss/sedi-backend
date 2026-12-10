@@ -139,3 +139,20 @@ def test_the_new_fact_key_is_in_the_memory_contract():
 
 def test_the_vision_prompt_knows_the_pack_type_and_forbids_two_medicines():
     assert "medicine_package" in att._ANALYZE_PROMPT and "never list the brand and the generic name as two medicines" in att._ANALYZE_PROMPT
+
+
+# ---- Codex P2, PR 289: the confirmation path itself (not only _sync_picture with hand-made documents) ------------------------------------------------
+def test_confirming_a_pack_records_it_in_medicines_shown(monkeypatch):
+    written: dict[str, str] = {}
+    forgotten: list[str] = []
+    import backend.app.services.i6.memory_writes as mw
+
+    monkeypatch.setattr(mw, "write_fact", lambda db, uid, domain, key, value, **kw: written.__setitem__(key, value))
+    monkeypatch.setattr(mw, "delete_fact", lambda db, uid, domain, key, **kw: forgotten.append(key))
+    monkeypatch.setattr(hd, "_previous_docs", lambda db, uid, exclude: [])
+    from backend.app.services.care_state import conditions
+
+    monkeypatch.setattr(conditions, "document_support", lambda *a, **k: None)
+    done = hd.record_into_picture(None, 1, att.validate_document_findings(RAW), attachment_id=5)
+    assert done["medicines_shown"] is True and written["medicines_shown"].startswith("GELOPAIN 400 (Ibuprofen) 400 mg tablet [")
+    assert "medicines_shown" not in forgotten and "prescribed_medications" in forgotten  # a pack is never a prescription
