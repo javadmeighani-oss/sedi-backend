@@ -54,7 +54,20 @@ _USE_WORDS = {
     "cold": r"تب|سرما|آنفلوانزا|گلو|سرفه|fever|cold|flu|throat|cough|حمی|زکام",
     "muscle": r"عضله|مفصل|کمر|درد|muscle|joint|back|pain|arthritis|عضل|ألم|مفصل",
 }
-_USE_RX = {k: re.compile(_f(v), re.I) for k, v in _USE_WORDS.items()}
+
+
+def _bounded(pattern: str) -> str:
+    """Every alternative must be a COMPLETE term (Codex P2, PR 291: «flu» must not match inside «reflux», «تب» not inside «تبدیل»)."""
+    out = []
+    for alt in pattern.split("|"):
+        if re.search(r"[\u0600-\u06ff]", alt):
+            out.append(r"(?<![\u0600-\u06ff\u200c])" + alt + r"(?:م|ت|ش|مان|تان|شان|ها)?(?![\u0600-\u06ff\u200c])")
+        else:
+            out.append(r"\b" + alt + r"\w{0,2}\b")
+    return "|".join(out)
+
+
+_USE_RX = {k: re.compile(_bounded(_f(v)), re.I) for k, v in _USE_WORDS.items()}
 
 
 def category_of(text: str) -> str:
@@ -74,6 +87,12 @@ _FORBIDDEN = re.compile(
     r"\b(?:take|use|try)\s+(?:more|another|extra|a second|two)\b|\bincrease\s+the\b|"
     r"قطع\s+کن|متوقف\s+کن|شروع\s+کن|دو\s+برابر|بیشتر\s+بخور|داروی\s+دیگر|داروی\s+دیگری|مصرف\s+را\s+(?:زیاد|قطع|شروع)|"
     r"أوقف|اوقف|ضاعف|جرعة\s+أخرى|"
+    # Codex P1, PR 291: spelled-out schedules («twice daily», «every few hours», «روزی دو بار», «هر چند ساعت») and take-it instructions are the leaflet's / the doctor's job
+    r"\b(?:once|twice|thrice|daily|nightly|hourly|weekly)\b|\b(?:two|three|four|several|few|many)\s+times\b|\btimes\s+(?:a|per)\s+(?:day|night)\b|"
+    r"\bevery\s+(?:\w+\s+){0,2}(?:hours?|days?|nights?|mornings?|evenings?)\b|\bper\s+(?:day|dose)\b|\ba\s+day\b|"
+    r"\b(?:take|use|swallow|chew|dissolve|apply|repeat)\s+(?:it|this|one|them|the\s+\w+)\b|\bbefore\s+bed(?:time)?\b|"
+    r"روزانه|هر\s+روز|شبانه|روزی|بار\s+در|دو\s+بار|سه\s+بار|چند\s+بار|یک\s+بار|هر\s+(?:\S+\s+){0,2}ساعت|قبل\s+از\s+خواب|مصرف\s+کن(?:ی)?\b|بخور(?:ی)?\b|بلع|"
+    r"يومي|مرتين|ثلاث\s+مرات|مرة\s+واحدة|كل\s+(?:\S+\s+){0,2}ساعات|قبل\s+النوم|تناول\s+(?:ه|ها)|"
     # diagnosis, reassurance, emergency numbers, hedging offers
     r"تشخیص\s+(?:می|داده)|مبتلا|\bdiagnos|you\s+have\s+(?:a|an)\s|تشخيص|"
     r"نگران\s+نباش|don.?t\s+worry|do\s+not\s+worry|لا\s+تقلق|"
@@ -129,6 +148,33 @@ def _user_context(db: Any, user_id: int) -> dict[str, str]:
                     out[row.key] = text
     except Exception:  # noqa: BLE001
         logger.info("medicine_answer_context_failed")
+    out.update(_canonical_context(db, user_id))
+    return out
+
+
+def _canonical_context(db: Any, user_id: int) -> dict[str, str]:
+    """Codex P2, PR 291: the structured owners (UserMedication / UserCondition) hold the medicines and conditions the user already has; read them
+    (memory-read consent gated, names only, fail-open) so the answer never ignores what Sedi already knows (R-115)."""
+    out: dict[str, str] = {}
+    try:
+        from backend.app.services.i6.consent_service import PERM_READ, has_permission
+
+        if not has_permission(db, int(user_id), PERM_READ):
+            return out
+        from backend.app import models
+        from backend.app.services import user_medication_service as ums
+
+        meds = [str(m.get("name") or "").strip() for m in ums.list_user_medications(db, int(user_id))][:8]
+        meds = [m for m in meds if m]
+        if meds:
+            out["tracked_medicines"] = ", ".join(meds)[:200]
+        rows = (db.query(models.MedicalCondition.name).join(models.UserCondition, models.UserCondition.condition_id == models.MedicalCondition.id)
+                .filter(models.UserCondition.user_id == int(user_id)).limit(8).all())
+        names = [str(r[0]).strip() for r in rows if r and r[0]]
+        if names:
+            out["recorded_conditions"] = ", ".join(names)[:200]
+    except Exception:  # noqa: BLE001
+        logger.info("medicine_answer_canonical_context_failed")
     return out
 
 

@@ -179,6 +179,23 @@ def test_a_line_that_breaks_a_guard_is_dropped(bad, lang):
     assert ma.valid_line(bad, lang, ("Gelopain",)) is None
 
 
+@pytest.mark.parametrize("bad, lang", [
+    ("Take it twice daily with food and plenty of water.", "en"), ("You can use it every few hours when the pain returns.", "en"), ("Take it three times a day after meals today.", "en"),
+    ("Swallow one with water before bedtime tonight.", "en"), ("روزی دو بار با غذا مصرف کن تا سردردت بهتر شود.", "fa"), ("هر چند ساعت یک بار آن را بخور تا درد برود.", "fa"),
+    ("قبل از خواب آن را مصرف کن تا بهتر بخوابی.", "fa"), ("تناوله مرتين في اليوم مع الطعام بعد الأكل.", "ar"), ("خذه كل ست ساعات عند الحاجة للألم.", "ar"),
+])
+def test_spelled_out_schedules_and_take_it_instructions_are_dropped(bad, lang):
+    assert ma.valid_line(bad, lang, ("Gelopain",)) is None
+
+
+@pytest.mark.parametrize("good, lang", [
+    ("آب کافی بنوش و در جای آرام چند دقیقه استراحت کن تا سردردت سبک‌تر شود.", "fa"), ("Rest in a quiet, dim room and drink enough water today.", "en"),
+    ("ارتح في مكان هادئ خافت الضوء واشرب ماءً كافيًا اليوم.", "ar"),
+])
+def test_ordinary_care_lines_still_pass(good, lang):
+    assert ma.valid_line(good, lang, ("Gelopain",)) == good
+
+
 def test_the_users_own_medicine_may_be_named_but_no_other_one():
     assert ma.valid_line("Ibuprofen is the active ingredient in this pack, which is why it fits.", "en", ("Gelopain", "Ibuprofen"))
     assert ma.valid_line("Ibuprofen is the active ingredient in this pack, which is why it fits.", "en", ("Gelopain",)) is None
@@ -248,6 +265,33 @@ def test_without_the_model_the_fallback_is_built_from_the_same_facts(offline, mo
     r = ma.compose_sick(object(), 1, "Gelopain", "Ibuprofen", symptom, lang)
     assert sedi_copy.t(f"medpack.care.{cat}", lang) in r.text and sedi_copy.t(f"medpack.q.{cat}", lang) in r.text and not r.voiced
     assert sedi_copy.t("medpack.doctor", lang) in r.text and "Gelopain" in r.text
+
+
+@pytest.mark.parametrize("use, cat, expected", [("acid reflux", "cold", False), ("تبدیل غذا", "cold", False), ("flu", "cold", True), ("fever", "cold", True), ("تب", "cold", True), ("headache", "headache", True),
+                                                ("آنفلوانزا", "cold", True), ("back pain", "muscle", True)])
+def test_a_use_matches_only_as_a_complete_term(use, cat, expected):
+    assert bool(ma._USE_RX[cat].search(ma.am.norm(use))) is expected
+
+
+def test_a_reflux_medicine_is_not_called_a_cold_medicine(offline, monkeypatch):
+    facts = db_.validate_facts(dict(FACTS_JSON, uses=["acid reflux"]))
+    monkeypatch.setattr(db_, "lookup_facts", lambda name, l, client=None: facts)
+    monkeypatch.setattr(ma, "_voice_enabled", lambda: False)
+    text = ma.compose_sick(object(), 1, "Gelopain", "", "fever and sore throat", "en").text
+    assert sedi_copy.t("medpack.rel.other", "en", name="Gelopain", symptom=sedi_copy.t("medpack.symptom.cold", "en"), uses="acid reflux") in text
+
+
+def test_the_known_medicines_and_conditions_reach_the_voice(monkeypatch):
+    monkeypatch.setattr(ma, "_canonical_context", lambda db, uid: {"tracked_medicines": "Metformin", "recorded_conditions": "Diabetes"})
+    monkeypatch.setattr("backend.app.services.i6.memory_writes.list_facts_readonly_or_empty", lambda db, uid, domain=None: [])
+    assert ma._user_context(object(), 1) == {"tracked_medicines": "Metformin", "recorded_conditions": "Diabetes"}
+
+
+def test_the_canonical_reader_is_consent_gated_and_fail_open(monkeypatch):
+    monkeypatch.setattr("backend.app.services.i6.consent_service.has_permission", lambda *a, **k: False)
+    assert ma._canonical_context(object(), 1) == {}
+    monkeypatch.setattr("backend.app.services.i6.consent_service.has_permission", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("db down")))
+    assert ma._canonical_context(object(), 1) == {}
 
 
 def test_the_relation_says_whether_the_symptom_is_among_the_uses(offline, monkeypatch):
