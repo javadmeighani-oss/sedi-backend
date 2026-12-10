@@ -51,7 +51,7 @@ _TOPICS: tuple[tuple[str, re.Pattern], ...] = (
     ("cervical", _rx(r"پاپ ?اسمیر", r"تست hpv", r"آزمایش hpv", r"سرطان دهانه رحم", r"pap (?:smear|test)", r"cervical (?:cancer|screening)", r"\bhpv (?:test|screening)", r"مسحه عنق الرحم", r"سرطان عنق الرحم")),
     ("pelvic", _rx(r"بی ?اختیاری ادرار", r"سلس ادرار", r"نشت ادرار", r"ادرار.{0,15}نشت", r"نشت.{0,12}ادرار", r"کف لگن", r"(?:تمرین|ورزش) کگل", r"pelvic floor", r"urinary incontinence", r"\bkegels?\b", r"leak(?:ing|s)? (?:urine|pee)", r"سلس البول", r"قاع الحوض", r"تسرب البول")),
 )
-_OTHER = re.compile(_f(r"(?<!\w)(?:مادرم|مادر من|مادربزرگ|خواهرم|همسرم|زنم|دوستم|دخترم|عمه ?ام|خاله ?ام|همکارم|my (?:mother|mom|mum|sister|wife|friend|daughter|aunt|colleague)|امی|اختی|زوجتی|صدیقتی|ابنتی)(?!\w)"), re.I)
+_OTHER = am.OTHER_PERSON  # kept for the folded check; the callers use am.mentions_other_person (Arabic relatives on the raw text); one owner for «another person» (all relatives); Codex P2, PR 288
 
 # ---- red flags: a woman's own words, a sign + the body area close to it ---------------------------------------------------------------------------
 _POST = r"(?:بعد از? یایسگی|یایسه(?: شده ?ام| هستم)?|after menopause|post ?-?menopaus\w*|بعد (?:من )?(?:انقطاع الطمث|سن الیاس)|بعد سن الیاس)"
@@ -291,7 +291,7 @@ def _topic(text: str) -> Optional[str]:
 
 def red_flag(text: str) -> Optional[str]:
     t = _norm(text)
-    if _OTHER.search(t):
+    if am.mentions_other_person(text):
         return None
     for name, rx in _FLAGS:
         if rx.search(t):
@@ -395,7 +395,7 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
             reply = _continue(db, int(user_id), draft, msg, prof, lang, now)
             if reply:
                 return reply
-        if _interview_open(db, int(user_id)) or _OTHER.search(_norm(msg)):
+        if _interview_open(db, int(user_id)) or am.mentions_other_person(msg):
             return None
         topic = _topic(msg)
         if topic is None:

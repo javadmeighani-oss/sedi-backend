@@ -121,3 +121,20 @@ def wellbeing_aim(text: object) -> bool:
 def looks_like_command(text: object) -> bool:
     """«ذخیره کن», «باشه», «همین خوبه»: an answer to a yes/no question, never a name the user chose."""
     return yes_no(text) is not None
+
+
+# R-171 P3a/W1 (Codex P2, PR 288): a sentence about ANOTHER person («my father's knee is 9/10», «مادرم …») is not a fact about the user. One owner, every relative.
+OTHER_PERSON = re.compile(_f(
+    r"(?<!\w)(?:مادرم|مادر من|مادربزرگ\w*|پدرم|پدر من|پدربزرگ\w*|پسرم|دخترم|برادرم|خواهرم|شوهرم|همسرم|زنم|دوستم|همکارم|عمه ?ام|عموی\w*|خاله ?ام|دایی ?ام|نوه ?ام|"
+    r"(?:مادر|پدر|همسر|برادر|خواهر|دوست|همکار)ش|بیمارم|"
+    r"my (?:mother|mom|mum|father|dad|sister|brother|wife|husband|friend|daughter|son|aunt|uncle|grandmother|grandfather|grandma|grandpa|colleague|partner|patient|neighbou?r)|"
+    r"(?:his|her) (?:\w+ ){0,2}(?:pain|knee|back|neck|shoulder)|"
+    r"امی|اختی|اخی|ابنی|زوجی|زوجتی|صدیقتی|ابنتی|جدتی|والدی|والدتی)(?!\w)"), re.I)
+
+
+# Arabic relatives are tested on the RAW text (Arabic yeh): folded they would collide with Persian words («أبي» -> «ابی» = «آبی», blue; «جدي» -> «جدی», serious).
+_ARABIC_RELATIVES = re.compile(r"(?<!\w)(?:أبي|والدي|والدتي|أخي|أختي|ابني|ابنتي|زوجي|زوجتي|جدي|جدتي|عمي|خالي|أمي|صديقي|صديقتي)(?!\w)")
+
+
+def mentions_other_person(text: object) -> bool:
+    return bool(OTHER_PERSON.search(norm(text)) or _ARABIC_RELATIVES.search(str(text or "")))
