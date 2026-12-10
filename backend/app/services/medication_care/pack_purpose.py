@@ -186,8 +186,10 @@ def open_purpose(db: Any, user_id: Optional[int], name: str, generic: str = "") 
     """The pack card was just shown: its question is now open (I6 draft, 24 h), so the user's next sentence is read as the answer."""
     if db is not None and user_id and (name or "").strip():
         running = _read_draft(db, int(user_id))
-        if running and am.norm(str(running.get("name") or "")) == am.norm(name):  # Codex P2, PR 290: re-reading the SAME pack never overwrites its running flow;
+        if (running and running.get("step") in ("purpose", "take", "sick")
+                and am.norm(str(running.get("name") or "")) == am.norm(name)):  # Codex P2, PR 290: re-reading the SAME pack never overwrites a RUNNING question;
             return  # a NEW pack (another name) replaces the old draft, so «I take it» can never start the previous medicine
+        # phone test 2026-12-10: a finished answer (status / detail, kept 48 h for the outcome) must NOT swallow the new photo - the card asks its purpose again
         _write_draft(db, int(user_id), {"step": "purpose", "name": " ".join(name.split()), "generic": " ".join((generic or "").split())})
 
 
@@ -327,6 +329,13 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
         if source is not None:
             return source
         draft = _read_draft(db, uid)
+        shown: Optional[dict] = None
+        if draft and draft.get("step") in ("status", "detail"):
+            # phone test 2026-12-10: a sentence that names the medicine and says WHY the user takes it is a new purpose answer, not a report on the old treatment
+            named = {"name": str(draft.get("name") or ""), "generic": str(draft.get("generic") or "")}
+            if find_pack(msg, [named]) is not None and purpose_of(msg) in ("take", "sick", "other", "sent"):
+                _clear_draft(db, uid)
+                draft, shown = {}, named
         if draft:
             step = draft.get("step")
             if step == "detail":
@@ -349,7 +358,7 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
                 return _take_answer(db, uid, draft, msg, lang)
             if step == "sick":
                 return _sick_answer(db, uid, draft, msg, lang)
-        known = packs(db, uid)
+        known = [shown] if shown else packs(db, uid)
         if not known:
             return None
         pack = find_pack(msg, known)
