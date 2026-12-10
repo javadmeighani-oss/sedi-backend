@@ -248,9 +248,9 @@ def offline(monkeypatch):
 def test_headache_with_an_ibuprofen_pack_gets_a_meaningful_answer_with_voice(offline, monkeypatch):
     facts = db_.validate_facts(FACTS_JSON)
     monkeypatch.setattr(db_, "lookup_facts", lambda name, lang, client=None: facts)
-    r = ma.compose_sick(object(), 1, "ژلوپین", "Ibuprofen", "از صبح سردرد دارم", "fa", client=_Client(GOOD_VOICE), form="tablet")
+    r = ma.compose_sick(object(), 1, "زوربیتول", "Zorbitolum", "از صبح سردرد دارم", "fa", client=_Client(GOOD_VOICE), form="tablet")
     assert GOOD_VOICE["relation"] in r.text and GOOD_VOICE["care"][0] in r.text and GOOD_VOICE["question"] in r.text
-    assert sedi_copy.t("medpack.label.food", "fa", name="ژلوپین") in r.text and sedi_copy.t("medpack.doctor", "fa") in r.text
+    assert sedi_copy.t("medpack.label.food", "fa", name="زوربیتول") in r.text and sedi_copy.t("medpack.doctor", "fa") in r.text
     assert "زخم معده" in r.text and r.voiced and r.searched and r.urls == facts.urls
     assert "https://" not in r.text  # the links are never in the answer
 
@@ -277,8 +277,8 @@ def test_a_reflux_medicine_is_not_called_a_cold_medicine(offline, monkeypatch):
     facts = db_.validate_facts(dict(FACTS_JSON, uses=["acid reflux"]))
     monkeypatch.setattr(db_, "lookup_facts", lambda name, l, client=None: facts)
     monkeypatch.setattr(ma, "_voice_enabled", lambda: False)
-    text = ma.compose_sick(object(), 1, "Gelopain", "", "fever and sore throat", "en").text
-    assert sedi_copy.t("medpack.rel.other", "en", name="Gelopain", symptom=sedi_copy.t("medpack.symptom.cold", "en"), uses="acid reflux") in text
+    text = ma.compose_sick(object(), 1, "Zorbitol", "", "fever and sore throat", "en").text
+    assert sedi_copy.t("medpack.rel.other", "en", name="Zorbitol", symptom=sedi_copy.t("medpack.symptom.cold", "en"), uses="acid reflux") in text
 
 
 def test_the_known_medicines_and_conditions_reach_the_voice(monkeypatch):
@@ -298,10 +298,10 @@ def test_the_relation_says_whether_the_symptom_is_among_the_uses(offline, monkey
     facts = db_.validate_facts(FACTS_JSON)  # uses: headache / fever / muscle pain
     monkeypatch.setattr(db_, "lookup_facts", lambda name, l, client=None: facts)
     monkeypatch.setattr(ma, "_voice_enabled", lambda: False)
-    among = ma.compose_sick(object(), 1, "ژلوپین", "", "سردرد دارم", "fa").text
-    assert sedi_copy.t("medpack.rel.match", "fa", name="ژلوپین", symptom=sedi_copy.t("medpack.symptom.headache", "fa"), uses="سردرد، تب، درد عضله") in among
-    other = ma.compose_sick(object(), 1, "ژلوپین", "", "دندانم درد می‌کند", "fa").text
-    assert sedi_copy.t("medpack.rel.other", "fa", name="ژلوپین", symptom=sedi_copy.t("medpack.symptom.tooth", "fa"), uses="سردرد، تب، درد عضله") in other
+    among = ma.compose_sick(object(), 1, "زوربیتول", "", "سردرد دارم", "fa").text
+    assert sedi_copy.t("medpack.rel.match", "fa", name="زوربیتول", symptom=sedi_copy.t("medpack.symptom.headache", "fa"), uses="سردرد، تب، درد عضله") in among
+    other = ma.compose_sick(object(), 1, "زوربیتول", "", "دندانم درد می‌کند", "fa").text
+    assert sedi_copy.t("medpack.rel.other", "fa", name="زوربیتول", symptom=sedi_copy.t("medpack.symptom.tooth", "fa"), uses="سردرد، تب، درد عضله") in other
 
 
 def test_without_any_facts_the_answer_is_still_useful_and_honest(offline, monkeypatch):
@@ -314,8 +314,8 @@ def test_without_any_facts_the_answer_is_still_useful_and_honest(offline, monkey
 def test_the_brand_is_tried_after_the_generic(offline, monkeypatch):
     asked = []
     monkeypatch.setattr(db_, "lookup_facts", lambda name, l, client=None: asked.append(name))
-    ma.compose_sick(object(), 1, "GELOPAIN 400", "Ibuprofen", "headache", "en")
-    assert asked == ["Ibuprofen", "GELOPAIN 400"]
+    ma.compose_sick(object(), 1, "Zorbitol 10", "Zorbitolum", "headache", "en")
+    assert asked == ["Zorbitolum", "Zorbitol 10"]
 
 
 def test_no_number_and_no_link_ever_reaches_the_user_text(offline, monkeypatch):

@@ -45,7 +45,7 @@ _CATEGORIES = (
     ("allergy", r"آلرژی", r"حساسیت", r"عطسه", r"خارش", r"\ballerg", r"hay ?fever", r"sneez", r"\bitch", r"حساسية|عطاس|حكة"),
     ("bowel", r"اسهال", r"یبوست", r"\bdiarrh", r"\bconstipat", r"loose stool", r"إسهال|اسهال|إمساك"),
     ("sleep", r"بی ?خوابی", r"خوابم نمی ?برد", r"\binsomnia", r"can.?t sleep", r"trouble sleeping", r"أرق|لا أستطيع النوم"),
-    ("cold", r"\bتب\b", r"سرما", r"آنفلوانزا", r"گلو ?درد", r"آبریزش", r"سرفه", r"لرز", r"\bfever\b", r"\bcold\b", r"\bflu\b", r"sore throat", r"cough", r"chills", r"حمی", r"زکام", r"سعال"),
+    ("cold", r"\bتب\b", r"سرما", r"آنفلوانزا", r"گلو ?درد", r"آبریزش", r"سرفه", r"لرز", r"\bfever\b", r"\bcold\b", r"\bflu\b", r"sore throat", r"cough", r"chills", r"runny nose", r"stuffy nose", r"blocked nose", r"nasal congestion", r"حمی", r"زکام", r"سعال", r"سيلان الأنف|انسداد الأنف"),
     ("muscle", r"کمر", r"گردن", r"زانو", r"عضله", r"مفصل", r"کتف", r"پا ?درد", r"\bback\b", r"\bneck\b", r"\bknee\b", r"muscle", r"joint", r"عضل", r"مفصل", r"ظهر"),
 )
 _CATEGORY_RX = [(key, re.compile(_f("|".join(parts)), re.I)) for key, *parts in _CATEGORIES]
@@ -85,7 +85,7 @@ _SUB_TEXT = {
         "fever": r"\bتب\b|\bfever|حمی|حمى|chills|لرز|\bflu\b|آنفلوانزا",
         "cough": r"سرفه|cough|سعال",
         "throat": r"گلو ?درد|sore throat|\bthroat",
-        "runny": r"آبریزش|runny|رشح",
+        "runny": r"آبریزش|runny nose|stuffy nose|blocked nose|nasal congestion|رشح|سيلان الأنف|انسداد الأنف",
         "general": r"سرما|\bcold\b|زکام|\bflu\b|آنفلوانزا",
     },
 }
@@ -342,25 +342,89 @@ def safe_facts(facts: Any) -> Any:
                                drug_class=facts.drug_class if ok(facts.drug_class) else "")
 
 
-def compose_sick(db: Any, user_id: int, name: str, generic: str, symptom: str, lang: str, *, client: Any = None, form: str = "") -> Reply:
-    """The whole «ill and wants to take it» answer (the 12 h follow-up sentence is added by the caller)."""
-    category = category_of(symptom)
-    facts = None
+# plain indication words for the voice facts (NOT the catalog symptom lines, which are phrased about the user - «your headache», «your cold and fever symptoms»)
+_Z = "\u200c"
+_PLAIN_CATEGORY = {
+    "headache": {"fa": "سردرد", "ar": "الصداع", "en": "headache"},
+    "tooth": {"fa": f"دندان{_Z}درد", "ar": "ألم الأسنان", "en": "toothache"},
+    "period": {"fa": f"درد قاعدگی", "ar": "ألم الدورة الشهرية", "en": "period pain"},
+    "stomach": {"fa": f"ناراحتی معده", "ar": "اضطراب المعدة", "en": "stomach upset"},
+    "allergy": {"fa": f"آلرژی", "ar": "الحساسية", "en": "allergy symptoms"},
+    "sleep": {"fa": f"بی{_Z}خوابی", "ar": "الأرق", "en": "trouble sleeping"},
+    "muscle": {"fa": f"درد عضله و مفصل", "ar": "آلام العضلات والمفاصل", "en": "muscle and joint pain"},
+}
+_PLAIN_SUB = {
+    "diarrhoea": {"fa": "اسهال", "ar": "الإسهال", "en": "diarrhoea"},
+    "constipation": {"fa": "یبوست", "ar": "الإمساك", "en": "constipation"},
+    "fever": {"fa": "تب", "ar": "الحمى", "en": "fever"},
+    "cough": {"fa": "سرفه", "ar": "السعال", "en": "cough"},
+    "throat": {"fa": f"گلو{_Z}درد", "ar": "التهاب الحلق", "en": "sore throat"},
+    "runny": {"fa": "آبریزش بینی", "ar": "سيلان الأنف", "en": "runny nose"},
+    "general": {"fa": f"سرما{_Z}خوردگی", "ar": "نزلات البرد", "en": "the common cold"},
+}
+
+
+def facts_from_entry(entry: Any, category: str, lang: str, wanted: frozenset = frozenset()) -> "db_.Facts":
+    """R-177 step C: the reviewed library entry in the SAME shape as a web search result, so the voice layer (and its validator) work unchanged.
+    ``uses`` holds only the entry's OWN indications for the confirmed complaint (Codex P2, PR 295: never the user's broad category label)."""
+    uses = [entry.text("what", lang)]
+    allowed = entry.subs.get(category)
+    if allowed:
+        uses += [_PLAIN_SUB[k].get(lang) or _PLAIN_SUB[k]["en"] for k in allowed if k in wanted and k in _PLAIN_SUB]
+    elif category in _PLAIN_CATEGORY and category in entry.suits:
+        uses.append(_PLAIN_CATEGORY[category].get(lang) or _PLAIN_CATEGORY[category]["en"])
+    return db_.Facts(generic_name=entry.key, drug_class="", uses=tuple(u for u in uses if u), cautions=(entry.text("care", lang),),
+                     food="with_food" if entry.with_food else "any", hosts=(), urls=(), two_source=False, on_date=date.today().isoformat())
+
+
+def _store_web_facts(db: Any, generic: str, name: str, lang: str, facts: Any) -> None:
+    """R-177 step C / DEBT-R172-1 (R-153): what the web search found about a medicine is KEPT in the library as a CANDIDATE (never eligible until reviewed)."""
     try:
-        facts = db_.lookup_facts(generic or name, lang, client) or (db_.lookup_facts(name, lang, client) if generic else None)
-    except Exception:  # noqa: BLE001
-        logger.info("medicine_answer_facts_skipped")
-    facts = safe_facts(facts)
-    spoken = voice(facts, name, symptom, _user_context(db, user_id), lang, client)
+        from backend.app.services.i5 import health_research_store as store
+
+        topic = " ".join((generic or name or "").split())
+        urls = list(getattr(facts, "urls", ()) or ())
+        if not topic or not urls:
+            return
+        from backend.app.services.i5.governed_medicine_info_eligibility import statement_passes_dose_gate
+
+        items = []
+        for kind, texts in (("uses", facts.uses), ("cautions", facts.cautions)):
+            for text in texts:
+                if not statement_passes_dose_gate(text):  # the same dose gate as the library lane: no amount / schedule / instruction is ever kept
+                    continue
+                items.append({"fact": f"{kind}: {text}", "source_url": urls[0], "title": topic, "observed_date": getattr(facts, "on_date", ""), "tier": 2})
+        store.store_findings(db, topic, lang, items, lane="medicine")
+    except Exception:  # noqa: BLE001 - optional enrichment; the answer must never break
+        logger.info("medicine_answer_store_skipped")
+
+
+def compose_sick(db: Any, user_id: int, name: str, generic: str, symptom: str, lang: str, *, client: Any = None, form: str = "") -> Reply:
+    """The whole «ill and wants to take it» answer (the 12 h follow-up sentence is added by the caller).
+
+    R-177 step C, LIBRARY FIRST: the reviewed library entry answers (voiced when the complaint fits, deterministic otherwise); the web search runs only
+    for a medicine the library does not know (or a topical product, whose registry text would be about the wrong formulation)."""
     from backend.app.services.medication_care import otc_knowledge
 
+    category = category_of(symptom)
     kind = otc_knowledge.form_kind(form)  # Codex P2, PR 293: oral food guidance only for a confirmed oral form; a topical product gets neither
-    entry = None
-    if facts is None and kind != "topical":  # R-176: no search result (the server's OpenAI egress is sometimes refused): Sedi's own knowledge of the common painkillers
-        entry = otc_knowledge.find(generic, name)
+    entry = otc_knowledge.find(generic, name) if kind != "topical" else None
+    facts = None
+    spoken = None
     if entry is not None:
-        body = kb_reply(entry, name, category, lang, symptom)
+        wanted = sub_symptoms(category, symptom)
+        if entry.fits(category, wanted):  # the voice only ever sees a confirmed fit (Codex P1 round 2, PR 293)
+            spoken = voice(facts_from_entry(entry, category, lang, wanted), name, symptom, _user_context(db, user_id), lang, client)
+        body = spoken or kb_reply(entry, name, category, lang, symptom)
     else:
+        try:
+            facts = db_.lookup_facts(generic or name, lang, client) or (db_.lookup_facts(name, lang, client) if generic else None)
+        except Exception:  # noqa: BLE001
+            logger.info("medicine_answer_facts_skipped")
+        facts = safe_facts(facts)
+        if facts is not None:
+            _store_web_facts(db, generic, name, lang, facts)
+        spoken = voice(facts, name, symptom, _user_context(db, user_id), lang, client)
         body = spoken or fallback(facts, name, category, lang, symptom)
     parts = [body["relation"], "\n".join(body["care"])]
     with_food = (entry.with_food if entry is not None else (facts is not None and facts.food == "with_food")) and kind == "oral"

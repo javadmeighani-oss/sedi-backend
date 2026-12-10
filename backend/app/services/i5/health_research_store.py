@@ -37,6 +37,7 @@ STORE_FLAG = "SEDI_HEALTH_RESEARCH_STORE_ENABLED"
 DAILY_CAP_ENV = "SEDI_HEALTH_RESEARCH_STORE_DAILY_CAP"
 DEFAULT_DAILY_CAP = 100
 DOMAIN = "health_education_web"
+MEDICINE_DOMAIN = "medicine_information"  # R-177 step C: what a medicine web search found; a CANDIDATE (never eligible until reviewed), read only by the medicine path
 EXERCISE_DOMAIN = "exercise_howto_web"  # R-158: how a home / sports move is done (own library domain; never ELIGIBLE until reviewed)
 RETRIEVAL_METHOD = "health_research_web_search"
 SOURCE_KEY_PREFIX = "web_research:"
@@ -64,8 +65,10 @@ def _statement(topic: str, item: dict) -> str:
     return f"{topic}: {fact}"[:MAX_STATEMENT_CHARS]
 
 
-def _dedupe_key(topic: str, url: str) -> str:
-    return hashlib.sha256(f"r153:web_research:{topic.strip().lower()}|{url.split('#')[0]}".encode("utf-8")).hexdigest()  # the lane is part of the topic text («plank» vs a condition)
+def _dedupe_key(topic: str, url: str, fact: str = "") -> str:
+    """One finding per (topic, page); the medicine lane stores SEVERAL distinct facts from one page, so its key also carries the fact text (Codex P2, PR 295)."""
+    tail = f"|{' '.join(fact.split()).lower()}" if fact else ""
+    return hashlib.sha256(f"r153:web_research:{topic.strip().lower()}|{url.split('#')[0]}{tail}".encode("utf-8")).hexdigest()  # the lane is part of the topic text («plank» vs a condition)
 
 
 def _stored_today(db: Any) -> int:
@@ -88,7 +91,7 @@ def store_findings(db: Any, topic: str, language: str, results: Sequence[dict], 
     try:
         if db is None or not enabled() or not topic or not results:
             return 0
-        domain = EXERCISE_DOMAIN if lane == "exercise" else DOMAIN
+        domain = EXERCISE_DOMAIN if lane == "exercise" else MEDICINE_DOMAIN if lane == "medicine" else DOMAIN
         room = _daily_cap() - _stored_today(db)
         written = 0
         for item in results:
@@ -98,7 +101,7 @@ def store_findings(db: Any, topic: str, language: str, results: Sequence[dict], 
             host = _host(url)
             if not host or not str(item.get("fact") or "").strip():
                 continue
-            dedupe = _dedupe_key(topic, url)
+            dedupe = _dedupe_key(topic, url, str(item.get("fact") or "") if lane == "medicine" else "")
             if db.query(models.KnowledgeUnit).filter_by(deduplication_key=dedupe).first() is not None:
                 continue
             statement = _statement(topic, item)
@@ -108,7 +111,7 @@ def store_findings(db: Any, topic: str, language: str, results: Sequence[dict], 
                     canonical_unit_id=dedupe[:32],
                     immutable_version_id="v1",
                     domain=domain,
-                    topic_taxonomy=(f"web_research/exercise/{topic.strip().lower()}" if lane == "exercise" else f"web_research/{topic.strip().lower()}")[:256],
+                    topic_taxonomy=(f"web_research/exercise/{topic.strip().lower()}" if lane == "exercise" else f"web_research/medicine/{topic.strip().lower()}" if lane == "medicine" else f"web_research/{topic.strip().lower()}")[:256],
                     disease_or_health_condition=topic.strip()[:256],
                     language=(language or "en")[:32],
                     knowledge_type=KnowledgeType.FACT.value,
