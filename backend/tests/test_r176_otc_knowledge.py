@@ -123,3 +123,43 @@ def test_a_topical_product_gets_no_food_guidance_and_no_registry_claim(offline):
 def test_an_unknown_form_never_says_with_food(offline):
     r = ma.compose_sick(None, 1, "GELOPAIN 400", "Ibuprofen", "از صبح سردرد دارم", "fa")
     assert sedi_copy.t("medpack.label.food", "fa", name="GELOPAIN 400") not in r.text
+
+
+# ---- Codex round 2, PR 293: symptom-level suitability ----------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("med,text,fits", [
+    ("Ibuprofen", "از صبح سردرد دارم", True),
+    ("Loperamide", "I have constipation", False), ("Loperamide", "اسهال دارم", True),
+    ("Bisacodyl", "I have diarrhoea", False), ("Bisacodyl", "یبوست دارم", True),
+    ("Dextromethorphan", "I have a fever", False), ("Dextromethorphan", "از دیشب سرفه دارم", True),
+    ("Paracetamol", "تب دارم", True), ("Paracetamol", "سرفه دارم", False),
+    ("Cetirizine", "آبریزش بینی دارم", True), ("Cetirizine", "تب دارم", False),
+    ("Simethicone", "I have constipation", False),
+])
+def test_a_medicine_fits_only_the_users_own_specific_complaint(med, text, fits):
+    cat = ma.category_of(text)
+    assert kb.find(med).fits(cat, ma.sub_symptoms(cat, text)) is fits
+
+
+def test_the_answer_says_not_first_choice_for_the_opposite_bowel_complaint(offline):
+    r = ma.compose_sick(None, 1, "Imodium", "Loperamide", "I have constipation", "en", form="capsule")
+    assert sedi_copy.t("medpack.kb.nofit", "en", name="Imodium", what=kb.find("Loperamide").text("what", "en"), symptom=sedi_copy.t("medpack.symptom.bowel", "en")) in r.text
+
+
+def test_searched_uses_are_also_matched_at_symptom_level():
+    from backend.app.services.medication_care import drug_brief as d
+
+    facts = d.Facts(generic_name="loperamide", drug_class="", uses=("diarrhoea",), cautions=(), food="", hosts=("a.com",), urls=("https://a.com/x",), two_source=False, on_date="2026-12-10")
+    other = sedi_copy.t("medpack.rel.other", "en", name="X", symptom=sedi_copy.t("medpack.symptom.bowel", "en"), uses="diarrhoea")
+    assert ma.fallback(facts, "X", "bowel", "en", "I have constipation")["relation"] == other
+    assert ma.fallback(facts, "X", "bowel", "en", "I have diarrhoea")["relation"] != other
+
+
+@pytest.mark.parametrize("med,text,fits", [
+    ("Loperamide", "I have diarrhoea", True), ("Loperamide", "I have diarrhea since morning", True), ("Loperamide", "I am constipated", False),
+    ("Bisacodyl", "I have constipation", True), ("Bisacodyl", "loose stools since yesterday", False),
+    ("Dextromethorphan", "I have a dry cough", True), ("Paracetamol", "I have a sore throat", True), ("Paracetamol", "I have a cough", False),
+    ("Loperamide", "إسهال منذ الصباح", True), ("Bisacodyl", "عندي إمساك", True), ("Dextromethorphan", "عندي سعال", True),
+])
+def test_symptom_level_fit_in_english_and_arabic(med, text, fits):
+    cat = ma.category_of(text)
+    assert kb.find(med).fits(cat, ma.sub_symptoms(cat, text)) is fits

@@ -7,7 +7,7 @@ clinical review of the table is a standing debt (DEBT-R176-1)."""
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 from backend.app.services.i8 import answer_meaning as am
@@ -25,6 +25,17 @@ class Entry:
     aliases: tuple
     what: dict
     care: dict
+    subs: dict = field(default_factory=dict)  # category -> the specific complaints the medicine is used for (Codex P1 round 2, PR 293)
+
+    def fits(self, category: str, wanted: frozenset = frozenset()) -> bool:
+        """A medicine fits only a category it is used for AND, where the category has distinctions (diarrhoea vs constipation, fever vs cough), only the
+        user's own complaint. A category that is matched but whose specific complaint is not confirmed never fits."""
+        if category not in self.suits:
+            return False
+        allowed = self.subs.get(category)
+        if not allowed:
+            return True
+        return bool(set(allowed) & set(wanted))
 
     def text(self, field: str, lang: str) -> str:
         data = self.what if field == "what" else self.care
@@ -41,6 +52,7 @@ def _build() -> tuple:
         out.append(Entry(
             key=d["key"], kind=d["kind"], suits=frozenset(d["suits"]), with_food=bool(d["food"]), aliases=tuple(d["aliases"]),
             what={k: _fix(v) for k, v in d["what"].items()}, care={k: _fix(v) for k, v in d["care"].items()},
+            subs={c: tuple(v) for c, v in d.get("subs", {}).items()},
         ))
     return tuple(out)
 
