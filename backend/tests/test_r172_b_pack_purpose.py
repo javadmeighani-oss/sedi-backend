@@ -236,12 +236,12 @@ def test_ill_gets_a_symptom_aware_answer_and_one_followup(w, answer, cat):
     assert sedi_copy.t(f"medpack.care.{cat}", "fa") in r and sedi_copy.t(f"medpack.q.{cat}", "fa") in r and sedi_copy.t("medpack.doctor", "fa") in r
     assert sedi_copy.t("medpack.sick.followup", "fa", hours=12) in r
     assert len(w.followups) == 1 and w.followups[0][1] == "soon" and w.followups[0][2]["first_hours"] == 12
-    assert w.draft["step"] == "status"
+    assert w.draft["step"] == "detail"
 
 
 def test_a_symptom_already_in_the_first_sentence_is_not_asked_again(w):
     r = say("سرم درد می‌کند و می‌خواهم GELOPAIN 400 بخورم، مریضم")
-    assert r and sedi_copy.t("medpack.care.headache", "fa") in r and w.draft["step"] == "status"
+    assert r and sedi_copy.t("medpack.care.headache", "fa") in r and w.draft["step"] == "detail"
 
 
 def test_a_red_flag_in_the_ill_answer_is_left_to_the_safety_layer(w):
@@ -354,3 +354,10 @@ def test_the_journey_first_send_can_be_set_by_the_caller(monkeypatch):
     twelve = cf.journey_due(_D(), 1, base_utc=base, tier="soon", attempt=1, first_hours=12)
     assert default.hour == 13 and twelve.hour == 21
     assert cf.journey_due(_D(), 1, base_utc=base, tier="soon", attempt=2, first_hours=12).hour == 17  # only the FIRST send is set by the caller
+
+
+def test_answer_to_the_clinical_question_is_a_detail_not_an_outcome(w):
+    """Codex P2 round 3, PR 291: «it gets worse with movement» answers Sedi's question; it must not be recorded as «not better»."""
+    w.draft.update(step="detail", name="GELOPAIN 400")
+    assert say("با حرکت بدتر می‌شود") is None
+    assert w.draft["step"] == "status" and not w.use

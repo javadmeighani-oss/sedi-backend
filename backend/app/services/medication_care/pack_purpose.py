@@ -127,7 +127,7 @@ def _read_draft(db: Any, user_id: int) -> dict:
             if row.key == DRAFT_KEY:
                 data = json.loads(row.value_json or "{}")
                 if isinstance(data, dict) and data.get("step") and data.get("at"):
-                    ttl = STATUS_WINDOW if data["step"] == "status" else IDLE
+                    ttl = STATUS_WINDOW if data["step"] in ("status", "detail") else IDLE
                     if datetime.utcnow() - datetime.fromisoformat(str(data["at"])) <= ttl:
                         return data
     except Exception:  # noqa: BLE001
@@ -287,7 +287,8 @@ def _sick_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Option
         except Exception:  # noqa: BLE001
             pass
     if task is not None:
-        _write_draft(db, uid, {"step": "status", "name": name})
+        # Codex P2 round 3, PR 291: the answer ends with a clinical question; its answer is a DETAIL, never an outcome report
+        _write_draft(db, uid, {"step": "detail", "name": name})
         parts.append(sedi_copy.t("medpack.sick.followup", lang, hours=FOLLOWUP_HOURS))
     return "\n\n".join(parts)
 
@@ -328,6 +329,9 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
         draft = _read_draft(db, uid)
         if draft:
             step = draft.get("step")
+            if step == "detail":
+                _write_draft(db, uid, {"step": "status", "name": str(draft["name"])})  # the next messages may report the outcome
+                return None  # the detail goes to the normal chat (it is the user's answer to Sedi's question)
             if step == "status":
                 return _status_answer(db, uid, draft, msg, lang)
             if step == "purpose":

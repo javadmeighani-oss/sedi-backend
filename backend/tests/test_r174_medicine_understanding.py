@@ -428,3 +428,14 @@ def test_ambiguous_use_words_do_not_match_symptom():
     assert ma._USE_RX["stomach"].search("acid reflux")
     assert ma._USE_RX["muscle"].search("back pain")
     assert ma._USE_RX["muscle"].search("کمر درد")
+
+
+def test_facts_with_schedules_or_stop_instructions_are_dropped():
+    """Codex P1 round 3, PR 291: facts are rendered too, so schedules / start-stop instructions never pass."""
+    f = db_.Facts(generic_name="x", drug_class="pain reliever", uses=("headache", "take it twice daily"),
+                  cautions=("stop warfarin before surgery", "avoid alcohol"), food="", hosts=("a.com",), urls=("https://a.com/x",),
+                  two_source=False, on_date="2026-12-10")
+    out = ma.safe_facts(f)
+    assert out.uses == ("headache",) and out.cautions == ("avoid alcohol",)
+    f2 = db_.Facts(generic_name="x", drug_class="", uses=("روزی دو بار",), cautions=(), food="", hosts=("a.com",), urls=(), two_source=False, on_date="2026-12-10")
+    assert ma.safe_facts(f2) is None and ma.safe_facts(None) is None

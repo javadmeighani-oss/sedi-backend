@@ -83,7 +83,7 @@ _FORBIDDEN = re.compile(
     r"(https?://|www\.|\bdos(?:e|es|age)\b|\btablets?\b|\bcapsules?\b|\bpills?\b|\b(?:milli|micro)?grams?\b|\bmg\b|\bml\b|\bIU\b|"
     r"دوز|جرعه|میلی|میکرو|گرم|جرعة|ملغ|غرام|"
     # start / stop / change / double / extra / another medicine
-    r"\b(?:stop|start|discontinue|quit|skip|double|switch)\b[^.?!]{0,30}\b(?:it|taking|medicine|medication|drug|treatment)\b|"
+    r"\b(?:stop|discontinue|quit|skip|double|switch)\b|\b(?:stop|start|discontinue|quit|skip|double|switch)\b[^.?!]{0,30}\b(?:it|taking|medicine|medication|drug|treatment)\b|"
     r"\b(?:take|use|try)\s+(?:more|another|extra|a second|two)\b|\bincrease\s+the\b|"
     r"قطع\s+کن|متوقف\s+کن|شروع\s+کن|دو\s+برابر|بیشتر\s+بخور|داروی\s+دیگر|داروی\s+دیگری|مصرف\s+را\s+(?:زیاد|قطع|شروع)|"
     r"أوقف|اوقف|ضاعف|جرعة\s+أخرى|"
@@ -276,6 +276,22 @@ class Reply:
     urls: tuple[str, ...] = field(default_factory=tuple)
 
 
+def safe_facts(facts: Any) -> Any:
+    """Codex P1 round 3, PR 291: facts are shown too (relation sentence, cautions) - no schedule / start-stop instruction may pass. None = unusable."""
+    if facts is None:
+        return None
+    import dataclasses
+
+    def ok(x: str) -> bool:
+        return not _FORBIDDEN.search(am.norm(x or "")) and not _FORBIDDEN.search(x or "")
+
+    uses = tuple(u for u in facts.uses if ok(u))
+    if not uses:
+        return None
+    return dataclasses.replace(facts, uses=uses, cautions=tuple(c for c in facts.cautions if ok(c)),
+                               drug_class=facts.drug_class if ok(facts.drug_class) else "")
+
+
 def compose_sick(db: Any, user_id: int, name: str, generic: str, symptom: str, lang: str, *, client: Any = None) -> Reply:
     """The whole «ill and wants to take it» answer (the 12 h follow-up sentence is added by the caller)."""
     category = category_of(symptom)
@@ -284,6 +300,7 @@ def compose_sick(db: Any, user_id: int, name: str, generic: str, symptom: str, l
         facts = db_.lookup_facts(generic or name, lang, client) or (db_.lookup_facts(name, lang, client) if generic else None)
     except Exception:  # noqa: BLE001
         logger.info("medicine_answer_facts_skipped")
+    facts = safe_facts(facts)
     spoken = voice(facts, name, symptom, _user_context(db, user_id), lang, client)
     body = spoken or fallback(facts, name, category, lang)
     parts = [body["relation"], "\n".join(body["care"])]
