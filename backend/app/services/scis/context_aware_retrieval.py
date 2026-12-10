@@ -235,6 +235,7 @@ def retrieve_sedi_evidence_package(
         response.evidence,
         language=ctx.language,
         authorized_ku_ids=authorized_ku_ids,
+        domain=ctx.domain,
     )
     meta["concept_authority_applied"] = authority is not None
     meta["concept_key"] = authority.concept_key if authority is not None else None

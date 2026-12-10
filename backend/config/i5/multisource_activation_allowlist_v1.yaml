@@ -1148,3 +1148,194 @@ sources:
       max_new_urls_per_cycle: 120  # 336 / 243 pages -> a whole book in 3 weekly cycles (Javad 2026-11-08)
       max_discovered_urls: 400
     license_notes: "CC BY 4.0 - OpenStax (Rice University), Introduction to Sociology 3e, openstax.org/details/books/introduction-sociology-3e; attribution required; stored as candidates only"
+
+  # R-177 step B (Javad 2026-12-10): MEDICINE-INFORMATION lane - leaflet-level knowledge about common medicines, supplements and herbs from OPEN sources only.
+  # Every row ships activation: NO (turning one ON = Tier 2, one explicit sentence from Javad). Read through governed_medicine_info_eligibility.py:
+  # a unit is eligible only when it passes the dose gate; its domains (medicine_information / dietary_supplements / herbal_products) are invisible to the
+  # general retrieval. The Iranian Food and Drug Organization registry (IFDA) is not searchable, so it is a separate verification sub-step (R-177 am.1).
+
+  - source_key: nhs_uk_medicines
+    publisher: NHS UK Medicines A to Z and vitamins and minerals
+    publisher_family: nhs.uk/medicines
+    authority_class: OFFICIAL_NATIONAL
+    adapter: PUBLIC_WEB_FETCH
+    exact_url: https://www.nhs.uk/medicines/ibuprofen-for-adults/
+    additional_urls:
+      - https://www.nhs.uk/medicines/paracetamol-for-adults/
+      - https://www.nhs.uk/medicines/aspirin-for-pain-relief/
+      - https://www.nhs.uk/medicines/naproxen/
+      - https://www.nhs.uk/medicines/diclofenac/
+      - https://www.nhs.uk/medicines/cetirizine/
+      - https://www.nhs.uk/medicines/loratadine/
+      - https://www.nhs.uk/medicines/omeprazole/
+      - https://www.nhs.uk/medicines/loperamide/
+      - https://www.nhs.uk/medicines/lansoprazole/
+      - https://www.nhs.uk/medicines/metformin/
+      - https://www.nhs.uk/medicines/amlodipine/
+      - https://www.nhs.uk/medicines/losartan/
+      - https://www.nhs.uk/medicines/atorvastatin/
+      - https://www.nhs.uk/medicines/levothyroxine/
+      - https://www.nhs.uk/medicines/amoxicillin/
+      - https://www.nhs.uk/medicines/simvastatin/
+      - https://www.nhs.uk/medicines/lactulose/
+      - https://www.nhs.uk/medicines/senna/
+      - https://www.nhs.uk/medicines/bisacodyl/
+      - https://www.nhs.uk/medicines/domperidone/
+      - https://www.nhs.uk/medicines/metoclopramide/
+      - https://www.nhs.uk/medicines/melatonin/
+      - https://www.nhs.uk/medicines/folic-acid/
+      - https://www.nhs.uk/medicines/co-codamol-for-adults/
+      - https://www.nhs.uk/conditions/vitamins-and-minerals/vitamin-d/
+      - https://www.nhs.uk/conditions/vitamins-and-minerals/vitamin-b/
+      - https://www.nhs.uk/conditions/vitamins-and-minerals/vitamin-c/
+      - https://www.nhs.uk/conditions/vitamins-and-minerals/iron/
+      - https://www.nhs.uk/conditions/vitamins-and-minerals/calcium/
+      - https://www.nhs.uk/conditions/vitamins-and-minerals/others/
+      - https://www.nhs.uk/conditions/vitamins-and-minerals/vitamin-a/
+      - https://www.nhs.uk/conditions/vitamins-and-minerals/vitamin-e/
+      - https://www.nhs.uk/conditions/vitamins-and-minerals/vitamin-k/
+      - https://www.nhs.uk/conditions/vitamins-and-minerals/iodine/
+      - https://www.nhs.uk/conditions/probiotics/
+    allowed_domain: nhs.uk
+    allowed_url_patterns:
+      - "^https://www\\.nhs\\.uk/medicines/[a-z0-9-]+/$"
+      - "^https://www\\.nhs\\.uk/conditions/(vitamins-and-minerals/[a-z0-9-]+|probiotics)/$"
+    rights_terms_state: OGL
+    robots_access_state: ALLOWED
+    retention: RAW_MINIMAL_EVIDENCE_ONLY
+    rate_limit: "weekly_controlled_max_36_urls"
+    entity_coverage: []
+    knowledge_domains: [medicine_information, dietary_supplements]
+    activation: NO
+    governed_low_risk_eligibility: NO
+    medicine_info_lane: YES
+    eligibility_evidence_strength: LOW
+    authority_tier: official_national
+    jurisdiction_country_code: GB
+    license_notes: "OGL v3.0 - attribution required (Information from the NHS website); consumer leaflet-level information, never a dose or schedule (dose gate); UK triage boxes dropped"
+
+  - source_key: medlineplus_druginfo
+    publisher: NIH/NLM MedlinePlus drug information and supplements
+    publisher_family: medlineplus.gov/druginfo
+    authority_class: OFFICIAL_NATIONAL_INSTITUTE
+    adapter: PUBLIC_WEB_FETCH
+    exact_url: https://medlineplus.gov/druginfo/meds/a682159.html
+    additional_urls:
+      - https://medlineplus.gov/druginfo/meds/a681004.html
+      - https://medlineplus.gov/druginfo/meds/a682878.html
+      - https://medlineplus.gov/druginfo/meds/a681029.html
+      - https://medlineplus.gov/druginfo/meds/a689002.html
+      - https://medlineplus.gov/druginfo/meds/a623043.html
+      - https://medlineplus.gov/druginfo/meds/a697038.html
+      - https://medlineplus.gov/druginfo/meds/a682543.html
+      - https://medlineplus.gov/druginfo/meds/a682492.html
+      - https://medlineplus.gov/druginfo/meds/a693050.html
+      - https://medlineplus.gov/druginfo/meds/a687011.html
+      - https://medlineplus.gov/druginfo/meds/a682280.html
+      - https://medlineplus.gov/druginfo/meds/a601027.html
+      - https://medlineplus.gov/druginfo/meds/a682683.html
+      - https://medlineplus.gov/druginfo/meds/a696005.html
+      - https://medlineplus.gov/druginfo/meds/a692044.html
+      - https://medlineplus.gov/druginfo/meds/a695008.html
+      - https://medlineplus.gov/druginfo/meds/a600045.html
+      - https://medlineplus.gov/druginfo/meds/a682461.html
+      - https://medlineplus.gov/druginfo/meds/a607004.html
+      - https://medlineplus.gov/druginfo/meds/a685001.html
+      - https://medlineplus.gov/druginfo/meds/a684035.html
+      - https://medlineplus.gov/druginfo/meds/a681028.html
+      - https://medlineplus.gov/druginfo/natural/1017.html
+      - https://medlineplus.gov/druginfo/natural/940.html
+    allowed_domain: medlineplus.gov
+    allowed_url_patterns:
+      - "^https://medlineplus\\.gov/druginfo/(meds/a[0-9]+|natural/[0-9]+)\\.html$"
+    rights_terms_state: PUBLIC_DOMAIN
+    robots_access_state: ALLOWED
+    retention: RAW_MINIMAL_EVIDENCE_ONLY
+    rate_limit: "weekly_controlled_max_25_urls"
+    entity_coverage: []
+    knowledge_domains: [medicine_information, dietary_supplements]
+    activation: NO
+    governed_low_risk_eligibility: NO
+    medicine_info_lane: YES
+    eligibility_evidence_strength: LOW
+    authority_tier: official_national
+    jurisdiction_country_code: US
+    license_notes: "US federal work, public domain; attribute MedlinePlus / NLM; exclude A.D.A.M. text; never a dose or schedule (dose gate)"
+
+  - source_key: nccih_herbs_supplements
+    publisher: NCCIH / NIH herbs at a glance, probiotics and melatonin
+    publisher_family: nccih.nih.gov/herbs
+    authority_class: OFFICIAL_NATIONAL_INSTITUTE
+    adapter: PUBLIC_WEB_FETCH
+    exact_url: https://www.nccih.nih.gov/health/ginger
+    additional_urls:
+      - https://www.nccih.nih.gov/health/turmeric
+      - https://www.nccih.nih.gov/health/garlic
+      - https://www.nccih.nih.gov/health/echinacea
+      - https://www.nccih.nih.gov/health/ginkgo
+      - https://www.nccih.nih.gov/health/st-johns-wort
+      - https://www.nccih.nih.gov/health/valerian
+      - https://www.nccih.nih.gov/health/chamomile
+      - https://www.nccih.nih.gov/health/peppermint-oil
+      - https://www.nccih.nih.gov/health/cranberry
+      - https://www.nccih.nih.gov/health/kava
+      - https://www.nccih.nih.gov/health/aloe-vera
+      - https://www.nccih.nih.gov/health/green-tea
+      - https://www.nccih.nih.gov/health/saw-palmetto
+      - https://www.nccih.nih.gov/health/black-cohosh
+      - https://www.nccih.nih.gov/health/probiotics-usefulness-and-safety
+      - https://www.nccih.nih.gov/health/melatonin-what-you-need-to-know
+    allowed_domain: nccih.nih.gov
+    allowed_url_patterns:
+      - "^https://www\\.nccih\\.nih\\.gov/health/[a-z0-9-]+$"
+    rights_terms_state: PUBLIC_DOMAIN
+    robots_access_state: ALLOWED
+    retention: RAW_MINIMAL_EVIDENCE_ONLY
+    rate_limit: "weekly_controlled_max_17_urls"
+    entity_coverage: []
+    knowledge_domains: [herbal_products, dietary_supplements]
+    activation: NO
+    governed_low_risk_eligibility: NO
+    medicine_info_lane: YES
+    eligibility_evidence_strength: LOW
+    authority_tier: official_national
+    jurisdiction_country_code: US
+    license_notes: "NIH/NCCIH public domain; attribute NCCIH; never a dose or schedule (dose gate); server reachability from the production host must be re-checked before activation (timeout seen 2026-12-10)"
+
+  - source_key: ods_nih_supplements
+    publisher: NIH Office of Dietary Supplements consumer fact sheets
+    publisher_family: ods.od.nih.gov/factsheets
+    authority_class: OFFICIAL_NATIONAL_INSTITUTE
+    adapter: PUBLIC_WEB_FETCH
+    exact_url: https://ods.od.nih.gov/factsheets/VitaminD-Consumer/
+    additional_urls:
+      - https://ods.od.nih.gov/factsheets/VitaminB12-Consumer/
+      - https://ods.od.nih.gov/factsheets/VitaminC-Consumer/
+      - https://ods.od.nih.gov/factsheets/Iron-Consumer/
+      - https://ods.od.nih.gov/factsheets/Calcium-Consumer/
+      - https://ods.od.nih.gov/factsheets/Magnesium-Consumer/
+      - https://ods.od.nih.gov/factsheets/Zinc-Consumer/
+      - https://ods.od.nih.gov/factsheets/Omega3FattyAcids-Consumer/
+      - https://ods.od.nih.gov/factsheets/Folate-Consumer/
+      - https://ods.od.nih.gov/factsheets/VitaminA-Consumer/
+      - https://ods.od.nih.gov/factsheets/VitaminE-Consumer/
+      - https://ods.od.nih.gov/factsheets/VitaminK-Consumer/
+      - https://ods.od.nih.gov/factsheets/Potassium-Consumer/
+      - https://ods.od.nih.gov/factsheets/Selenium-Consumer/
+      - https://ods.od.nih.gov/factsheets/MVMS-Consumer/
+    allowed_domain: ods.od.nih.gov
+    allowed_url_patterns:
+      - "^https://ods\\.od\\.nih\\.gov/factsheets/[A-Za-z0-9]+-Consumer/$"
+    rights_terms_state: PUBLIC_DOMAIN
+    robots_access_state: UNKNOWN
+    retention: RAW_MINIMAL_EVIDENCE_ONLY
+    rate_limit: "weekly_controlled_max_15_urls"
+    entity_coverage: []
+    knowledge_domains: [dietary_supplements]
+    activation: NO
+    governed_low_risk_eligibility: NO
+    medicine_info_lane: YES
+    eligibility_evidence_strength: LOW
+    authority_tier: official_national
+    jurisdiction_country_code: US
+    license_notes: "NIH ODS public domain; attribute NIH ODS; URLs unverified from this PC (timeout) and the production host got HTTP 403 on 2026-12-10 - NOT activatable until reachability is solved (DEBT-R177-B1)"

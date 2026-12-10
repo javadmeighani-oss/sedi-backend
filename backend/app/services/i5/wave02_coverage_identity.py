@@ -22,6 +22,30 @@ class Wave02CoverageIdentity:
 # Needle (lowercased substring of canonical URL) → coverage identity.
 # Order matters for first-match; keep more-specific needles before broad ones.
 _WAVE02_URL_COVERAGE: tuple[tuple[str, Wave02CoverageIdentity], ...] = (
+    # R-177 step B: the medicine-information lane (own domains, read only by the medicine answer path; sources ship activation NO)
+    ("nhs.uk/medicines/", Wave02CoverageIdentity("", "medicine_information", "medicine_leaflet", "common medicines", "GB")),
+    ("nhs.uk/conditions/vitamins-and-minerals", Wave02CoverageIdentity("", "dietary_supplements", "vitamins_minerals", "vitamins and minerals", "GB")),
+    ("nhs.uk/conditions/probiotics", Wave02CoverageIdentity("", "dietary_supplements", "probiotics", "probiotics", "GB")),
+    ("medlineplus.gov/druginfo/meds/", Wave02CoverageIdentity("", "medicine_information", "medicine_leaflet", "common medicines")),
+    ("medlineplus.gov/druginfo/natural/", Wave02CoverageIdentity("", "dietary_supplements", "supplement_monograph", "dietary supplements")),
+    ("nccih.nih.gov/health/probiotics", Wave02CoverageIdentity("", "dietary_supplements", "probiotics", "probiotics")),
+    ("nccih.nih.gov/health/melatonin", Wave02CoverageIdentity("", "dietary_supplements", "melatonin", "melatonin")),
+    ("ods.od.nih.gov/factsheets/", Wave02CoverageIdentity("", "dietary_supplements", "vitamins_minerals", "vitamins and minerals")),
+    ("nccih.nih.gov/health/ginger", Wave02CoverageIdentity("", "herbal_products", "herbal_product", "ginger")),
+    ("nccih.nih.gov/health/turmeric", Wave02CoverageIdentity("", "herbal_products", "herbal_product", "turmeric")),
+    ("nccih.nih.gov/health/garlic", Wave02CoverageIdentity("", "herbal_products", "herbal_product", "garlic")),
+    ("nccih.nih.gov/health/echinacea", Wave02CoverageIdentity("", "herbal_products", "herbal_product", "echinacea")),
+    ("nccih.nih.gov/health/ginkgo", Wave02CoverageIdentity("", "herbal_products", "herbal_product", "ginkgo")),
+    ("nccih.nih.gov/health/st-johns-wort", Wave02CoverageIdentity("", "herbal_products", "herbal_product", "st johns wort")),
+    ("nccih.nih.gov/health/valerian", Wave02CoverageIdentity("", "herbal_products", "herbal_product", "valerian")),
+    ("nccih.nih.gov/health/chamomile", Wave02CoverageIdentity("", "herbal_products", "herbal_product", "chamomile")),
+    ("nccih.nih.gov/health/peppermint-oil", Wave02CoverageIdentity("", "herbal_products", "herbal_product", "peppermint oil")),
+    ("nccih.nih.gov/health/cranberry", Wave02CoverageIdentity("", "herbal_products", "herbal_product", "cranberry")),
+    ("nccih.nih.gov/health/kava", Wave02CoverageIdentity("", "herbal_products", "herbal_product", "kava")),
+    ("nccih.nih.gov/health/aloe-vera", Wave02CoverageIdentity("", "herbal_products", "herbal_product", "aloe vera")),
+    ("nccih.nih.gov/health/green-tea", Wave02CoverageIdentity("", "herbal_products", "herbal_product", "green tea")),
+    ("nccih.nih.gov/health/saw-palmetto", Wave02CoverageIdentity("", "herbal_products", "herbal_product", "saw palmetto")),
+    ("nccih.nih.gov/health/black-cohosh", Wave02CoverageIdentity("", "herbal_products", "herbal_product", "black cohosh")),
     # R-046 elder care: explicit topic instead of the sleep default.
     ("medlineplus.gov/mobilityaids.html", Wave02CoverageIdentity("", "lifestyle_prevention_routines", "elder_care", "caring for older adults")),
     ("medlineplus.gov/alzheimerscaregivers.html", Wave02CoverageIdentity("", "lifestyle_prevention_routines", "elder_care", "caring for older adults")),

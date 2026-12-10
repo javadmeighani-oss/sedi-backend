@@ -1052,6 +1052,17 @@ def retrieve_knowledge_context(
                 reason="DOMAIN_FILTER",
             )
             continue
+        from backend.app.services.i5.governed_medicine_info_eligibility import excluded_from_general_retrieval
+
+        if excluded_from_general_retrieval(str(ku.domain), result.domain_filter):  # R-177 step B: medicine-lane units are read only by a caller that names their domain
+            _exclude(
+                result.exclusions,
+                result.exclusion_counts,
+                ku_id=ku.id,
+                canonical_unit_id=canon,
+                reason="MEDICINE_LANE_ONLY",
+            )
+            continue
         if result.language_filter and str(ku.language) != result.language_filter:
             _exclude(
                 result.exclusions,
