@@ -85,6 +85,7 @@ ALLOWED_KEYS: Dict[str, List[str]] = {
         "programmes",
         # R-149: the open programme interview (draft answers + the question Sedi is waiting for); machine state, never shown to the model.
         "programme_draft",
+        "womens_care_draft",  # R-171 W1: the open women's-care question (screening dates / reminder offer); machine state, 24 h
         "symptom_draft",  # R-153 2c: the open symptom-interview state (machine state, 24 h)
     ],
     "intake": [

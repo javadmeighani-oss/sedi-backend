@@ -228,3 +228,12 @@ def test_no_drug_or_hormone_advice_in_the_briefs(lang):
         text = sedi_copy.t(f"womens.brief.{topic}", lang).lower()
         for banned in ("mg", "میلی‌گرم", "ملغ", "قرص", "tablet", "hrt", "هورمون درمانی", "hormone therapy", "العلاج بالهرمونات"):
             assert banned not in text, (topic, lang, banned)
+
+
+# ---- Codex P1, PR 287: every key this route writes is in the memory contract (the fakes above would hide a rejected write) ---------------------------------------
+def test_every_fact_key_the_route_writes_is_allowed_by_the_memory_contract():
+    from backend.app.services.memory.memory_contract import ALLOWED_KEYS
+
+    assert wc.DRAFT_KEY in ALLOWED_KEYS[wc.DRAFT_DOMAIN]
+    assert wc.HISTORY_KEY in ALLOWED_KEYS[wc.HISTORY_DOMAIN]
+    assert "imaging_reports" in ALLOWED_KEYS["medical"]  # the D1 source the state reads
