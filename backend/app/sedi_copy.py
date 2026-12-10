@@ -6776,4 +6776,14 @@ CATALOG: Dict[str, Dict[str, Any]] = {
     'pain.trend.worse_again': {'fa': 'برای بار دوم پشت‌سرهم بیشتر شده است ({series}). این روند را نباید نادیده گرفت.', 'ar': 'زاد للمرة الثانية على التوالي ({series}). لا ينبغي تجاهل هذا الاتجاه.', 'en': 'It has increased for the second time in a row ({series}). This direction should not be ignored.'},
     'pain.high': {'fa': 'دردی در حد ۸ تا ۱۰ را نباید چند روز تحمل کنی؛ در همین یکی دو روز نزد پزشک یا فیزیوتراپیست برو.', 'ar': 'ألم بدرجة 8 إلى 10 لا ينبغي تحمله أيامًا؛ راجعي الطبيب أو أخصائي العلاج الطبيعي خلال يوم أو يومين.', 'en': 'Pain of 8 to 10 should not be put up with for days; see a doctor or a physiotherapist within a day or two.'},
     'pain.offer': {'fa': 'برایت پزشک متخصص یا فیزیوتراپیست نزدیک پیدا کنم؟', 'ar': 'هل أجد لك طبيبًا مختصًا أو أخصائي علاج طبيعي قريبًا؟', 'en': 'Shall I find a specialist doctor or a physiotherapist near you?'},
+    # R-172: a photographed medicine pack = ONE medicine; short introduction; then the user's purpose is asked (no prescription tells whether the user is ill).
+    'doc.analysis.pack.head': {'fa': 'بستهٔ دارو خوانده شد: {name}.', 'ar': 'قُرئت علبة الدواء: {name}.', 'en': 'I read your medicine pack: {name}.'},
+    'doc.pack.generic': {'fa': 'ماده مؤثر', 'ar': 'المادة الفعالة', 'en': 'active ingredient'},
+    'doc.pack.strength': {'fa': 'قدرت', 'ar': 'التركيز', 'en': 'strength'},
+    'doc.pack.form': {'fa': 'شکل دارویی', 'ar': 'الشكل الدوائي', 'en': 'form'},
+    'doc.pack.maker': {'fa': 'سازنده', 'ar': 'الشركة المصنعة', 'en': 'maker'},
+    'doc.analysis.pack.intro_none': {'fa': 'الان نتوانستم معرفی معتبر این دارو را پیدا کنم؛ اگر نام دقیقش را بنویسی دوباره بررسی می‌کنم.', 'ar': 'لم أجد الآن تعريفًا موثوقًا بهذا الدواء؛ اكتب اسمه الدقيق وسأتحقق مجددًا.', 'en': 'I could not find a reliable introduction of this medicine just now; write its exact name and I check again.'},
+    'doc.analysis.pack.saved': {'fa': 'تصویر و مشخصات این دارو در پروندهٔ سلامتت ثبت شد.', 'ar': 'سُجّلت صورة هذا الدواء ومواصفاته في ملفك الصحي.', 'en': 'The photo and the details of this medicine are recorded in your health file.'},
+    'doc.analysis.pack.saved_pending': {'fa': 'اگر درست خواندم تأیید کن تا در پروندهٔ سلامتت ثبت شود.', 'ar': 'إن كانت القراءة صحيحة فأكّدها ليُسجَّل في ملفك الصحي.', 'en': 'If I read it correctly, confirm it and it is recorded in your health file.'},
+    'doc.analysis.pack.ask': {'fa': 'برای چه این بسته را فرستادی؟ فقط اطلاعات می‌خواهی، یا مصرفش می‌کنی و برنامه و یادآور برایش بسازم؟', 'ar': 'لأي غرض أُرسلت هذه العلبة؟ هل تريد معلومات فقط، أم تستعمل الدواء وأعدّ لك برنامجًا وتذكيرًا؟', 'en': 'Why did you send this pack? Do you only want information, or do you take it and want me to build a plan and a reminder for it?'},
 }
