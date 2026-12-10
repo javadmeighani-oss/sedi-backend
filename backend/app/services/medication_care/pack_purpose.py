@@ -48,6 +48,7 @@ _INFO = _rx(r"اطلاعات", r"بدانم", r"بدونم", r"چیست", r"چی
 _PHARMACY = _rx(r"داروخانه", r"pharmacy", r"صیدلیه", r"کجا.{0,15}بخرم", r"where.{0,20}buy")
 _SIMILAR = _rx(r"مشابه", r"جایگزین", r"similar", r"alternative", r"بدیل", r"مماثل")
 _ASK_MORE = _rx(r"مضرات", r"عوارض", r"نحوه مصرف", r"چطور (?:باید )?مصرف", r"چگونه مصرف", r"side effects?", r"how (?:do i|to) take", r"اضرار", r"کیف (?:اتناول|استعمل)")
+_NOT_BETTER = _rx(r"بهتر نشد", r"بهتر نیست", r"بهتر نمی ?شو", r"خوب نیستم", r"خوب نشد", r"not (?:getting |feeling )?(?:any )?better", r"(?:don'?t|do not|doesn'?t|isn'?t|am not|aren'?t) (?:feel |getting )?(?:any )?better", r"لم (?:أتحسن|اتحسن|يتحسن)", r"ما تحسنت", r"لست (?:أفضل|افضل)")
 _BETTER = _rx(r"بهترم", r"بهتر شدم", r"خوب شدم", r"خوبم", r"\bbetter\b", r"improved", r"recovered", r"احسن", r"تحسنت")
 _WORSE = _rx(r"بدترم", r"بدتر", r"همان طور", r"همان ?جور", r"تغییری نکرد", r"هنوز", r"\bworse\b", r"same", r"no change", r"not better", r"still", r"اسوا", r"لم یتحسن", r"ما تحسنت")
 _WITHDRAW = _rx(r"نساز", r"نسازی", r"بدون یادآور")  # imperative forms the reminder owner's withdrawal pattern does not list
@@ -186,6 +187,8 @@ def _ask_purpose(db: Any, uid: int, pack: dict, lang: str) -> str:
 def open_purpose(db: Any, user_id: Optional[int], name: str) -> None:
     """The pack card was just shown: its question is now open (I6 draft, 24 h), so the user's next sentence is read as the answer."""
     if db is not None and user_id and (name or "").strip():
+        if _read_draft(db, int(user_id)):  # Codex P2, PR 290: re-reading an attachment never overwrites a flow that is already running
+            return
         _write_draft(db, int(user_id), {"step": "purpose", "name": " ".join(name.split())})
 
 
@@ -293,7 +296,7 @@ def _sick_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Option
 def _status_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Optional[str]:
     t = am.norm(text)
     name = str(draft["name"])
-    worse = bool(_WORSE.search(t))
+    worse = bool(_WORSE.search(t)) or bool(_NOT_BETTER.search(t))  # Codex P2, PR 290: «not better» is a negative answer, never recovery
     better = bool(_BETTER.search(t)) and not worse
     if not (worse or better):
         return None  # not a status answer: the draft stays for the real answer, the chat goes on

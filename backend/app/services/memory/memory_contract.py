@@ -249,6 +249,9 @@ I6_CONTEXT_EXCLUDED_KEYS = frozenset({
     ("preferences", "programmes"),  # R-145: the structured programme blob; chat gets programmes.summary_lines instead
     ("preferences", "programme_draft"),  # R-149: the open interview state (machine state)
     ("preferences", "symptom_draft"),  # R-153 2c: the open symptom-interview state (machine state)
+    ("preferences", "medicine_draft"),  # R-172 B (Codex P2, PR 290): the open medicine-purpose state - reason / pending answer, never sent to the model
+    ("preferences", "pain_draft"),  # same class (R-065): the open pain question
+    ("preferences", "womens_care_draft"),  # same class (R-065): the open women's-care question
 })
 I6_CONTEXT_EXCLUDED_DOMAINS = frozenset({"medical", "vitals", "goals"})
 

@@ -190,6 +190,29 @@ def test_a_second_ambiguous_answer_is_not_asked_again(w):
     assert w.created and w.created[0][0] == "GELOPAIN 400"
 
 
+def test_rereading_the_attachment_never_overwrites_a_running_flow(monkeypatch):
+    stored = {}
+    monkeypatch.setattr(pk, "_read_draft", lambda db, uid: dict(stored))
+    monkeypatch.setattr(pk, "_write_draft", lambda db, uid, d: stored.clear() or stored.update(d))
+    stored.update(step="take", name="GELOPAIN 400", asked_times=True)
+    pk.open_purpose(_DB(), 1, "GELOPAIN 400")
+    assert stored["step"] == "take" and stored["asked_times"] is True
+
+
+@pytest.mark.parametrize("answer, lang", [("بهتر نشده‌ام", "fa"), ("هنوز خوب نیستم", "fa"), ("I'm not getting better", "en"), ("I don't feel better", "en"), ("it isn't better", "en"), ("لم أتحسن", "ar")])
+def test_a_negated_improvement_is_never_recovery(w, answer, lang):
+    w.draft.update(step="status", name="GELOPAIN 400")
+    r = say(answer, lang)
+    assert r == sedi_copy.t("medpack.status.worse", lang) and w.resolved == 0 and "not better" in w.use[-1]
+
+
+def test_the_medicine_draft_is_excluded_from_the_model_context():
+    from backend.app.services.memory.memory_contract import I6_CONTEXT_EXCLUDED_KEYS
+
+    for key in ("medicine_draft", "pain_draft", "womens_care_draft"):
+        assert ("preferences", key) in I6_CONTEXT_EXCLUDED_KEYS
+
+
 # ---- ill ---------------------------------------------------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("answer, kind", [("تب و گلودرد از دیروز", "cold"), ("کمردرد از دو روز پیش", "pain"), ("بی‌حالی و ضعف", "general")])
 def test_ill_gets_care_suggestions_beside_the_medicine_and_one_followup(w, answer, kind):
