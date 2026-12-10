@@ -110,6 +110,11 @@ def handle(db, user_id: Optional[int], message: str, language: Optional[str]) ->
         managed = pmg.handle(db, int(user_id), text, lang)  # R-168: delete / rename / pause / restore / change the time or days of an EXISTING programme by chat (before a new interview can hijack the sentence)
         if managed:
             return managed
+        from backend.app.services.i8 import womens_care as wc
+
+        womens = wc.handle(db, int(user_id), text, lang)  # R-171 W1: a woman of 40+ asks about menopause / bones / mammography / pap smear / pelvic floor, or names a red-flag sign (before the programme interview, which never owns these words)
+        if womens:
+            return womens
         from backend.app.services.i8 import programme_interview as pi
 
         from backend.app.services.i5 import health_research as _hr
