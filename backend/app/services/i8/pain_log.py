@@ -230,7 +230,6 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
         if db is None or not user_id or not text or not text.strip():
             return None
         from backend.app.services.i8 import today as td
-        from backend.app.services.i8 import womens_care as wc
 
         uid = int(user_id)
         msg = " ".join(text.split())
@@ -239,15 +238,22 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
         if draft:
             _clear(db, uid)
             score = score_of(msg, answer=True)
-            if score is not None:
+            named = region_of(msg)
+            if score is not None and named in ("general", str(draft["region"])) and not am.mentions_other_person(msg):
                 region = str(draft["region"])
                 scores, ok = record(db, uid, region, score, today)
                 return _reply(region, scores, ok, msg, lang, answered=True)
-        if wc._OTHER.search(_norm(msg)) or _interview_open(db, uid) or not _PAIN.search(_norm(msg)):
+            # a different region named in the answer (or another person) is a new complaint: it goes the normal way below
+        if am.mentions_other_person(msg) or _interview_open(db, uid) or not _PAIN.search(_norm(msg)):
             return None
         region = region_of(msg)
         score = score_of(msg)
         if score is None:
+            from backend.app.services.care_journey import msk_guard
+
+            flagged = msk_guard.care_text(msk_guard.level(msg), lang)
+            if flagged:
+                return flagged  # Codex P1, PR 288: a red flag is answered BEFORE any tracking question
             last = tracks(db, uid, region, today)
             if last is None:
                 return None  # not tracking this region: the normal conversation takes the complaint

@@ -194,3 +194,27 @@ def test_the_log_is_bounded(w):
         w.today = date(2026, 1, 1) + timedelta(days=i)
         pl.record(object(), 1, "knee", 5, w.today)
     assert len(w.log.split("; ")) == pl.MAX_ENTRIES
+
+
+# ---- Codex PR 288 -------------------------------------------------------------------------------------------------------------------------------
+def test_a_red_flag_without_a_number_is_answered_before_the_tracking_question(w):
+    say("درد کمرم ۴ از ۱۰ است")
+    advance(w, 2)
+    reply = say("بی‌اختیاری ادرار دارم و کمرم درد می‌کند")
+    from backend.app.services.care_journey import msk_guard
+
+    assert reply == msk_guard.care_text("urgent", "fa") and not w.draft
+
+
+@pytest.mark.parametrize("text", ["my father has knee pain 9/10", "پدرم زانوش ۶ از ۱۰ درد دارد", "my son's knee pain is 7/10", "برادرم کمردرد دارد ۸ از ۱۰", "her knee pain is 8/10", "ألم ركبة أبي 7 من 10 وزوجي ألمه 6 من 10"])
+def test_a_male_relative_or_any_third_person_is_never_recorded(w, text):
+    assert say(text) is None and w.log == ""
+
+
+def test_a_named_other_region_in_the_answer_is_a_new_complaint_not_the_asked_one(w):
+    say("درد زانوم ۶ از ۱۰ است")
+    advance(w, 2)
+    say("زانوم دوباره درد می‌کند")
+    assert w.draft["region"] == "knee"
+    assert say("my shoulder pain is 7/10", "en") is None  # first shoulder number: silent
+    assert w.log == "knee 2026-12-10 6; shoulder 2026-12-12 7" and not w.draft
