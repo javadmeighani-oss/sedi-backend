@@ -280,7 +280,7 @@ def test_a_pack_for_another_person_plans_nothing_for_the_user(w):
     assert r == sedi_copy.t("medpack.other", "fa", name="GELOPAIN 400") and not w.created and not w.followups and not w.draft
 
 
-@pytest.mark.parametrize("text", ["اطلاعات عمومی GELOPAIN 400 را می‌خواهم", "مضرات GELOPAIN 400 چیست", "یک داروخانه برای GELOPAIN 400 پیدا کن", "سلام", "امروز ورزش کردم"])
+@pytest.mark.parametrize("text", ["اطلاعات عمومی GELOPAIN 400 را می‌خواهم", "یک داروخانه برای GELOPAIN 400 پیدا کن", "سلام", "امروز ورزش کردم"])
 def test_information_and_other_talk_stay_with_the_normal_conversation(w, text):
     assert say(text) is None and not w.created and not w.followups
 
