@@ -213,11 +213,11 @@ def test_health_episodes_export_the_outcome_and_the_registry_medicine_never_the_
     from backend.app.services.i7 import health_episodes as he
 
     _opt_in(db, 1)
-    assert he.record(db, 1, "symptom", "headache", on="since morning", a="nausea", s="mild", c="my boss makes me sick", m="GELOPAIN 400 Ibuprofen", h="maybe tension", v="123")
+    assert he.record(db, 1, "symptom", "headache", on="since morning", a="vomiting", s="mild", c="my boss makes me sick", m="GELOPAIN 400 Ibuprofen", h="maybe tension", v="123")
     he.set_outcome(db, 1, "GELOPAIN 400 Ibuprofen", "better")
     rows = _rows(de.build_snapshot(db, ["health_episodes"]), tmp_path, "health_episodes")
     assert len(rows) == 1 and rows[0]["user"] == hrs.requester_ref(1) and rows[0]["kind"] == "symptom" and rows[0]["topic"] == "headache"
-    assert rows[0]["outcome"] == "better" and rows[0]["medicine"] == "ibuprofen" and rows[0]["signs"] == "nausea"
+    assert rows[0]["outcome"] == "better" and rows[0]["medicine"] == "ibuprofen" and rows[0]["signs"] == "vomiting"
     blob = json.dumps(rows)
     assert "boss" not in blob and "tension" not in blob and "GELOPAIN" not in blob and "123" not in blob
 
@@ -267,3 +267,49 @@ def test_plan_action_outcomes_export_domain_type_and_status_never_the_summary(db
     rows = _rows(de.build_snapshot(db, ["plan_action_outcomes"]), tmp_path, "plan_action_outcomes")
     assert len(rows) == 1 and rows[0]["domain"] == "nutrition" and rows[0]["status"] == "COMPLETED" and rows[0]["seconds_to_update"] == 3 * 3600
     assert "kebab" not in json.dumps(rows)
+
+
+# ---- Codex round, PR 303 ---------------------------------------------------------------------------------------------------------------------------
+def test_episode_fields_are_closed_vocabulary_codes_never_user_text(db, tmp_path):
+    from backend.app.services.i7 import health_episodes as he
+
+    _opt_in(db, 1)
+    he.record(db, 1, "symptom", "headache", on="منذ علي بن محمد", a="vomiting,my private worry", s="very bad whenever my boss calls", m="GELOPAIN 400 Ibuprofen")
+    he.record(db, 1, "lab", "Alice Smith HbA1c", doc="d1", v="7.9")
+    he.record(db, 1, "symptom", "a topic the user typed", s="7/10")
+    rows = _rows(de.build_snapshot(db, ["health_episodes"]), tmp_path, "health_episodes")
+    blob = json.dumps(rows, ensure_ascii=False)
+    assert "علي" not in blob and "worry" not in blob and "boss" not in blob and "Alice" not in blob and "typed" not in blob and "HbA1c" not in blob
+    head = next(r for r in rows if r["topic"] == "headache")
+    assert head["signs"] == "vomiting" and head["severity"] == "" and head["medicine"] == "ibuprofen"
+    assert {r["topic"] for r in rows} == {"headache", "", "other"} and any(r["severity"] == "7/10" for r in rows)
+    assert all("onset" not in r for r in rows)
+
+
+def test_a_failing_savepoint_release_rolls_back_and_fails_the_source():
+    """Codex P2, PR 303: on an aborted PostgreSQL transaction the release fails - roll back (session usable again) and report the source as failed."""
+    events = []
+
+    class _SP:
+        def commit(self):
+            events.append("commit")
+            raise RuntimeError("InFailedSqlTransaction")
+
+        def rollback(self):
+            events.append("rollback")
+
+    class _Session:
+        def begin_nested(self):
+            return _SP()
+
+    with pytest.raises(RuntimeError, match="source_savepoint_failed"):
+        with de._isolated(_Session()):
+            pass
+    assert events == ["commit", "rollback"]
+    events.clear()
+    with pytest.raises(ValueError):  # an exception inside is rolled back and propagates unchanged
+        with de._isolated(_Session()):
+            raise ValueError("boom")
+    assert events == ["rollback"]
+    with de._isolated(object()):  # a session without savepoint support: a no-op
+        pass

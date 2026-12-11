@@ -142,18 +142,44 @@ def _care_follow_ups(db: Any, allowed: Optional[set]) -> Iterable[dict]:
                "seconds_to_update": int(took) if took is not None else None, "linked_recommendation": bool(t.linked_recommendation_id)}
 
 
+_OUTCOMES = frozenset({"better", "not_better"})
+_SEVERITY = re.compile(r"^(?:\d{1,2}/10|mild|moderate|severe)$")
+
+
+def _episode_topic(kind: str, topic: str) -> str:
+    """Codex P1, PR 303: a closed vocabulary, never user-authored text. Symptom topics are the interview's own categories; a lab topic is the lab's NAME as
+    read from a document, so it is not exported (kind «lab» alone)."""
+    if kind != "symptom":
+        return ""
+    from backend.app.services.medication_care import medicine_answer as ma
+
+    return topic if topic in {c[0] for c in ma._CATEGORIES} else "other"
+
+
+def _episode_signs(raw: str) -> str:
+    from backend.app.services.medication_care import symptom_dialogue as sd
+
+    return ",".join(x for x in (t.strip() for t in str(raw or "").split(",")) if x in sd._SIGNS)
+
+
 def _health_episodes(db: Any, allowed: Optional[set]) -> Iterable[dict]:
-    """ADVICE -> OUTCOME, medicine / symptom / lab: the dated episodes Sedi recorded (I7 episode log, read through its owner and the memory consent): kind, topic,
-    onset, signs (codes), severity, how it ended, which registry medicine. Never the cause / hypothesis / value / document id (free-ish text)."""
+    """ADVICE -> OUTCOME, medicine / symptom / lab: the dated episodes Sedi recorded (I7 episode log, read through its owner and the memory consent). EVERY field
+    is a code from a closed vocabulary (Codex P1, PR 303): kind, symptom category, sign codes, severity code, how it ended, registry medicine. Never the onset
+    phrase, cause, hypothesis, value, lab name or document id (user-authored or document text)."""
     from backend.app.services.i7 import health_episodes as he
     from backend.app.services.medication_care import otc_knowledge
 
     for uid in sorted(allowed or ()):
         for e in he.entries(db, uid):
+            kind = str(e.get("k") or "")
+            if kind not in he.KINDS:
+                continue
             med = str(e.get("m") or "")
             entry = otc_knowledge.find("", med) if med else None
-            yield {"user": _ref(uid), "kind": e.get("k"), "topic": scrub(str(e.get("t") or "")), "date": e.get("d"), "onset": scrub(str(e.get("on") or "")),
-                   "signs": scrub(str(e.get("a") or "")), "severity": scrub(str(e.get("s") or "")), "outcome": scrub(str(e.get("o") or "")),
+            severity = str(e.get("s") or "")
+            outcome = str(e.get("o") or "")
+            yield {"user": _ref(uid), "kind": kind, "topic": _episode_topic(kind, str(e.get("t") or "")), "date": e.get("d"),
+                   "signs": _episode_signs(e.get("a")), "severity": severity if _SEVERITY.match(severity) else "", "outcome": outcome if outcome in _OUTCOMES else "",
                    "medicine": (entry.key if entry is not None else ("other" if med else ""))}
 
 
@@ -218,8 +244,15 @@ class _isolated:
         if self.sp is not None:
             try:
                 self.sp.rollback() if exc_type is not None else self.sp.commit()
-            except Exception:  # noqa: BLE001
+            except Exception as err:  # noqa: BLE001
+                # Codex P2, PR 303: releasing an aborted savepoint (an owner swallowed the database error) fails - roll back so the session is usable, and fail THIS source
                 logger.info("dataset_export_savepoint_close_failed")
+                try:
+                    self.sp.rollback()
+                except Exception:  # noqa: BLE001
+                    pass
+                if exc_type is None:
+                    raise RuntimeError("source_savepoint_failed") from err
         return False
 
 
