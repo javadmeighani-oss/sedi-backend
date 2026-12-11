@@ -1206,7 +1206,7 @@ sources:
     rate_limit: "weekly_controlled_max_36_urls"
     entity_coverage: []
     knowledge_domains: [medicine_information, dietary_supplements]
-    activation: NO
+    activation: YES
     governed_low_risk_eligibility: NO
     medicine_info_lane: YES
     eligibility_evidence_strength: LOW
@@ -1254,7 +1254,7 @@ sources:
     rate_limit: "weekly_controlled_max_25_urls"
     entity_coverage: []
     knowledge_domains: [medicine_information, dietary_supplements]
-    activation: NO
+    activation: YES
     governed_low_risk_eligibility: NO
     medicine_info_lane: YES
     eligibility_evidence_strength: LOW
