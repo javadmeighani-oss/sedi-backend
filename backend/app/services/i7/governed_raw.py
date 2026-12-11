@@ -105,6 +105,16 @@ def attach_reply_links(db: Session, *, user_id: int, sedi_response: str, links: 
         return False
 
 
+def voice_of_turn(row: Any) -> Optional[dict]:
+    """R-185 V1a: the voice message a turn came from (``provenance_json["voice"] = {"attachment_id": n}``), None when typed."""
+    try:
+        loaded = json.loads(row.provenance_json) if getattr(row, "provenance_json", None) else {}
+        v = loaded.get("voice") if isinstance(loaded, dict) else None
+        return {"attachment_id": int(v["attachment_id"])} if isinstance(v, dict) and v.get("attachment_id") else None
+    except (TypeError, ValueError, KeyError):
+        return None
+
+
 def links_of_turn(row: Any) -> list:
     """The links stored with a turn (``provenance_json["links"]``), [] when none / unreadable."""
     try:

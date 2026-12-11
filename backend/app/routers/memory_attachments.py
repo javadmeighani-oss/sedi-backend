@@ -6,7 +6,8 @@ The whole surface answers 404 FEATURE_DISABLED until SEDI_ATTACHMENTS_ENABLED is
 """
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from backend.app import models
@@ -80,6 +81,39 @@ def process_my_attachment(
         _out = APIResponse(ok=True, data=att.process_attachment(db, auth_user.id, attachment_id, language=_lang(auth_user)))
         _plans.record(db, auth_user.id, _kind)
         return _out
+    except att.AttachmentError as exc:
+        raise _http(exc)
+
+
+@router.get("/attachments/{attachment_id}/audio")
+def get_my_attachment_audio(
+    attachment_id: int, auth_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)
+):
+    """R-185 V1a: play a kept voice message. 410 AUDIO_NOT_KEPT once it was never kept / removed after the retention window (the transcript stays)."""
+    _guard()
+    try:
+        data, mime = att.get_audio(db, auth_user.id, attachment_id)
+    except att.AttachmentError as exc:
+        raise _http(exc)
+    return Response(content=data, media_type=mime, headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+class LinkTurnBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message: Optional[str] = Field(None, max_length=att.MAX_TRANSCRIPT_CHARS, description="The text actually sent (defaults to the transcript)")
+
+
+@router.post("/attachments/{attachment_id}/link-turn", response_model=APIResponse)
+def link_my_attachment_turn(
+    attachment_id: int,
+    body: Optional[LinkTurnBody] = None,
+    auth_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """R-185 V1a: after the app sent the voice message as a chat message, point that stored turn at the voice (history can then show the player)."""
+    _guard()
+    try:
+        return APIResponse(ok=True, data=att.link_turn(db, auth_user.id, attachment_id, body.message if body else None))
     except att.AttachmentError as exc:
         raise _http(exc)
 

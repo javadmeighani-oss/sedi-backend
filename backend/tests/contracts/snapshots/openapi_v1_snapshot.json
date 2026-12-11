@@ -5359,6 +5359,26 @@
         "title": "LifestyleUpdateRequest",
         "type": "object"
       },
+      "LinkTurnBody": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The text actually sent (defaults to the transcript)",
+            "title": "Message"
+          }
+        },
+        "title": "LinkTurnBody",
+        "type": "object"
+      },
       "ManagedHealthSubjectCreate": {
         "additionalProperties": false,
         "properties": {
@@ -17264,6 +17284,52 @@
         ]
       }
     },
+    "/memory/attachments/{attachment_id}/audio": {
+      "get": {
+        "description": "R-185 V1a: play a kept voice message. 410 AUDIO_NOT_KEPT once it was never kept / removed after the retention window (the transcript stays).",
+        "operationId": "get_my_attachment_audio_memory_attachments__attachment_id__audio_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "attachment_id",
+            "required": true,
+            "schema": {
+              "title": "Attachment Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get My Attachment Audio",
+        "tags": [
+          "Memory"
+        ]
+      }
+    },
     "/memory/attachments/{attachment_id}/confirm": {
       "post": {
         "description": "«Yes, remember this»: the document is added to my life timeline.",
@@ -17307,6 +17373,71 @@
           }
         ],
         "summary": "Confirm My Attachment",
+        "tags": [
+          "Memory"
+        ]
+      }
+    },
+    "/memory/attachments/{attachment_id}/link-turn": {
+      "post": {
+        "description": "R-185 V1a: after the app sent the voice message as a chat message, point that stored turn at the voice (history can then show the player).",
+        "operationId": "link_my_attachment_turn_memory_attachments__attachment_id__link_turn_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "attachment_id",
+            "required": true,
+            "schema": {
+              "title": "Attachment Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LinkTurnBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Link My Attachment Turn",
         "tags": [
           "Memory"
         ]
