@@ -23,3 +23,5 @@ class InteractionResponse(BaseModel):
     other_chat_blocked: Optional[bool] = None
     # R-107 am.3: doctor-introduction links [{label, url, kind, host}] - the app shows them as blue lines OUTSIDE the bubble (additive; old apps ignore it)
     links: Optional[list[dict]] = None
+    # R-185 V1c: id of the stored chat turn of this reply, so the app can have Sedi read it aloud (POST /voice/speak); additive, None when unknown
+    turn_id: Optional[int] = None
