@@ -562,3 +562,9 @@ def test_an_explicit_denial_of_appetite_loss_stays_a_denial(text):
 def test_a_normal_appetite_is_not_a_sign(text):
     present, _ = sd.signs_in(text)
     assert "appetite" not in present
+
+
+@pytest.mark.parametrize("form, name, want", [("tablet, pack of 200", "Ibuprofen", None), ("۲۰۰ عدد قرص", "ایبوپروفن", None), ("200 tablets", "Brufen", None),
+                                                ("400 mg tablet", "GELOPAIN 400", 400), ("tablet", "GELOPAIN 400", 400), ("", "Brufen 200", 200), ("500 mg tablet", "Panadol", 500)])
+def test_a_package_count_is_never_read_as_a_strength(form, name, want):
+    assert otc_usage.strength_mg(form, name) == want

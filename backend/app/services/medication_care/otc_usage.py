@@ -27,19 +27,26 @@ _SCHEDULE = {
 }
 
 
+_COUNT = re.compile(r"\b(?:pack|packs|box|count|ct|tablets?|tabs?|capsules?|caps?|pcs|pieces|x)\b|عدد|عددی|بسته|تایی|قرص|کپسول|حبة|علبة", re.I)
+
+
 def strength_mg(form: Optional[str], name: Optional[str] = "") -> Optional[int]:
-    """The strength printed on the pack («400 mg tablet», «GELOPAIN 400»); None when it is not clear."""
-    text = am.norm(f"{form or ''} {name or ''}").translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
+    """The strength printed on the pack: an explicit «400 mg» in the form / name; failing that, the brand-name number of a name like «GELOPAIN 400». A number
+    that sits next to a package count («pack of 200», «۲۰ عدد») is never a strength (Codex P2, PR 298)."""
+    digits = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+    text = am.norm(f"{form or ''} {name or ''}").translate(digits)
     hits = {int(m.group(1)) for m in _MG.finditer(text)}
     if len(hits) == 1:
         return hits.pop()
-    if not hits:
-        nums = {int(x) for x in re.findall(r"(?<![\d.])(\d{3})(?![\d.])", text)}
-        known = {mg for table in _SCHEDULE.values() for mg in table}
-        nums &= known
-        if len(nums) == 1:
-            return nums.pop()
-    return None
+    if hits:
+        return None
+    label = am.norm(name or "").translate(digits)
+    if _COUNT.search(label):
+        return None
+    nums = {int(x) for x in re.findall(r"(?<![\d.])(\d{2,3})(?![\d.])", label)}
+    known = {mg for table in _SCHEDULE.values() for mg in table}
+    nums &= known
+    return nums.pop() if len(nums) == 1 else None
 
 
 def line(key: str, form: Optional[str], name: str, lang: str) -> Optional[str]:
