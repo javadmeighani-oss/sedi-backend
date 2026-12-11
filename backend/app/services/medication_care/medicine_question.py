@@ -59,7 +59,7 @@ def _age(db: Any, uid: int) -> Optional[int]:
         return None
 
 
-def _web_facts(db: Any, pack: dict, lang: str) -> Any:
+def _web_facts(db: Any, pack: dict, lang: str, reason: str = "medicine_question") -> Any:
     """The guarded web search by the medicine name only; kept in the library as a candidate; its pages remembered (not shown)."""
     from backend.app.services.medication_care import drug_brief as db_
 
@@ -71,7 +71,7 @@ def _web_facts(db: Any, pack: dict, lang: str) -> Any:
         return None
     facts = ma.safe_facts(facts)
     if facts is not None:
-        ma._store_web_facts(db, generic, name, lang, facts)
+        ma._store_web_facts(db, generic, name, lang, facts, pack.get("uid"), reason)
         if pack.get("uid"):
             ma.remember_sources(db, int(pack["uid"]), name, facts.urls)
     return facts
@@ -85,7 +85,7 @@ def _how(db: Any, uid: int, pack: dict, entry: Any, kind: str, lang: str) -> str
     if entry is not None:
         with_food = entry.with_food and kind == "oral"
         return sedi_copy.t("medpack.label.food" if with_food else "medpack.label.plain", lang, name=name)
-    facts = _web_facts(db, {**pack, "uid": uid}, lang)
+    facts = _web_facts(db, {**pack, "uid": uid}, lang, "medicine_usage_question")
     if facts is None:
         return sedi_copy.t("medq.none", lang, name=name)
     return sedi_copy.t("medpack.label.food" if facts.food == "with_food" and kind == "oral" else "medpack.label.plain", lang, name=name)
@@ -96,7 +96,7 @@ def _harm(db: Any, uid: int, pack: dict, entry: Any, lang: str) -> str:
     if entry is not None:
         cautions = sedi_copy.t("medpack.cautions", lang, cautions=entry.text("care", lang))
         return f"{cautions}\n\n{sedi_copy.t('medq.harm.leaflet', lang, name=name)}"
-    facts = _web_facts(db, {**pack, "uid": uid}, lang)
+    facts = _web_facts(db, {**pack, "uid": uid}, lang, "medicine_harms_question")
     if facts is None or not facts.cautions:
         return sedi_copy.t("medq.none", lang, name=name)
     cautions = ma._join(list(facts.cautions[:4]), lang)

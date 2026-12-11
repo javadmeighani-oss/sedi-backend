@@ -40,7 +40,7 @@ def w(monkeypatch):
     monkeypatch.setattr(pk, "_record_use", lambda db, uid, line: world.use.append(line) or True)
     monkeypatch.setattr(ma, "source_reply", lambda db, uid, text, lang: None)
     monkeypatch.setattr(ma, "remember_sources", lambda db, uid, name, urls: world.remembered.append((name, tuple(urls))) or True)
-    monkeypatch.setattr(ma, "_store_web_facts", lambda db, generic, name, lang, facts: world.stored.append((generic, name)))
+    monkeypatch.setattr(ma, "_store_web_facts", lambda db, generic, name, lang, facts, user_id=None, reason="": world.stored.append((generic, name, user_id, reason)))
     monkeypatch.setattr(mq, "_age", lambda db, uid: 35)
     monkeypatch.setattr(pk, "_today", lambda db, uid: __import__("datetime").date(2026, 12, 11))
 
@@ -110,7 +110,7 @@ def test_a_medicine_outside_the_registry_uses_web_facts_keeps_them_and_remembers
     w.facts = _facts()
     r = say("مضرات ZEDOX چیست")
     assert "a stomach ulcer" in r and sedi_copy.t("medq.harm.leaflet", "fa", name="ZEDOX") in r
-    assert w.stored == [("Zedoxine", "ZEDOX")] and w.remembered and w.remembered[0][0] == "ZEDOX"
+    assert w.stored == [("Zedoxine", "ZEDOX", 1, "medicine_harms_question")] and w.remembered and w.remembered[0][0] == "ZEDOX"
 
 
 def test_a_medicine_nobody_knows_gets_an_honest_none_not_a_guess(w):

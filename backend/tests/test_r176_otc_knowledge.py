@@ -200,7 +200,7 @@ def test_web_findings_are_stored_as_candidates_through_the_dose_gate(monkeypatch
     stored = []
     from backend.app.services.i5 import health_research_store as store
 
-    monkeypatch.setattr(store, "store_findings", lambda db, topic, lang, items, lane="health": stored.append((topic, lane, [i["fact"] for i in items])))
+    monkeypatch.setattr(store, "store_findings", lambda db, topic, lang, items, lane="health", requested_by=None, reason="": stored.append((topic, lane, [i["fact"] for i in items])))
     f = d.Facts(generic_name="x", drug_class="", uses=("headache", "take 2 tablets daily"), cautions=("stomach ulcer",), food="", hosts=("a.com",), urls=("https://a.com/x",), two_source=True, on_date="2026-12-10")
     ma._store_web_facts(object(), "Zorbitolum", "Zorbitol", "en", f)
     assert stored == [("Zorbitolum", "medicine", ["uses: headache", "cautions: stomach ulcer"])]

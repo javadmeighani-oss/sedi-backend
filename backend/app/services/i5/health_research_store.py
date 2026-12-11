@@ -86,8 +86,20 @@ def _source_profile(db: Any, host: str) -> models.GovernedSourceProfile:
     return ensure_gsp(db, canonical_key=f"{SOURCE_KEY_PREFIX}{host}", locator=f"https://{host}/")
 
 
-def store_findings(db: Any, topic: str, language: str, results: Sequence[dict], lane: str = "health") -> int:
-    """Store the validated findings of one search as candidates. Returns how many NEW units were written (0 when off / capped / failed)."""
+def requester_ref(user_id: Any) -> str:
+    """R-180: WHO asked, as a pseudonymous reference («u-» + 12 hex of a salted SHA-256). The raw user id and the user's name never enter the shared library."""
+    try:
+        if user_id in (None, "", 0):
+            return ""
+        salt = os.getenv("SEDI_LIBRARY_REF_SALT", "sedi-library-ref-v1")
+        return "u-" + hashlib.sha256(f"{salt}:{int(user_id)}".encode("utf-8")).hexdigest()[:12]
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def store_findings(db: Any, topic: str, language: str, results: Sequence[dict], lane: str = "health", requested_by: Any = None, reason: str = "") -> int:
+    """Store the validated findings of one search as candidates. Returns how many NEW units were written (0 when off / capped / failed).
+    R-180: every kept unit records WHO asked (pseudonymous ``requested_by``) and WHY (a short fixed ``reason`` code, never the user's words) in its provenance."""
     try:
         if db is None or not enabled() or not topic or not results:
             return 0
@@ -150,6 +162,8 @@ def store_findings(db: Any, topic: str, language: str, results: Sequence[dict], 
                                 "observed_date": str(item.get("observed_date") or "")[:40],
                                 "tier": int(item.get("tier") or 2),
                                 "raw_retention": "DENIED",
+                                "requested_by": requester_ref(requested_by),
+                                "reason": str(reason or "")[:60],
                                 "needs": "two_independent_sources_and_review",
                             },
                             sort_keys=True,
