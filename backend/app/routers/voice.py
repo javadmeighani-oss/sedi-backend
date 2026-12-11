@@ -68,3 +68,32 @@ def speak(body: SpeakBody, auth_user: models.User = Depends(get_current_user), d
         media_type=res.mime,
         headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Sedi-Speech-Truncated": "1" if res.truncated else "0"},
     )
+
+
+class VoiceSettingsBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reply_with_voice: bool
+
+
+@router.get("/settings")
+def voice_settings(auth_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """R-184 am.3: the user's «Sedi replies with voice» switch (default OFF). Readable even while the reader itself is still off."""
+    from backend.app.services.voice.reply_setting import get_reply_with_voice
+
+    return {"reply_with_voice": get_reply_with_voice(db, auth_user.id), "speak_available": speak_enabled()}
+
+
+@router.put("/settings")
+def voice_settings_save(body: VoiceSettingsBody, auth_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Stores the switch as a consent-gated I6 fact. 403 MEMORY_WRITE_NOT_GRANTED without memory consent: the app then keeps its own copy."""
+    from backend.app.services.i6.consent_service import ConsentDenied
+    from backend.app.services.i6.memory_writes import MemoryWriteError
+    from backend.app.services.voice.reply_setting import save_reply_with_voice
+
+    try:
+        value = save_reply_with_voice(db, auth_user.id, body.reply_with_voice)
+    except ConsentDenied:
+        raise HTTPException(status_code=403, detail="MEMORY_WRITE_NOT_GRANTED")
+    except MemoryWriteError:
+        raise HTTPException(status_code=422, detail="SETTING_NOT_SAVED")
+    return {"reply_with_voice": value, "speak_available": speak_enabled()}

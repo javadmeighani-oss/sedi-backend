@@ -9277,6 +9277,20 @@
         },
         "title": "UserProfileKnowledgeUpsertRequest",
         "type": "object"
+      },
+      "VoiceSettingsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "reply_with_voice": {
+            "title": "Reply With Voice",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reply_with_voice"
+        ],
+        "title": "VoiceSettingsBody",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -23929,6 +23943,74 @@
         "summary": "Post Schedule Done",
         "tags": [
           "User"
+        ]
+      }
+    },
+    "/voice/settings": {
+      "get": {
+        "description": "R-184 am.3: the user's «Sedi replies with voice» switch (default OFF). Readable even while the reader itself is still off.",
+        "operationId": "voice_settings_voice_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Voice Settings",
+        "tags": [
+          "Voice"
+        ]
+      },
+      "put": {
+        "description": "Stores the switch as a consent-gated I6 fact. 403 MEMORY_WRITE_NOT_GRANTED without memory consent: the app then keeps its own copy.",
+        "operationId": "voice_settings_save_voice_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceSettingsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Voice Settings Save",
+        "tags": [
+          "Voice"
         ]
       }
     },

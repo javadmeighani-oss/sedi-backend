@@ -84,6 +84,8 @@ ALLOWED_KEYS: Dict[str, List[str]] = {
         "proactive_checkin_preference",
         # Pilot V1 screen 6: per-plan reminder days / lead and the weekly-review day (JSON per domain).
         "plan_settings",
+        # R-184 am.3: «Sedi replies with voice» switch of the chat box (JSON {"reply_with_voice": bool}; machine setting, default OFF).
+        "voice_reply",
         # R-133: the user's daily-energy goal (lose / maintain / gain), the pregnancy answer and the eating-disorder signal (JSON; machine setting).
         "energy_profile",
         # R-145..R-148: the durable exercise / nutrition programmes Sedi prepares with the user (JSON; chat reads a compact summary line, not the blob).
@@ -249,6 +251,7 @@ I6_CONTEXT_EXCLUDED_KEYS = frozenset({
     ("preferences", "quiet_hours"),
     ("preferences", "language_preference"),
     ("preferences", "plan_settings"),  # machine settings (reminder days / review day), not something to tell the model
+    ("preferences", "voice_reply"),  # R-184 am.3: the app's voice-reply switch (machine setting)
     ("preferences", "energy_profile"),  # machine setting of the daily-energy guard (R-133), not something to tell the model
     ("preferences", "programmes"),  # R-145: the structured programme blob; chat gets programmes.summary_lines instead
     ("preferences", "programme_draft"),  # R-149: the open interview state (machine state)
