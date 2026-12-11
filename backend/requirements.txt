@@ -1,6 +1,4 @@
-# DEBT-R181-10: pinned to what production runs (the V1 OpenAPI contract snapshot is generated with exactly these; an unpinned install drifted between CI jobs)
-fastapi==0.167.0
-starlette==1.10.0
+fastapi
 uvicorn
 pydantic
 python-dotenv
@@ -19,7 +17,7 @@ alembic>=1.13.0
 PyYAML>=6.0.1
 pypdf>=4.0.0,<6
 
-python-multipart==0.0.34
+python-multipart>=0.0.9
 # DEBT-156: otel-api 1.46 made get_logger keyword-only; fastapi telemetry calls it positionally -> every request raises TypeError. Keep <1.46 until fastapi is fixed.
 opentelemetry-api>=1.20,<1.46
 
