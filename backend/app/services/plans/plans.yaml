@@ -21,7 +21,7 @@ plans:
 free_kinds: [chat, notification, voice_message, gadget_connect, gadget_data]
 # Counted «start of a task» kinds; weight 0 = recorded but not counted (library motion graphics, Q2).
 kinds:
-  voice_assistant:   {weight: 1}
+  voice_assistant:   {weight: 1, session_window_min: 15}  # R-186 am.2: replies <15 min apart = ONE voice conversation (counted once)
   doc_analysis:      {weight: 1}
   visual_chat:       {weight: 1}
   image_gen:         {weight: 2, fixed_micro: 60000}
@@ -36,6 +36,10 @@ kinds:
   parent_gadget_link: {weight: 1}
   web_search:        {weight: 1, fixed_micro: 10000}
   other_heavy:       {weight: 1}
+# R-186 am.2: per-kind daily caps per plan. null = NO cap (Javad: no voice cap for now, only the infrastructure). A kind with a cap on
+# the user's plan is counted ONLY against that cap and leaves the shared daily pool; a value here is the whole change needed to set one.
+kind_daily_caps:
+  voice_assistant: {free: null, plus: null, pro: null}
 # Cost model for the estimate (USD per 1M tokens; D-394 figures, to be replaced by measured values).
 models:
   gpt-6-luna: {in_usd_per_m: 0.10, out_usd_per_m: 0.50}
