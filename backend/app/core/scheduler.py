@@ -1097,6 +1097,30 @@ def start_scheduler():
         except Exception as e:
             print(f"[Sedi Scheduler] I10 care action producer wiring failed: {e}")
 
+        try:
+            # R-185 M1: voice BYTES older than the retention window (default 90 days) are deleted; the transcript stays in memory.
+            from backend.app.database import get_db as _media_get_db
+            from backend.app.services.i7.media_tier import audio_retention_days, purge_expired_audio
+
+            def _media_audio_purge_tick():
+                with next(_media_get_db()) as db:
+                    summary = purge_expired_audio(db)
+                print(f"[Sedi Scheduler] media_audio_purge summary={summary}", flush=True)
+
+            scheduler.add_job(
+                _media_audio_purge_tick,
+                "interval",
+                hours=6,
+                id="media_audio_purge",
+                replace_existing=True,
+                max_instances=1,
+                coalesce=True,
+                misfire_grace_time=1800,
+            )
+            print(f"[Sedi Scheduler] media audio purge registered retention_days={audio_retention_days()}", flush=True)
+        except Exception as e:
+            print(f"[Sedi Scheduler] media audio purge wiring failed: {e}")
+
         scheduler.start()
         print("[Sedi Scheduler] Background scheduler started successfully ✅")
     except SchedulerAlreadyRunningError:

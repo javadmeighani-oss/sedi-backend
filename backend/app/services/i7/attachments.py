@@ -111,11 +111,15 @@ class AttachmentStore:
 
     @staticmethod
     def put(row: models.UserAttachment, data: bytes) -> None:
-        row.content = data
+        from backend.app.services.i7 import media_tier
+
+        row.content = media_tier.seal(data)  # R-185 M1: sealed at rest when the media tier is on; plain (legacy) otherwise
 
     @staticmethod
     def get(row: models.UserAttachment) -> Optional[bytes]:
-        return bytes(row.content) if row.content is not None else None
+        from backend.app.services.i7 import media_tier
+
+        return media_tier.unseal(row.content)
 
     @staticmethod
     def drop(row: models.UserAttachment) -> None:
@@ -146,7 +150,7 @@ def store_attachment(
     if today >= MAX_UPLOADS_PER_DAY:
         raise AttachmentError("DAILY_LIMIT", 429)
     total = db.query(func.coalesce(func.sum(models.UserAttachment.size_bytes), 0)).filter(
-        models.UserAttachment.user_id == user_id
+        models.UserAttachment.user_id == user_id, models.UserAttachment.content.isnot(None)  # R-185 M1: dropped/purged audio no longer counts
     ).scalar() or 0
     if int(total) + len(data) > MAX_TOTAL_BYTES_PER_USER:
         raise AttachmentError("STORAGE_LIMIT", 413)
@@ -376,7 +380,10 @@ def process_attachment(
                 raise ValueError("empty transcript")
             row.summary = text
             row.status = "ready"
-            AttachmentStore.drop(row)  # the voice itself is not kept — only the words the user said
+            from backend.app.services.i7 import media_tier
+
+            if not media_tier.should_keep_audio(db, row):  # R-185 M1: kept (sealed, 90 days) only when retention is on and within the cap
+                AttachmentStore.drop(row)  # otherwise the voice itself is not kept — only the words the user said
         else:
             parsed = _read_with_retry(analyzer or (lambda b, m, lang: _analyze_with_openai(b, m, lang)), data, row.mime, language)
             row.summary = parsed["summary"]
