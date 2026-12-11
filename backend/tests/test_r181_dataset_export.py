@@ -18,7 +18,7 @@ from backend.app.services.i6 import consent_service as cs
 def db():
     engine = create_engine("sqlite:///:memory:", future=True)
     names = ("User", "UserConsent", "UserConsentScope", "Notification", "NotificationFeedback", "CareFollowUpTask", "KnowledgeUnit", "KnowledgeProvenance",
-             "GovernedSourceProfile", "UserPeriodSummary", "UserLifelongProfile", "UserMemoryFact", "Memory", "UserI7DerivedPattern", "UserMemoryExportJob")
+             "GovernedSourceProfile", "UserPeriodSummary", "UserLifelongProfile", "UserMemoryFact", "Memory", "UserI7DerivedPattern", "UserMemoryExportJob", "MedicationDoseOccurrence", "UserMedication", "UserMedicationSchedule", "I8OperationalPlan", "I8OperationalPlanAction", "UserProfileCore", "UserProfileFact")
     closure, todo = {}, [getattr(models, n).__table__ for n in names if hasattr(models, n)]
     while todo:  # the tables themselves plus every table they reference (so the foreign keys resolve)
         t = todo.pop()
@@ -206,3 +206,64 @@ def test_the_requester_reference_is_an_hmac_and_empty_without_any_secret(monkeyp
     monkeypatch.delenv("SEDI_LIBRARY_REF_SALT")
     monkeypatch.setattr("backend.app.core.security.SECRET_KEY", "")
     assert hrs.requester_ref(5) == ""
+
+
+# ---- DEBT-R181-3: advice -> outcome sources -----------------------------------------------------------------------------------------------------------
+def test_health_episodes_export_the_outcome_and_the_registry_medicine_never_the_cause_or_value(db, tmp_path):
+    from backend.app.services.i7 import health_episodes as he
+
+    _opt_in(db, 1)
+    assert he.record(db, 1, "symptom", "headache", on="since morning", a="nausea", s="mild", c="my boss makes me sick", m="GELOPAIN 400 Ibuprofen", h="maybe tension", v="123")
+    he.set_outcome(db, 1, "GELOPAIN 400 Ibuprofen", "better")
+    rows = _rows(de.build_snapshot(db, ["health_episodes"]), tmp_path, "health_episodes")
+    assert len(rows) == 1 and rows[0]["user"] == hrs.requester_ref(1) and rows[0]["kind"] == "symptom" and rows[0]["topic"] == "headache"
+    assert rows[0]["outcome"] == "better" and rows[0]["medicine"] == "ibuprofen" and rows[0]["signs"] == "nausea"
+    blob = json.dumps(rows)
+    assert "boss" not in blob and "tension" not in blob and "GELOPAIN" not in blob and "123" not in blob
+
+
+def test_health_episodes_of_a_user_without_the_memory_consent_are_not_exported(db, tmp_path):
+    from backend.app.services.i7 import health_episodes as he
+
+    cs.grant_memory_consent(db, 1, commit=True)
+    he.record(db, 1, "symptom", "headache", m="x")
+    cs.revoke_memory_consent(db, 1)
+    assert _rows(de.build_snapshot(db, ["health_episodes"]), tmp_path, "health_episodes") == []
+
+
+def test_medication_adherence_exports_state_and_time_but_never_the_medicine(db, tmp_path):
+    _opt_in(db, 1)
+    med = models.UserMedication(user_id=1, medication_id=1, user_dosage="SECRETPILL 500")
+    db.add(med)
+    db.flush()
+    sched = datetime(2026, 12, 10, 9, 0)
+    db.add(models.MedicationDoseOccurrence(user_id=1, user_medication_id=med.id, scheduled_for=sched, occurrence_key="k1", state="TAKEN",
+                                           confirmed_at=sched + timedelta(minutes=12), confirmation_source="notification_done"))
+    db.add(models.MedicationDoseOccurrence(user_id=2, user_medication_id=med.id, scheduled_for=sched, occurrence_key="k2", state="MISSED"))  # not consented
+    db.commit()
+    rows = _rows(de.build_snapshot(db, ["medication_adherence"]), tmp_path, "medication_adherence")
+    assert len(rows) == 1 and rows[0]["state"] == "TAKEN" and rows[0]["seconds_to_confirm"] == 720 and rows[0]["source"] == "notification_done"
+    assert "SECRETPILL" not in json.dumps(rows)
+
+
+def test_a_database_error_in_one_source_never_stops_the_others_on_a_real_session(db, tmp_path, monkeypatch):
+    def broken(db_, allowed):
+        db_.execute(__import__("sqlalchemy").text("SELECT * FROM table_that_does_not_exist"))
+        yield {}
+
+    monkeypatch.setitem(de.SOURCES, "library_findings", de.DatasetSource("library_findings", "d", False, "none", broken))
+    m = de.build_snapshot(db, ["library_findings", "care_follow_ups"])
+    assert {s["source"]: s["status"] for s in m["sources"]} == {"library_findings": "failed", "care_follow_ups": "ok"}
+
+
+def test_plan_action_outcomes_export_domain_type_and_status_never_the_summary(db, tmp_path):
+    _opt_in(db, 1)
+    now = datetime(2026, 12, 10, 8, 0)
+    for uid, text in ((1, "Eat my private kebab"), (2, "Other user")):
+        db.add(models.I8OperationalPlanAction(id=uid, plan_id=1, user_id=uid, action_domain="nutrition", action_type="meal", status="COMPLETED", action_idempotency_key=f"k{uid}",
+                                              summary_text=text, presentation_json="{}", safety_state="SAFE", knowledge_refs_json="[]", valid_from=now,
+                                              valid_until=now + timedelta(days=1), expires_at=now + timedelta(days=1), created_at=now, updated_at=now + timedelta(hours=3)))
+    db.commit()
+    rows = _rows(de.build_snapshot(db, ["plan_action_outcomes"]), tmp_path, "plan_action_outcomes")
+    assert len(rows) == 1 and rows[0]["domain"] == "nutrition" and rows[0]["status"] == "COMPLETED" and rows[0]["seconds_to_update"] == 3 * 3600
+    assert "kebab" not in json.dumps(rows)

@@ -142,8 +142,52 @@ def _care_follow_ups(db: Any, allowed: Optional[set]) -> Iterable[dict]:
                "seconds_to_update": int(took) if took is not None else None, "linked_recommendation": bool(t.linked_recommendation_id)}
 
 
+def _health_episodes(db: Any, allowed: Optional[set]) -> Iterable[dict]:
+    """ADVICE -> OUTCOME, medicine / symptom / lab: the dated episodes Sedi recorded (I7 episode log, read through its owner and the memory consent): kind, topic,
+    onset, signs (codes), severity, how it ended, which registry medicine. Never the cause / hypothesis / value / document id (free-ish text)."""
+    from backend.app.services.i7 import health_episodes as he
+    from backend.app.services.medication_care import otc_knowledge
+
+    for uid in sorted(allowed or ()):
+        for e in he.entries(db, uid):
+            med = str(e.get("m") or "")
+            entry = otc_knowledge.find("", med) if med else None
+            yield {"user": _ref(uid), "kind": e.get("k"), "topic": scrub(str(e.get("t") or "")), "date": e.get("d"), "onset": scrub(str(e.get("on") or "")),
+                   "signs": scrub(str(e.get("a") or "")), "severity": scrub(str(e.get("s") or "")), "outcome": scrub(str(e.get("o") or "")),
+                   "medicine": (entry.key if entry is not None else ("other" if med else ""))}
+
+
+def _medication_adherence(db: Any, allowed: Optional[set]) -> Iterable[dict]:
+    """ADVICE -> OUTCOME, medicine reminders: per dose the state, the hour, the time to confirm and the confirmation channel - never the medicine name."""
+    from backend.app import models
+
+    if not allowed:
+        return
+    q = db.query(models.MedicationDoseOccurrence).filter(models.MedicationDoseOccurrence.user_id.in_(allowed)).order_by(models.MedicationDoseOccurrence.id).limit(MAX_ROWS_PER_SOURCE)
+    for o in q.all():
+        took = (o.confirmed_at - o.scheduled_for).total_seconds() if o.confirmed_at and o.scheduled_for else None
+        yield {"user": _ref(o.user_id), "state": o.state, "scheduled": o.scheduled_for.isoformat() if o.scheduled_for else "",
+               "seconds_to_confirm": int(took) if took is not None else None, "source": o.confirmation_source or "", "from_notification": bool(o.source_notification_id)}
+
+
+def _plan_action_outcomes(db: Any, allowed: Optional[set]) -> Iterable[dict]:
+    """ADVICE -> OUTCOME, nutrition / exercise / routine plans: the I8 action's domain, type and final status - never its summary text."""
+    from backend.app import models
+
+    if not allowed:
+        return
+    q = db.query(models.I8OperationalPlanAction).filter(models.I8OperationalPlanAction.user_id.in_(allowed)).order_by(models.I8OperationalPlanAction.id).limit(MAX_ROWS_PER_SOURCE)
+    for a in q.all():
+        took = (a.updated_at - a.created_at).total_seconds() if a.updated_at and a.created_at else None
+        yield {"user": _ref(a.user_id), "domain": a.action_domain, "type": a.action_type, "status": a.status, "importance": a.advisory_importance or "",
+               "safety": a.safety_state, "created": a.created_at.isoformat() if a.created_at else "", "seconds_to_update": int(took) if took is not None else None}
+
+
 register(DatasetSource("library_findings", "Findings Sedi's searches stored in the knowledge library (public facts, who asked as a pseudonym, why as a code)", False, "pseudonymous", _library_findings))
 register(DatasetSource("notification_outcomes", "User reactions to notifications (family, action, bounded reason code)", True, "pseudonymous", _notification_outcomes))
+register(DatasetSource("health_episodes", "Advice -> outcome: dated symptom / lab episodes (signs, severity, how it ended, registry medicine)", True, "pseudonymous", _health_episodes))
+register(DatasetSource("medication_adherence", "Advice -> outcome: per-dose reminder state, hour and time to confirm (no medicine name)", True, "pseudonymous", _medication_adherence))
+register(DatasetSource("plan_action_outcomes", "Advice -> outcome: I8 plan action domain, type and final status (no text)", True, "pseudonymous", _plan_action_outcomes))
 register(DatasetSource("care_follow_ups", "Outcomes of care follow-ups (kind, status, time to update)", True, "pseudonymous", _care_follow_ups))
 
 
@@ -154,6 +198,29 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: fh.read(65536), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+class _isolated:
+    """A SAVEPOINT around one read: on PostgreSQL an error aborts the whole transaction unless it is rolled back to a savepoint (DEBT-R181-9).
+    Without savepoint support (a plain fake session) it is a no-op."""
+
+    def __init__(self, db: Any) -> None:
+        self.db, self.sp = db, None
+
+    def __enter__(self):
+        try:
+            self.sp = self.db.begin_nested()
+        except Exception:  # noqa: BLE001
+            self.sp = None
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if self.sp is not None:
+            try:
+                self.sp.rollback() if exc_type is not None else self.sp.commit()
+            except Exception:  # noqa: BLE001
+                logger.info("dataset_export_savepoint_close_failed")
+        return False
 
 
 def build_snapshot(db: Any, sources: Optional[list] = None, *, now: Optional[datetime] = None, directory: Optional[Path] = None) -> dict:
@@ -174,7 +241,8 @@ def build_snapshot(db: Any, sources: Optional[list] = None, *, now: Optional[dat
     wanted = [k for k in (sources or list(SOURCES)) if k in SOURCES]
     allowed = None
     try:
-        allowed = consented_user_ids(db)
+        with _isolated(db):
+            allowed = consented_user_ids(db)
     except Exception:  # noqa: BLE001 - no consent information = no user-level source is exported
         logger.info("dataset_export_consent_unavailable")
         allowed = set()
@@ -185,7 +253,7 @@ def build_snapshot(db: Any, sources: Optional[list] = None, *, now: Optional[dat
         entry: dict[str, Any] = {"source": key, "description": src.description, "needs_consent": src.needs_consent, "pii_level": src.pii_level}
         try:
             count = 0
-            with path.open("w", encoding="utf-8") as fh:
+            with _isolated(db), path.open("w", encoding="utf-8") as fh:  # DEBT-R181-9: a database error in one source never poisons the next one's transaction
                 for row in src.read(db, allowed if src.needs_consent else None):
                     fh.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
                     count += 1
