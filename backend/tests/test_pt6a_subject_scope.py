@@ -145,3 +145,30 @@ def test_a_present_fever_keeps_the_picture_an_illness_even_when_nausea_is_gone()
 def test_a_gone_statement_is_scoped_to_the_sign_it_describes(text, present, denied):
     got_present, got_denied = sd.signs_in(text)
     assert sorted(got_present) == sorted(present) and sorted(got_denied) == sorted(denied)
+
+
+# ---- Codex round 3, PR 305 (P1 x3 + P2) -----------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("text, present, denied", [
+    ("I have a fever that is no longer responding to paracetamol", ["fever"], []),  # «no longer» about the TREATMENT
+    ("My fever is not working anymore with the pill", ["fever"], []),
+    ("I have a fever and the pill doesn't help", ["fever"], []),
+    ("تب دارم و قرص اثر نمی‌کند", ["fever"], []),
+    ("I had a fever but not now. The fever has returned.", ["fever"], []),  # a later affirmative mention wins over an earlier resolution
+    ("I no longer have a fever", [], ["fever"]),  # a real resolution still works
+    ("I have no fever", [], ["fever"]),
+])
+def test_codex_round3_treatment_negation_and_a_later_return(text, present, denied):
+    got_present, got_denied = sd.signs_in(text)
+    assert sorted(got_present) == sorted(present) and sorted(got_denied) == sorted(denied)
+
+
+@pytest.mark.parametrize("text", [
+    "I have a question about menopause", "I am writing an article about menopause", "من درباره یائسگی سؤال دارم", "I have a doubt about pregnancy",
+])
+def test_a_first_person_word_elsewhere_is_not_a_claim(text):
+    assert ss.claim_conflict(text, "male") is None
+
+
+@pytest.mark.parametrize("text", ["I have early menopause", "I'm pregnant", "my period is late", "یائسگی دارم", "پریودم نامنظم شده"])
+def test_a_direct_first_person_claim_is_still_flagged(text):
+    assert ss.claim_conflict(text, "male")

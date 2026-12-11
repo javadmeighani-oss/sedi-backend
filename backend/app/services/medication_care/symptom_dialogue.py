@@ -87,9 +87,19 @@ _LACK = re.compile(_f(r"(?<!بی )(?<!بی)اشتها ندارم|(?<!بی )(?<!�
 # DEBT-PT6-5: «I had nausea but not now» is a sign that is GONE, not an alarm sign that is present. A sign said in a past-tense clause is not present when the same
 # message also says «not now / no longer / it went away».
 _NOW_NO = re.compile(_f(r"(?:الان|اکنون|فعلا|حالا|دیگه|دیگر|الآن|حاليا|\bnow\b|\banymore\b|\bany more\b|\bcurrently\b|at the moment)\W+(?:\w+\W+){0,3}?"
-                        r"(?:ندارم|نیست|نه\b|نمی ?کند|نمی ?کنم|نمیکند|\bnot\b|\bno\b|\bnone\b|لا\b|ليس)|\bnot\W+(?:\w+\W+)?(?:now|any ?more|currently)\b|n.?t\W+(?:any ?more|now)\b|no longer|went away|is gone|has gone|برطرف شد|رفع شد|خوب شد|از بین رفت|زائل"), re.I)
+                        r"(?:ندارم|نیست|نه\b|نمی ?کند|نمی ?کنم|نمیکند|\bnot\b|\bno\b|\bnone\b|لا\b|ليس)|\bnot\W+(?:\w+\W+)?(?:now|any ?more|currently)\b|n.?t\W+(?:any ?more|now)\b|no longer (?:have|has|feel\w*|there|present|bother\w*|hurt\w*|a problem|an issue)|went away|is gone|has gone|برطرف شد|رفع شد|خوب شد|از بین رفت|زائل"), re.I)
 _PAST_TOKENS = frozenset(_f(w) for w in ("داشتم", "داشت", "بود", "بوده", "had", "was", "were", "كان", "كنت", "كانت"))
 _STILL = re.compile(_f(r"\bstill\b|\bcontinu\w*|هنوز|همچنان|ما ?زال|لا ?يزال|ادامه دارد"), re.I)
+_EFFECT = re.compile(_f(r"respond\w*|\bwork(?:s|ing|ed)?\b|\bhelp(?:s|ing|ed)?\b|effective|بی ?اثر|اثر|جواب|کمک|ينفع|لا يفيد"), re.I)  # a «not any more» about a TREATMENT is not the sign being gone
+
+
+_NEG_EFFECT = re.compile(_f(r"(?:no longer|\bnot\b|n.?t)\W+(?:\w+\W+){0,2}(?:respond\w*|work\w*|help\w*|effective)|(?:اثر|جواب|کمک)\W+(?:\w+\W+){0,1}(?:نمی ?کند|نمی ?دهد|نمیکند)"), re.I)
+
+
+def _resolves(text: str) -> bool:
+    return bool(_NOW_NO.search(text)) and not _EFFECT.search(text)
+
+
 _COORD = re.compile(_f(r"\s(?:and|و|plus|also)\s"), re.I)
 _PRESENT_TOKENS = frozenset(_f(w) for w in ("دارم", "دارد", "هست", "هستم", "have", "has", "am", "is", "are"))  # Arabic «عندي» is verbless: «كان عندي» is past, «عندي» alone is present
 
@@ -133,7 +143,8 @@ def signs_in(text: str) -> tuple[list[str], list[str]]:
     t = am.norm(text)
     present: list[str] = []
     denied: list[str] = []
-    where: dict = {}  # sign -> (clause index, said in the past)
+    where: dict = {}  # sign -> (clause index, said in the past, position) of the FIRST mention
+    later: dict = {}  # sign -> clause indexes where it is said AFFIRMATIVELY in the present («the fever has returned»)
     clauses = _CLAUSE_SPLIT.split(t)
     named: list = []  # the signs each clause names (present or denied)
     for idx, clause in enumerate(clauses):
@@ -148,21 +159,27 @@ def signs_in(text: str) -> tuple[list[str], list[str]]:
             before = clause[: m.start()][-40:] + " "
             after = clause[m.end():][:40]
             local = _NEG_BEFORE.search(before) or _NEG_LOCAL_AFTER.search(after)
+            if local and _NEG_EFFECT.search(clause[m.end():]):  # Codex P1, PR 305: «a fever that is no longer RESPONDING to paracetamol» negates the treatment, not the fever
+                local = None
             lacking = key == "appetite" and _LACK.search(clause)  # «no appetite» / «اشتها ندارم» SAYS the appetite is gone: the negation is the sign itself
             target = denied if ((deny_all or local) and not lacking) else present
+            past_here = _said_in_past(clause, m.start()) if target is present else False
+            if target is present and not past_here:
+                later.setdefault(key, []).append(idx)
             if key not in present and key not in denied:
                 target.append(key)
                 if target is present:
-                    where[key] = (idx, _said_in_past(clause, m.start()), m.start())
+                    where[key] = (idx, past_here, m.start())
         named.append(names)
     # DEBT-PT6-5 (Codex P1, PR 305): a sign is gone only when THE STATEMENT ABOUT IT says so - in its own clause («my nausea is gone», «تب داشتم و الان خوب شد») or, for a
     # sign said in the past, in the very next clause when that clause names no OTHER sign («I had nausea, but not now»). A «not now» about one sign never drops another.
     for key in [k for k in present if k in where]:
         idx, past, start = where[key]
         seg = clauses[idx][slice(*_segment(clauses[idx], start))]
-        own = bool(_NOW_NO.search(seg)) or (bool(_NOW_NO.search(clauses[idx])) and past and named[idx] == {key})
-        nxt = past and idx + 1 < len(clauses) and bool(_NOW_NO.search(clauses[idx + 1])) and named[idx + 1] <= {key}
-        if own or nxt:
+        own = _resolves(seg) or (_resolves(clauses[idx]) and past and named[idx] == {key})
+        nxt = past and idx + 1 < len(clauses) and _resolves(clauses[idx + 1]) and named[idx + 1] <= {key}
+        returned = any(i > idx for i in later.get(key, ()))  # Codex P1: «I had a fever but not now. The fever has returned.»
+        if (own or nxt) and not returned:
             present.remove(key)
             denied.append(key)
     return present, denied

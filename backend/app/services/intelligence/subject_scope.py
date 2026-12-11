@@ -26,35 +26,38 @@ _MALE = re.compile(_f(
     r"پروستات|آندروپوز|اندروپوز|نعوظ|بیضه|"
     r"\bprostat\w*|\bandropaus\w*|\berectile\b|\btesticl\w*|"
     r"بروستات|الانتصاب|خصيه"), re.I)
-# the user speaks of himself / herself: a first-person verb, «I / my», or the possessive suffix on the topic word
-_SELF = re.compile(_f(
-    r"دارم|هستم|شده ?ام|شدم|دچارم|مبتلا ?هستم|می ?کنم|دچار شده|"
-    r"\bi (?:have|had|am|got|think i)\b|\bi'?m\b|\bi'?ve\b|\bmy\b|\bmyself\b|"
-    r"عندي|اعاني|لدي|انا\b|عانيت|اشعر"), re.I)
-_POSSESSIVE = re.compile(_f(r"(?:یائسگی|قاعدگی|پریود|پروستات|تخمدان|رحم|بیضه)(?:(?:‌| )?ام|م)(?!\w)"), re.I)
+# the user CLAIMS the topic as his / her own: a first-person verb right before it («I have menopause», «I'm pregnant», «my period»), the topic followed by a first-person
+# verb («یائسگی دارم»), or the possessive suffix on the topic («پریودم»). A first-person word elsewhere in the sentence is NOT a claim («I have a question about menopause»,
+# «من درباره یائسگی سؤال دارم»).
+_INFO = r"(?:question|article|doubt|query|essay|report|سوال|سؤال|پرسش|مقاله|گزارش|تحقیق|پژوهش|سؤالا|مقال)"
+_BEFORE = _f(r"(?:\bi (?:have|had|got|think i have|may have|might have|am (?:in|going through|entering))|\bi'?m (?:in|going through|entering)|\bi'?ve|\bmy|"
+             r"عندي|اعاني من|لدي|دخلت في|دخلت)\s+(?:(?!" + _INFO + r")\w+\s+)?$")
+_AFTER = _f(r"^(?:ام|م)?\s*(?:(?!" + _INFO + r")\w+\s+){0,1}(?:دارم|هستم|شده ?ام|شدم|دچارم|مبتلا ?هستم|پیدا کرده ?ام)")
+_BE = _f(r"\bi'?m\s+(?:pregnant|menopausal)|\bi am\s+(?:pregnant|menopausal)|انا حامل|حامله? هستم|باردارم|حاملهام")
+_POSSESSIVE = re.compile(_f(r"(?:یائسگی|قاعدگی|پریود|پروستات|تخمدان|رحم|بیضه|واژن)(?:(?:\u200c| )?ام|م)(?!\w)"), re.I)
 
 
-def _topic(text: str, sex: str) -> Optional[str]:
-    """The topic word when the text speaks of a topic that belongs to the OTHER sex, else None."""
+def _topic_match(text: str, sex: str):
     rx = _FEMALE if sex == "male" else _MALE if sex == "female" else None
-    if rx is None:
-        return None
-    m = rx.search(text)
-    return m.group(0) if m else None
+    return rx.search(text) if rx is not None else None
 
 
 def claim_conflict(text: object, sex: Optional[str]) -> Optional[str]:
-    """The conflicting topic word when the user states a sex-specific topic of the OTHER sex as his / her own, else None."""
+    """The conflicting topic word when the user CLAIMS a sex-specific topic of the OTHER sex as his / her own, else None."""
     try:
         if sex not in ("male", "female"):
             return None
         t = am.norm(text)
         if not t or am.mentions_other_person(text):
             return None
-        topic = _topic(t, sex)
-        if topic is None:
+        m = _topic_match(t, sex)
+        if m is None:
             return None
-        return topic if (_SELF.search(t) or _POSSESSIVE.search(t)) else None
+        before = t[: m.start()][-40:]
+        after = t[m.end():][:40]
+        claimed = (re.search(_BEFORE, before + " ", re.I) or re.search(_AFTER, after.lstrip(), re.I)
+                   or re.search(_BE, t, re.I) or _POSSESSIVE.search(t) or m.group(0).lower().startswith("my "))
+        return m.group(0) if claimed else None
     except Exception:  # noqa: BLE001
         return None
 
