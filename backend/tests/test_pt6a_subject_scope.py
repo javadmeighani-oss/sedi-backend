@@ -129,3 +129,19 @@ def test_coordinated_signs_are_resolved_each_with_its_own_verb(text, present, de
 def test_a_present_fever_keeps_the_picture_an_illness_even_when_nausea_is_gone():
     answers = sd.read_answers("I have a fever and had nausea but not now", "headache")
     assert answers.get("signs") == ["fever"] and sd.hypothesis(answers, "headache") == "illness"
+
+
+# ---- Codex P1 round 2, PR 305: a «gone / not now» statement drops only the sign it is about ------------------------------------------------------------
+@pytest.mark.parametrize("text, present, denied", [
+    ("I had a fever yesterday and still have it today. My nausea is gone.", ["fever"], ["vomiting"]),
+    ("I have a fever and my nausea is gone", ["fever"], ["vomiting"]),
+    ("My nausea is gone", [], ["vomiting"]),
+    ("تب هنوز دارم. تهوع رفع شد", ["fever"], ["vomiting"]),
+    ("تب دارم و تهوعم برطرف شد", ["fever"], ["vomiting"]),
+    ("تب داشتم اما الان تب ندارم", [], ["fever"]),
+    ("I had a fever and chills but not now. My cough is still there.", ["cough"], ["fever", "chills"]),
+    ("تب داشتم، الان هم دارم", ["fever"], []),
+])
+def test_a_gone_statement_is_scoped_to_the_sign_it_describes(text, present, denied):
+    got_present, got_denied = sd.signs_in(text)
+    assert sorted(got_present) == sorted(present) and sorted(got_denied) == sorted(denied)

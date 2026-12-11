@@ -89,22 +89,33 @@ _LACK = re.compile(_f(r"(?<!بی )(?<!بی)اشتها ندارم|(?<!بی )(?<!�
 _NOW_NO = re.compile(_f(r"(?:الان|اکنون|فعلا|حالا|دیگه|دیگر|الآن|حاليا|\bnow\b|\banymore\b|\bany more\b|\bcurrently\b|at the moment)\W+(?:\w+\W+){0,3}?"
                         r"(?:ندارم|نیست|نمی ?کند|نمی ?کنم|نمیکند|\bnot\b|\bno\b|\bnone\b|لا\b|ليس)|\bnot\W+(?:\w+\W+)?(?:now|any ?more|currently)\b|n.?t\W+(?:any ?more|now)\b|no longer|went away|is gone|has gone|برطرف شد|رفع شد|خوب شد|از بین رفت|زائل"), re.I)
 _PAST_TOKENS = frozenset(_f(w) for w in ("داشتم", "داشت", "بود", "بوده", "had", "was", "were", "كان", "كنت", "كانت"))
+_STILL = re.compile(_f(r"\bstill\b|\bcontinu\w*|هنوز|همچنان|ما ?زال|لا ?يزال|ادامه دارد"), re.I)
 _COORD = re.compile(_f(r"\s(?:and|و|plus|also)\s"), re.I)
 _PRESENT_TOKENS = frozenset(_f(w) for w in ("دارم", "دارد", "هست", "هستم", "have", "has", "am", "is", "are"))  # Arabic «عندي» is verbless: «كان عندي» is past, «عندي» alone is present
 
 
-def _said_in_past(clause: str, start: int) -> bool:
-    """The verb NEAREST to the sign decides (SOV Persian after it, SVO English before it): «تب دارم و دیروز تهوع داشتم» -> fever present, nausea past."""
-    seg_start, seg_end = 0, len(clause)  # Codex P1, PR 305: «I have a fever AND had nausea» - each sign is bound to the verb of its OWN coordinated segment first
+def _segment(clause: str, start: int) -> tuple:
+    """(begin, end) of the coordinated segment («… and …» / «… و …») that holds the position."""
+    seg_start, seg_end = 0, len(clause)
     for b in _COORD.finditer(clause):
         if b.end() <= start:
             seg_start = b.end()
         elif b.start() >= start:
             seg_end = b.start()
             break
+    return seg_start, seg_end
+
+
+def _said_in_past(clause: str, start: int) -> bool:
+    """The verb NEAREST to the sign decides (SOV Persian after it, SVO English before it): «تب دارم و دیروز تهوع داشتم» -> fever present, nausea past."""
+    if _STILL.search(clause):
+        return False
+    seg_start, seg_end = _segment(clause, start)  # Codex P1, PR 305: «I have a fever AND had nausea» - each sign is bound to the verb of its OWN coordinated segment first
     own = [t for t in am.tokens(clause[seg_start:seg_end]) if t in _PAST_TOKENS or t in _PRESENT_TOKENS]
     if own:
         return own[0] in _PAST_TOKENS if len(own) == 1 else (own[-1] in _PAST_TOKENS)
+    if _STILL.search(clause):  # «I had a fever yesterday and STILL have it today»
+        return False
     toks = am.tokens(clause)
     at = len(am.tokens(clause[:start]))
     best = None
@@ -122,14 +133,18 @@ def signs_in(text: str) -> tuple[list[str], list[str]]:
     t = am.norm(text)
     present: list[str] = []
     denied: list[str] = []
-    clause_of: dict = {}
-    for clause in _CLAUSE_SPLIT.split(t):
+    where: dict = {}  # sign -> (clause index, said in the past)
+    clauses = _CLAUSE_SPLIT.split(t)
+    named: list = []  # the signs each clause names (present or denied)
+    for idx, clause in enumerate(clauses):
         toks = set(am.tokens(clause))
         deny_all = bool(toks & _NEG_TOKENS) and not (toks & _AFF_TOKENS)
+        names: set = set()
         for key, rx in _SIGN_RX.items():
             m = rx.search(clause)
             if not m:
                 continue
+            names.add(key)
             before = clause[: m.start()][-40:] + " "
             after = clause[m.end():][:40]
             local = _NEG_BEFORE.search(before) or _NEG_LOCAL_AFTER.search(after)
@@ -138,9 +153,16 @@ def signs_in(text: str) -> tuple[list[str], list[str]]:
             if key not in present and key not in denied:
                 target.append(key)
                 if target is present:
-                    clause_of[key] = _said_in_past(clause, m.start())
-    if present and _NOW_NO.search(t):  # DEBT-PT6-5: said in the past tense and «not now» - the sign is gone
-        for key in [k for k in present if clause_of.get(k)]:
+                    where[key] = (idx, _said_in_past(clause, m.start()), m.start())
+        named.append(names)
+    # DEBT-PT6-5 (Codex P1, PR 305): a sign is gone only when THE STATEMENT ABOUT IT says so - in its own clause («my nausea is gone», «تب داشتم و الان خوب شد») or, for a
+    # sign said in the past, in the very next clause when that clause names no OTHER sign («I had nausea, but not now»). A «not now» about one sign never drops another.
+    for key in [k for k in present if k in where]:
+        idx, past, start = where[key]
+        seg = clauses[idx][slice(*_segment(clauses[idx], start))]
+        own = bool(_NOW_NO.search(seg)) or (bool(_NOW_NO.search(clauses[idx])) and past and named[idx] == {key})
+        nxt = past and idx + 1 < len(clauses) and bool(_NOW_NO.search(clauses[idx + 1])) and named[idx + 1] <= {key}
+        if own or nxt:
             present.remove(key)
             denied.append(key)
     return present, denied
