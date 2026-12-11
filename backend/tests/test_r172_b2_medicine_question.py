@@ -224,3 +224,11 @@ def test_in_the_purpose_step_a_question_naming_another_known_pack_is_answered_fo
 def test_in_the_purpose_step_an_unnamed_question_is_about_the_open_pack(w):
     w.draft = {"step": "purpose", "name": "GELOPAIN 400", "generic": "Ibuprofen", "form": "400 mg tablet"}
     assert "GELOPAIN 400" in say("what are the side effects", "en")
+
+
+# ---- Codex round 3, PR 301 ---------------------------------------------------------------------------------------------------------------------------
+def test_a_group_entry_never_claims_a_shared_ingredient(w):
+    w.packs = [{"name": "MAALOX", "generic": "", "form": "chewable tablet"}]
+    assert mq.otc_knowledge.find("", "MAALOX") is not None
+    r = say("داروی مشابه MAALOX چیست")
+    assert sedi_copy.t("medq.similar.none", "fa", name="MAALOX") in r

@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 _f = am._f
 _HARM = re.compile(_f(r"مضرات|مضر|عوارض|اضرار|نکات احتیاطی|احتیاط|side effects?|harms?|risks?|precautions?|warnings?|أضرار|اضرار|اعراض جانبية|احتياطات"), re.I)
 _HOW = re.compile(_f(r"نحوه مصرف|نحوهٔ مصرف|چطور (?:باید )?مصرف|چگونه مصرف|چطوری مصرف|چند بار|کی (?:باید )?(?:بخورم|مصرف)|how (?:do i|to|should i) take|how often|when (?:do i|should i) take|كيف (?:اتناول|أتناول|استعمل)|متى (?:اتناول|أتناول)"), re.I)
+_GROUPS = frozenset({"antacid", "ors"})  # entries that group products by purpose, not one active ingredient
 _ARABIC_ONLY = re.compile(r"[؀-ۿ]")
 _ARABIC_MARKS = re.compile(r"[ةيكأإءى]")
 
@@ -116,7 +117,7 @@ def _same_complaint(a: Any, b: Any) -> bool:
 
 def _similar(pack: dict, entry: Any, lang: str) -> str:
     name = pack["name"]
-    if entry is None or entry.kind != "med":
+    if entry is None or entry.kind != "med" or entry.key in _GROUPS:  # Codex P2, PR 301: a registry GROUP (antacids, oral rehydration salts) names no single ingredient
         return sedi_copy.t("medq.similar.none", lang, name=name)
     generic = display(entry, lang)
     others = [e for e in otc_knowledge.all_entries() if e.kind == "med" and e.key != entry.key and _same_complaint(entry, e)]
