@@ -4,7 +4,9 @@ import os
 import time
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Header, HTTPException, Depends, Query
+from typing import List, Optional
+
+from fastapi import APIRouter, Body, Header, HTTPException, Depends, Query
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -334,6 +336,40 @@ def ops_list_ml_models(
         ok=True,
         data=MlModelListData(models=[_model_to_data(r) for r in records], count=len(records)),
     )
+
+
+# ---- R-181: versioned, consent-filtered dataset snapshots (admin-only, server-side files, no download route) ----------------------------------------------
+@router.post("/ml/datasets/export")
+def ops_export_dataset(
+    sources: Optional[List[str]] = Body(default=None, embed=True),
+    _admin: None = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Admin-only: write one dataset snapshot (JSONL + manifest) on the server. Flag SEDI_GATE5_DATASET_EXPORT_ENABLED (default OFF)."""
+    from backend.app.services.gate5 import dataset_export as de
+
+    try:
+        manifest = de.build_snapshot(db, sources)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail="dataset_export_disabled") from exc
+    return {"ok": True, "data": manifest}
+
+
+@router.get("/ml/datasets")
+def ops_list_datasets(_admin: None = Depends(require_admin), limit: int = Query(default=50, ge=1, le=200)):
+    from backend.app.services.gate5 import dataset_export as de
+
+    return {"ok": True, "data": {"datasets": de.list_snapshots(limit=limit), "sources": sorted(de.SOURCES)}}
+
+
+@router.get("/ml/datasets/{dataset_id}/verify")
+def ops_verify_dataset(dataset_id: str, _admin: None = Depends(require_admin)):
+    from backend.app.services.gate5 import dataset_export as de
+
+    result = de.verify_snapshot(dataset_id)
+    if result.get("error") in ("bad_id", "not_found"):
+        raise HTTPException(status_code=404, detail="dataset_not_found")
+    return {"ok": result["ok"], "data": result}
 
 
 @router.get("/ml/models/{model_id}", response_model=MlModelResponse)
