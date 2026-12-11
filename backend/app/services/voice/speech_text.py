@@ -75,19 +75,28 @@ def _words(n: int, lang: str):
 
 
 _UNITS = {
-    "fa": {"mg": "میلی‌گرم", "ml": "میلی‌لیتر", "mcg": "میکروگرم", "µg": "میکروگرم"},
-    "ar": {"mg": "ملغ", "ml": "مل", "mcg": "ميكروغرام", "µg": "ميكروغرام"},
-    "en": {"mg": "milligrams", "ml": "milliliters", "mcg": "micrograms", "µg": "micrograms"},
+    "fa": {"mg/dl": "میلی‌گرم بر دسی‌لیتر", "mg": "میلی‌گرم", "ml": "میلی‌لیتر", "mcg": "میکروگرم", "µg": "میکروگرم"},
+    "ar": {"mg/dl": "ملغ لكل ديسيلتر", "mg": "ملغ", "ml": "مل", "mcg": "ميكروغرام", "µg": "ميكروغرام"},
+    "en": {"mg/dl": "milligrams per deciliter", "mg": "milligrams", "ml": "milliliters", "mcg": "micrograms", "µg": "micrograms"},
 }
 
 _TIME = re.compile(r"(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])")
 _NUM = re.compile(r"(?<![\d.,:/])(\d{1,4})(?![\d.,:/]|\d)")
-_UNIT = re.compile(r"(\d+(?:\s*)?)(mg|ml|mcg|µg)\b", re.I)
+_UNIT = re.compile(r"(\d+(?:\s*)?)(mg/dl|mg|ml|mcg|µg)(?![A-Za-z/])", re.I)
 _LINK_MD = re.compile(r"\[([^\]]*)\]\((?:https?://|www\.)[^)]*\)")
 _URL = re.compile(r"(?:https?://|www\.)\S+", re.I)
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF\U00002600-\U000027BF\U0001F1E6-\U0001F1FF‍️]")
-_MARK = re.compile(r"[*_`#>~]+")
+# Formatting only: emphasis stars / backticks, double underscores or tildes, heading hashes and blockquote carets at the START of a line.
+# Comparison signs and approximation marks (> < ~ %) are MEANING in health text and are never stripped; they are spoken (see _OPS).
+_MARK = re.compile(r"[*`]+|__+|~~+|(?m:^[ \t]*#{1,6}[ \t]+)|(?m:^[ \t]*>+[ \t]?)")
 _BULLET = re.compile(r"(?m)^\s*(?:[-•–]|\d+[.)])\s+")
+_OPS = {
+    "fa": {">=": "حداقل", "≥": "حداقل", "<=": "حداکثر", "≤": "حداکثر", ">": "بیشتر از", "<": "کمتر از", "~": "حدود", "%": " درصد"},
+    "ar": {">=": "على الأقل", "≥": "على الأقل", "<=": "على الأكثر", "≤": "على الأكثر", ">": "أكثر من", "<": "أقل من", "~": "حوالي", "%": " في المئة"},
+    "en": {">=": "at least", "≥": "at least", "<=": "at most", "≤": "at most", ">": "greater than", "<": "less than", "~": "about", "%": " percent"},
+}
+_OP_SIGNS = re.compile(r">=|<=|≥|≤|>|<|~(?!~)")
+_PERCENT = re.compile(r"(?<=\d)\s*[%٪]")
 
 
 def _time_words(h: int, m: int, lang: str) -> str:
@@ -119,6 +128,9 @@ def prepare(text: str, lang: str) -> str:
     """Clean text with digits, times and small numbers spelled for the language; idempotent."""
     lang = lang if lang in ("fa", "ar", "en") else "en"
     t = clean(text).translate(_DIGITS)
+    t = _OP_SIGNS.sub(lambda m: " " + _OPS[lang][m.group(0)] + " ", t)
+    t = _PERCENT.sub(_OPS[lang]["%"], t)
+    t = re.sub(r"[ \t]{2,}", " ", t).strip()
     t = _UNIT.sub(lambda m: m.group(1).strip() + " " + _UNITS[lang][m.group(2).lower()], t)
     t = _TIME.sub(lambda m: _time_words(int(m.group(1)), int(m.group(2)), lang), t)
 

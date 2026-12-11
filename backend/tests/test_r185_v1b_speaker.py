@@ -123,12 +123,13 @@ def test_reader_sends_the_prepared_text_with_the_persona_and_returns_audio():
 def test_model_voice_and_format_are_configuration_not_code(monkeypatch):
     monkeypatch.setenv("SEDI_TTS_MODEL", "gpt-audio-1.5")
     monkeypatch.setenv("SEDI_TTS_VOICE", "cedar")
-    monkeypatch.setenv("SEDI_TTS_FORMAT", "opus")
+    monkeypatch.setenv("SEDI_TTS_FORMAT", "wav")
     f = _Fake()
     res = tts.synthesize("سلام.", "fa", client=f)
-    assert f.calls[0]["model"] == "gpt-audio-1.5" and f.calls[0]["audio"] == {"voice": "cedar", "format": "opus"} and res.mime == "audio/ogg"
-    monkeypatch.setenv("SEDI_TTS_FORMAT", "weird")
-    assert speech_style.audio_format() == "mp3"
+    assert f.calls[0]["model"] == "gpt-audio-1.5" and f.calls[0]["audio"] == {"voice": "cedar", "format": "wav"} and res.mime == "audio/wav"
+    for unjoinable in ("opus", "flac", "weird"):  # formats whose chunks cannot be joined safely fall back to mp3
+        monkeypatch.setenv("SEDI_TTS_FORMAT", unjoinable)
+        assert speech_style.audio_format() == "mp3"
 
 
 def test_long_text_is_read_in_chunks_in_order_and_tokens_add_up():
@@ -155,6 +156,67 @@ def test_provider_failure_or_empty_audio_or_no_text_is_speech_unavailable_never_
         tts.synthesize("سلام.", "fa", client=_Fake(empty=True))
     with pytest.raises(tts.SpeechUnavailable):
         tts.synthesize("  😊  ", "fa", client=_Fake())
+
+
+def _wav(seconds, rate=8000):
+    import io
+    import wave
+
+    b = io.BytesIO()
+    with wave.open(b, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"\x01\x00" * int(rate * seconds))
+    return b.getvalue()
+
+
+def test_wav_chunks_are_rewrapped_into_one_valid_file(monkeypatch):
+    """Codex P2: two complete WAV files are not a longer WAV when concatenated; the frames are joined under one header."""
+    import io
+    import wave
+
+    monkeypatch.setenv("SEDI_TTS_FORMAT", "wav")
+    a, b = _wav(1), _wav(2)
+    joined = tts._join("wav", [a, b])
+    with wave.open(io.BytesIO(joined), "rb") as r:
+        assert r.getnframes() == 8000 * 3 and r.getframerate() == 8000
+    assert tts._join("wav", [a]) == a and tts._join("mp3", [b"x", b"y"]) == b"xy"
+    with pytest.raises(ValueError):
+        tts._join("wav", [a, _wav(1, rate=16000)])  # different parameters cannot be joined
+    with pytest.raises(ValueError):
+        tts._join("flac", [b"x", b"y"])
+    f = _Fake()
+    f._create_orig = f._create
+    f.chat.completions.create = lambda **kw: SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(audio=SimpleNamespace(data=base64.b64encode(_wav(1)).decode())))],
+        usage=SimpleNamespace(prompt_tokens=1, completion_tokens=1))
+    res = tts.synthesize("این یک جمله نسبتاً بلند برای آزمون است. " * 30, "fa", client=f)
+    with wave.open(io.BytesIO(res.audio), "rb") as r:
+        assert r.getnframes() == 8000 * res.chunks  # every chunk is in the single file
+
+
+@pytest.mark.parametrize("text,lang,expected", [
+    ("Keep glucose >70 mg/dL.", "en", "Keep glucose greater than seventy milligrams per deciliter."),
+    ("Pressure <120 and ≥90", "en", "Pressure less than one hundred and twenty and at least ninety"),
+    ("قند >۷۰ باشد", "fa", "قند بیشتر از هفتاد باشد"),
+    ("فشار <۱۲۰ و ≤۹۰", "fa", "فشار کمتر از صد و بیست و حداکثر نود"),
+    ("حدود ~۳۰ دقیقه", "fa", "حدود حدود سی دقیقه"),
+    ("۵٪ و 5% از آب", "fa", "پنج درصد و پنج درصد از آب"),
+    ("take about ~5 ml", "en", "take about about five milliliters"),
+    ("غذا ≥ 2 بار", "fa", "غذا حداقل دو بار"),
+])
+def test_comparison_signs_approximations_and_percent_keep_their_meaning(text, lang, expected):
+    """Codex P1 (health text): a threshold such as «>70» must never become «70»."""
+    assert st.prepare(text, lang) == expected
+
+
+def test_only_real_formatting_is_removed_not_meaning():
+    raw = "# عنوان\n> نقل قول\n**مهم**: `کد` ~~حذف~~ و عدد #1 و a_b"
+    out = st.prepare(raw, "fa")
+    assert "عنوان" in out and "نقل قول" in out and "مهم" in out and "کد" in out and "*" not in out and "`" not in out and "~~" not in out
+    assert "#1" in out or "# 1" in out or "یک" in out  # a hash inside text is not a heading marker
+    assert "a_b" in out  # a single underscore inside a word stays
 
 
 def test_listening_round_writes_the_standard_sentences_and_a_report(tmp_path):
@@ -263,6 +325,21 @@ def test_speak_route_is_off_by_default(client, db, monkeypatch):
     monkeypatch.delenv("SEDI_VOICE_SPEAK_ENABLED", raising=False)
     u = _user(db, "+17770185001", tz="Asia/Tehran")
     assert client.post("/voice/speak", json={"turn_id": 1}, headers=_auth(u.id)).status_code == 404
+
+
+def test_speak_route_refuses_turns_the_history_would_not_show(client, db, monkeypatch):
+    """Codex P1: a turn made ineligible (stale / non-final reply) is never read aloud."""
+    from backend.tests.test_i5_i8_lifestyle_weekly_nutrition_exercise import _user
+
+    monkeypatch.setenv("SEDI_VOICE_SPEAK_ENABLED", "true")
+    u = _user(db, "+17770185004", tz="Asia/Tehran")
+    tid = _turn(db, u.id)
+    row = db.query(models.Memory).filter(models.Memory.id == tid).first()
+    row.durable_write = False
+    row.retain_until = datetime.utcnow() - timedelta(days=1)
+    db.commit()
+    monkeypatch.setattr(tts, "synthesize", lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not be called")))
+    assert client.post("/voice/speak", json={"turn_id": tid}, headers=_auth(u.id)).status_code == 404
 
 
 def test_speak_route_reads_the_callers_own_reply_and_fails_open(client, db, monkeypatch):

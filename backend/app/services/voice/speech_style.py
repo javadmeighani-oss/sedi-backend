@@ -13,7 +13,8 @@ DEFAULT_MODEL = "gpt-audio"
 DEFAULT_VOICE = "marin"
 DEFAULT_FORMAT = "mp3"
 
-_MIME = {"mp3": "audio/mpeg", "opus": "audio/ogg", "wav": "audio/wav", "flac": "audio/flac"}
+# Only formats whose chunks can be joined into ONE valid file: mp3 (frame stream) and wav (frames re-wrapped under one header, see tts._join).
+_MIME = {"mp3": "audio/mpeg", "wav": "audio/wav"}
 
 _COMMON = (
     "You are the voice of Sedi, a composed, educated, warm woman of about forty, a caring health companion. "

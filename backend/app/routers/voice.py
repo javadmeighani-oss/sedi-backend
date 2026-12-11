@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from backend.app import models
 from backend.app.database import get_db
 from backend.app.routers.auth_otp import get_current_user
+from backend.app.services.i7.retention import eligible_raw_filter
 from backend.app.services.plans import entitlements as plans
 from backend.app.services.voice import tts
 
@@ -37,7 +38,12 @@ def _lang(turn: models.Memory, user: models.User) -> str:
 def speak(body: SpeakBody, auth_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     if not speak_enabled():
         raise HTTPException(status_code=404, detail="FEATURE_DISABLED")
-    turn = db.query(models.Memory).filter(models.Memory.id == body.turn_id, models.Memory.user_id == auth_user.id).first()
+    # Codex P1: only turns the history itself would show (a turn made ineligible after a failed finalisation is never read aloud)
+    turn = (
+        eligible_raw_filter(db.query(models.Memory))
+        .filter(models.Memory.id == body.turn_id, models.Memory.user_id == auth_user.id)
+        .first()
+    )
     if turn is None:
         raise HTTPException(status_code=404, detail="NOT_FOUND")  # also for someone else's turn: never reveal it exists
     text = (turn.sedi_response or "").strip()

@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import threading
+import wave
 import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
@@ -92,6 +94,32 @@ def _speak_chunk(client: Any, text: str, language: str, model: str, voice: str, 
     return data, int(getattr(usage, "prompt_tokens", 0) or 0), int(getattr(usage, "completion_tokens", 0) or 0)
 
 
+def _join(fmt: str, parts: list) -> bytes:
+    """ONE valid file from the chunk audios: mp3 is a frame stream (plain concatenation plays); wav chunks are complete files, so their frames are
+    re-wrapped under a single header (Codex P2). Anything else cannot be joined safely and is refused."""
+    if len(parts) == 1:
+        return parts[0]
+    if fmt == "mp3":
+        return b"".join(parts)
+    if fmt == "wav":
+        out = io.BytesIO()
+        params = None
+        with wave.open(out, "wb") as w:
+            for p in parts:
+                with wave.open(io.BytesIO(p), "rb") as r:
+                    cur = (r.getnchannels(), r.getsampwidth(), r.getframerate())
+                    if params is None:
+                        params = cur
+                        w.setnchannels(cur[0])
+                        w.setsampwidth(cur[1])
+                        w.setframerate(cur[2])
+                    elif cur != params:
+                        raise ValueError("wav parameters differ")
+                    w.writeframes(r.readframes(r.getnframes()))
+        return out.getvalue()
+    raise ValueError("format cannot be joined")
+
+
 def synthesize(text: str, language: str, *, client: Any = None) -> SpeechResult:
     lang = language if language in ("fa", "ar", "en") else "en"
     spoken = speech_text.prepare(text, lang)
@@ -111,8 +139,12 @@ def synthesize(text: str, language: str, *, client: Any = None) -> SpeechResult:
         raise SpeechUnavailable(type(exc).__name__) from None
     if any(not d[0] for d in done):
         raise SpeechUnavailable("EMPTY_AUDIO")
+    try:
+        audio = _join(fmt, [d[0] for d in done])
+    except Exception:  # noqa: BLE001
+        raise SpeechUnavailable("JOIN_FAILED") from None
     res = SpeechResult(
-        audio=b"".join(d[0] for d in done), mime=style.mime(fmt), model=model, voice=voice, fmt=fmt, chunks=len(parts), truncated=truncated,
+        audio=audio, mime=style.mime(fmt), model=model, voice=voice, fmt=fmt, chunks=len(parts), truncated=truncated,
         tokens_in=sum(d[1] for d in done), tokens_out=sum(d[2] for d in done),
     )
     _cache_put(key, res)
