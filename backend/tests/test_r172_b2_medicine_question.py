@@ -182,3 +182,27 @@ def test_a_daily_answer_still_creates_the_reminder(w, monkeypatch):
     w.draft = {"step": "take", "name": "GELOPAIN 400"}
     say("هر روز ساعت ۹ صبح")
     assert created
+
+
+# ---- Codex round 1, PR 301 ---------------------------------------------------------------------------------------------------------------------------
+def test_similar_never_offers_a_treatment_of_the_opposite_complaint(w):
+    """P1: loperamide (diarrhoea) and bisacodyl (constipation) share the bowel category but are not alternatives."""
+    w.packs = [{"name": "IMODIUM", "generic": "Loperamide", "form": "2 mg capsule"}]
+    entry = mq.otc_knowledge.find("Loperamide", "IMODIUM")
+    others = [e.key for e in mq.otc_knowledge.all_entries() if e.kind == "med" and e.key != entry.key and mq._same_complaint(entry, e)]
+    assert "bisacodyl" not in others
+    r = say("داروی مشابه IMODIUM چیست")
+    assert mq.display(mq.otc_knowledge.find("Bisacodyl", "x"), "fa") not in r
+
+
+@pytest.mark.parametrize("answer", ["فقط یک بار در روز ساعت ۹ صبح", "only once a day at 9 am", "once daily at 9 am", "مرة واحدة في اليوم الساعة ٩ صباحا"])
+def test_once_a_day_is_the_daily_schedule_not_a_one_off(w, monkeypatch, answer):
+    from backend.app.services import user_medication_service as svc
+    from backend.app.services.medication_care import chat_reminder as cr
+
+    created = []
+    monkeypatch.setattr(svc, "create_user_medication", lambda db, uid, body: created.append(body) or {"id": 1})
+    monkeypatch.setattr(cr, "_accompany", lambda *a, **k: True)
+    w.draft = {"step": "take", "name": "GELOPAIN 400"}
+    say(answer)
+    assert created

@@ -53,6 +53,8 @@ _BETTER = _rx(r"بهترم", r"بهتر شدم", r"خوب شدم", r"خوبم", 
 _WORSE = _rx(r"بدترم", r"بدتر", r"همان طور", r"همان ?جور", r"تغییری نکرد", r"هنوز", r"\bworse\b", r"same", r"no change", r"not better", r"still", r"اسوا", r"لم یتحسن", r"ما تحسنت")
 # DEBT-R172-5: «only Mondays / only once / only today» is NOT a daily medicine - the daily-pill owner must not make one
 _LIMITED = _rx(r"فقط (?:روزهای |روز )?(?:شنبه|یکشنبه|یک ?شنبه|دوشنبه|دو ?شنبه|سه ?شنبه|چهارشنبه|چهار ?شنبه|پنجشنبه|پنج ?شنبه|جمعه)", r"(?:شنبه|یکشنبه|دوشنبه|سه ?شنبه|چهارشنبه|پنجشنبه|جمعه)(?: ?ها)? فقط", r"فقط (?:یک ?بار|یکبار|امروز|فردا|همین ?یک)", r"\bonly (?:on )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b", r"\b(?:just|only) (?:once|today|tomorrow|one time)\b", r"\bonce only\b", r"\bone[- ]?time\b", r"فقط (?:يوم )?(?:السبت|الأحد|الاثنين|الإثنين|الثلاثاء|الأربعاء|الخميس|الجمعة)", r"مرة واحدة فقط|فقط مرة واحدة|اليوم فقط")
+# Codex P2, PR 301: «only once A DAY» / «once daily» is the ordinary daily schedule, not a one-off
+_DAILY = _rx(r"(?:هر ?روز|روزی|در روز|هرروز|روزانه)", r"\b(?:a|per|each|every) day\b", r"\bdaily\b", r"\bevery (?:morning|evening|night)\b", r"يوميا|كل يوم|في اليوم|مرة في اليوم")
 _WITHDRAW = _rx(r"نساز", r"نسازی", r"بدون یادآور")  # imperative forms the reminder owner's withdrawal pattern does not list
 
 
@@ -227,7 +229,7 @@ def _take_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Option
     if cr._CANCEL.search(cr._fold(text)) or _WITHDRAW.search(am.norm(text)):  # Codex P2, PR 290: a withdrawal ends the flow before any schedule is read
         _clear_draft(db, uid)
         return sedi_copy.t("medpack.take.no_reminder", lang, name=name)
-    if _LIMITED.search(am.norm(text)):  # DEBT-R172-5: a limited schedule is the reminder owner's (day / one-off), never a daily medicine here
+    if _LIMITED.search(am.norm(text)) and not _DAILY.search(am.norm(text)):  # DEBT-R172-5: a limited schedule is the reminder owner's (day / one-off), never a daily medicine here
         _clear_draft(db, uid)
         _record_use(db, uid, f"{name}: take, limited schedule [{_today(db, uid).isoformat()}]")
         return None

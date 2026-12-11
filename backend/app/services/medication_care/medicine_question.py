@@ -102,13 +102,24 @@ def _harm(db: Any, uid: int, pack: dict, entry: Any, lang: str) -> str:
     return f"{sedi_copy.t('medpack.cautions', lang, cautions=cautions)}\n\n{sedi_copy.t('medq.harm.leaflet', lang, name=name)}"
 
 
+def _same_complaint(a: Any, b: Any) -> bool:
+    """Codex P1, PR 301: two medicines share a complaint only when the category matches AND, where the registry distinguishes complaints inside the category
+    (diarrhoea vs constipation, fever vs cough), the specific complaints overlap - treatments of opposite problems are never «similar»."""
+    for category in set(a.suits) & set(b.suits):
+        sa, sb = a.subs.get(category), b.subs.get(category)
+        if not sa and not sb:
+            return True
+        if sa and sb and set(sa) & set(sb):
+            return True
+    return False
+
+
 def _similar(pack: dict, entry: Any, lang: str) -> str:
     name = pack["name"]
     if entry is None or entry.kind != "med":
         return sedi_copy.t("medq.similar.none", lang, name=name)
     generic = display(entry, lang)
-    others = [e for e in otc_knowledge.all_entries()
-              if e.kind == "med" and e.key != entry.key and set(e.suits) & set(entry.suits)]
+    others = [e for e in otc_knowledge.all_entries() if e.kind == "med" and e.key != entry.key and _same_complaint(entry, e)]
     # the same family first (anti-inflammatories among themselves are NOT offered to an ibuprofen user as a «new» choice); ranked by the shared complaints
     others.sort(key=lambda e: (-len(set(e.suits) & set(entry.suits)), e.key))
     shown = [display(e, lang) for e in others[:3]]
