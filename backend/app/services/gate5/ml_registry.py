@@ -93,6 +93,14 @@ def create_model(
     except MlSafetyError as exc:
         raise MlRegistryError("INVALID_STATUS", str(exc)) from exc
 
+    dataset = (training_dataset or "").strip()
+    if dataset.startswith("ds-"):  # DEBT-R181-5: a model that names a Sedi dataset snapshot must name a REAL, untampered one (hashes re-checked now)
+        from backend.app.services.gate5 import dataset_export
+
+        proof = dataset_export.verify_snapshot(dataset)
+        if not proof.get("ok"):
+            raise MlRegistryError("DATASET_NOT_VERIFIED", f"training_dataset {dataset} is not a verified dataset snapshot ({proof.get('error') or 'hash mismatch'})", status_code=422)
+
     if validated_status == "active":
         raise MlRegistryError(
             "ACTIVE_NOT_ALLOWED",

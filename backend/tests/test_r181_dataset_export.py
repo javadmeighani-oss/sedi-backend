@@ -44,6 +44,7 @@ def db():
 def _flag(monkeypatch, tmp_path):
     monkeypatch.setenv("SEDI_GATE5_DATASET_EXPORT_ENABLED", "1")
     monkeypatch.setenv("SEDI_DATASET_DIR", str(tmp_path))
+    monkeypatch.setenv("SEDI_DATASET_K_MIN", "1")  # the k-anonymity guard has its own tests below
 
 
 def _opt_in(db, uid):
@@ -77,9 +78,7 @@ def test_there_is_no_second_consent_to_manage():
 
 # ---- the snapshot ----------------------------------------------------------------------------------------------------------------------------------
 def _rows(manifest, tmp_path, key):
-    entry = next(s for s in manifest["sources"] if s["source"] == key)
-    path = tmp_path / manifest["dataset_id"] / entry["file"]
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    return list(de.read_rows(manifest["dataset_id"], key))
 
 
 def test_the_export_is_off_unless_the_flag_is_on(db, monkeypatch):
@@ -103,7 +102,7 @@ def test_user_level_sources_contain_only_memory_consented_users_as_pseudonyms_an
 def test_no_consented_user_means_no_user_level_rows(db, tmp_path):
     _notification(db, 1)
     manifest = de.build_snapshot(db, ["notification_outcomes", "care_follow_ups"])
-    assert all(s["rows"] == 0 and s["status"] == "ok" for s in manifest["sources"])
+    assert all(s["rows"] == 0 for s in manifest["sources"]) and {s["source"]: s["status"] for s in manifest["sources"]}["care_follow_ups"] == "withheld_k"
 
 
 def test_care_follow_ups_export_kind_status_and_time_but_not_the_title(db, tmp_path):
@@ -143,8 +142,8 @@ def test_the_manifest_lists_counts_hashes_and_verifies(db, tmp_path):
     assert all(len(s["sha256"]) == 64 for s in m["sources"] if s["status"] == "ok")
     assert de.verify_snapshot(m["dataset_id"])["ok"] is True
     assert [x["dataset_id"] for x in de.list_snapshots()] == [m["dataset_id"]]
-    f = tmp_path / m["dataset_id"] / "notification_outcomes.jsonl"
-    f.write_text(f.read_text(encoding="utf-8") + "tampered\n", encoding="utf-8")
+    f = tmp_path / m["dataset_id"] / next(s["file"] for s in m["sources"] if s["source"] == "notification_outcomes")
+    f.write_bytes(f.read_bytes() + b"tampered\n")
     assert de.verify_snapshot(m["dataset_id"])["ok"] is False and de.verify_snapshot("../etc")["error"] == "bad_id"
 
 
@@ -154,10 +153,11 @@ def test_one_failing_source_never_stops_the_others(db, tmp_path, monkeypatch):
         yield  # pragma: no cover
 
     monkeypatch.setitem(de.SOURCES, "library_findings", de.DatasetSource("library_findings", "d", False, "none", boom))
+    _opt_in(db, 1)
     m = de.build_snapshot(db, ["library_findings", "care_follow_ups"])
     status = {s["source"]: s["status"] for s in m["sources"]}
     assert status == {"library_findings": "failed", "care_follow_ups": "ok"}
-    assert not (tmp_path / m["dataset_id"] / "library_findings.jsonl").exists()
+    assert not list((tmp_path / m["dataset_id"]).glob("library_findings*"))
 
 
 def test_a_later_version_adds_a_source_without_touching_the_export(db, tmp_path, monkeypatch):
@@ -189,7 +189,7 @@ def test_a_deleted_snapshot_file_is_a_failed_verification_not_an_error(db, tmp_p
     _opt_in(db, 1)
     _notification(db, 1)
     m = de.build_snapshot(db, ["notification_outcomes"])
-    (tmp_path / m["dataset_id"] / "notification_outcomes.jsonl").unlink()
+    (tmp_path / m["dataset_id"] / next(s["file"] for s in m["sources"] if s["source"] == "notification_outcomes")).unlink()
     r = de.verify_snapshot(m["dataset_id"])
     assert r["ok"] is False and r["mismatched"] == ["notification_outcomes"]
 
@@ -252,6 +252,7 @@ def test_a_database_error_in_one_source_never_stops_the_others_on_a_real_session
         yield {}
 
     monkeypatch.setitem(de.SOURCES, "library_findings", de.DatasetSource("library_findings", "d", False, "none", broken))
+    _opt_in(db, 1)
     m = de.build_snapshot(db, ["library_findings", "care_follow_ups"])
     assert {s["source"]: s["status"] for s in m["sources"]} == {"library_findings": "failed", "care_follow_ups": "ok"}
 
@@ -313,3 +314,84 @@ def test_a_failing_savepoint_release_rolls_back_and_fails_the_source():
     assert events == ["rollback"]
     with de._isolated(object()):  # a session without savepoint support: a no-op
         pass
+
+
+# ---- the R-181 debts: encryption at rest, k-anonymity, training_dataset link ----------------------------------------------------------------------------
+def test_files_are_encrypted_at_rest_and_read_back_through_the_one_reader(db, tmp_path):
+    _opt_in(db, 1)
+    _notification(db, 1)
+    m = de.build_snapshot(db, ["notification_outcomes"])
+    assert m["encryption"] == "fernet"
+    raw = (tmp_path / m["dataset_id"] / m["sources"][0]["file"]).read_bytes()
+    assert m["sources"][0]["file"].endswith(".jsonl.enc") and b"dislike" not in raw and b"wrong_timing" not in raw and raw.startswith(b"gAAAA")
+    assert [r["action"] for r in de.read_rows(m["dataset_id"], "notification_outcomes")] == ["dislike"]
+
+
+def test_an_explicit_dataset_key_is_used_and_a_wrong_key_cannot_read(db, tmp_path, monkeypatch):
+    from cryptography.fernet import Fernet
+
+    monkeypatch.setenv("SEDI_DATASET_KEY", Fernet.generate_key().decode())
+    _opt_in(db, 1)
+    _notification(db, 1)
+    m = de.build_snapshot(db, ["notification_outcomes"])
+    assert len(list(de.read_rows(m["dataset_id"], "notification_outcomes"))) == 1
+    monkeypatch.setenv("SEDI_DATASET_KEY", Fernet.generate_key().decode())
+    with pytest.raises(Exception):
+        list(de.read_rows(m["dataset_id"], "notification_outcomes"))
+
+
+def test_user_level_sources_are_withheld_below_the_k_threshold(db, tmp_path, monkeypatch):
+    monkeypatch.setenv("SEDI_DATASET_K_MIN", "3")
+    _opt_in(db, 1)
+    _opt_in(db, 2)
+    _notification(db, 1)
+    m = de.build_snapshot(db, ["notification_outcomes", "library_findings"])
+    status = {s["source"]: s["status"] for s in m["sources"]}
+    assert status == {"notification_outcomes": "withheld_k", "library_findings": "ok"} and m["k_min"] == 3
+    assert list(de.read_rows(m["dataset_id"], "notification_outcomes")) == []
+    _opt_in(db, 3)
+    m2 = de.build_snapshot(db, ["notification_outcomes"])
+    assert m2["sources"][0]["status"] == "withheld_k"  # three consent, but only one of them contributed rows (Codex P2)
+    _notification(db, 2)
+    _notification(db, 3)
+    m3 = de.build_snapshot(db, ["notification_outcomes"])
+    assert m3["sources"][0]["status"] == "ok" and m3["sources"][0]["rows"] == 3
+
+
+def test_the_default_k_is_five(monkeypatch):
+    monkeypatch.delenv("SEDI_DATASET_K_MIN")
+    assert de.k_min() == 5
+    monkeypatch.setenv("SEDI_DATASET_K_MIN", "nonsense")
+    assert de.k_min() == 5
+
+
+def test_a_model_can_only_name_a_verified_dataset_snapshot(db, tmp_path):
+    from backend.app.services.gate5 import ml_registry as reg
+
+    class _DB:
+        def add(self, row): pass
+        def commit(self): pass
+        def refresh(self, row): pass
+
+    _opt_in(db, 1)
+    m = de.build_snapshot(db, ["care_follow_ups"])
+    ok = {"model_name": "x", "model_version": "1", "signal_family": next(iter(sorted(reg.ALLOWED_SIGNAL_FAMILIES))), "input_type": next(iter(sorted(reg.ALLOWED_INPUT_TYPES)))}
+    for bad in ("ds-20200101T000000Z-abcdef", "ds-../etc"):
+        with pytest.raises(reg.MlRegistryError) as exc:
+            reg.create_model(_DB(), training_dataset=bad, **ok)
+        assert exc.value.code == "DATASET_NOT_VERIFIED" and exc.value.status_code == 422
+    # a tampered snapshot is refused too
+    f = next((tmp_path / m["dataset_id"]).glob("care_follow_ups*"))
+    f.write_bytes(f.read_bytes() + b"x\n")
+    with pytest.raises(reg.MlRegistryError):
+        reg.create_model(_DB(), training_dataset=m["dataset_id"], **ok)
+
+
+def test_the_k_threshold_counts_each_sources_own_contributors(db, monkeypatch):
+    for uid in range(1, 6):  # five users consent, but only ONE has notification feedback
+        _opt_in(db, uid)
+    _notification(db, 1)
+    monkeypatch.setenv("SEDI_DATASET_K_MIN", "5")
+    m = de.build_snapshot(db)
+    src = {s["source"]: s for s in m["sources"]}
+    assert src["notification_outcomes"]["status"] == "withheld_k" and src["notification_outcomes"]["rows"] == 0 and src["notification_outcomes"]["file"] is None

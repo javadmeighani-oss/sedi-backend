@@ -9,10 +9,13 @@ Design (Javad's approved defaults, 2026-12-11):
     dataset use is a sub-set of memory); revoking it removes the user from every later snapshot. Library findings carry only the pseudonymous requester (R-180).
   * PSEUDONYMS: users appear only as ``u-…`` (``health_research_store.requester_ref``, the same scheme as the library) - the raw id never leaves.
   * VERSIONED + VERIFIABLE: a snapshot is a folder of JSONL files + ``manifest.json`` (schema version, row counts, SHA-256 per file, consent filter, flags).
+  * ENCRYPTED + K-ANONYMOUS (R-181 debts): files are Fernet-encrypted at rest (key: SEDI_DATASET_KEY or derived from the server secret); user-level sources are withheld
+    when fewer than SEDI_DATASET_K_MIN (default 5) users are in the snapshot.
   * SERVER-ONLY: files go to ``SEDI_DATASET_DIR`` on the server; there is no download route. Admin-only, flag ``SEDI_GATE5_DATASET_EXPORT_ENABLED`` (default OFF).
   * FAIL-SAFE: one failing source is reported in the manifest and never stops the others; the export never touches live data (read-only queries)."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import logging
@@ -29,6 +32,7 @@ logger = logging.getLogger(__name__)
 SCHEMA_VERSION = "r181-v1"
 DEFAULT_DIR = "data/datasets"
 MAX_ROWS_PER_SOURCE = 50000
+DEFAULT_K_MIN = 5  # DEBT-R181-7: user-level sources are withheld when fewer users than this are in the snapshot (re-identification guard)
 _ID = re.compile(r"^ds-\d{8}T\d{6}Z-[0-9a-f]{6}$")
 _FREE_TEXT_GUARD = re.compile(r"(?:https?://\S+|\b[\w.+-]+@[\w-]+\.[\w.]+\b|\+?\d[\d\s().-]{6,}\d)")
 
@@ -65,6 +69,52 @@ def scrub(value: Any) -> Any:
     if isinstance(value, str):
         return "" if _FREE_TEXT_GUARD.search(value) else value
     return value
+
+
+def k_min() -> int:
+    try:
+        return max(1, int(os.getenv("SEDI_DATASET_K_MIN", str(DEFAULT_K_MIN))))
+    except ValueError:
+        return DEFAULT_K_MIN
+
+
+def _cipher():
+    """DEBT-R181-2: encryption at rest. Fernet with ``SEDI_DATASET_KEY`` when set, otherwise a key derived (HKDF-SHA256) from the server's existing signing secret;
+    None when no key material or no library is available (then the files are written plain, 0600, and the manifest says so)."""
+    try:
+        from cryptography.fernet import Fernet
+
+        raw = os.getenv("SEDI_DATASET_KEY", "")
+        if raw:
+            return Fernet(raw.encode("utf-8"))
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+        from backend.app.core.security import SECRET_KEY
+
+        key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b"sedi-dataset-export-v1").derive(str(SECRET_KEY).encode("utf-8"))
+        return Fernet(base64.urlsafe_b64encode(key))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def read_rows(dataset_id: str, source: str, directory: Optional[Path] = None) -> Iterable[dict]:
+    """The rows of one source of a snapshot (decrypted when the snapshot is encrypted) - the one way a later training job reads a dataset. Admin/server side only."""
+    if not _ID.match(dataset_id or ""):
+        raise ValueError("bad_id")
+    folder = (directory or base_dir()) / dataset_id
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    entry = next((x for x in manifest["sources"] if x["source"] == source and x.get("file")), None)
+    if entry is None:
+        return
+    cipher = _cipher() if manifest.get("encryption") == "fernet" else None
+    if manifest.get("encryption") == "fernet" and cipher is None:
+        raise PermissionError("dataset_key_unavailable")
+    with (folder / entry["file"]).open("rb") as fh:
+        for line in fh:
+            line = line.strip()
+            if line:
+                yield json.loads((cipher.decrypt(line) if cipher else line).decode("utf-8"))
 
 
 def consented_user_ids(db: Any) -> set:
@@ -280,16 +330,31 @@ def build_snapshot(db: Any, sources: Optional[list] = None, *, now: Optional[dat
         logger.info("dataset_export_consent_unavailable")
         allowed = set()
     report = []
+    cipher = _cipher()
+    k = k_min()
     for key in wanted:
         src = SOURCES[key]
-        path = folder / f"{key}.jsonl"
+        suffix = ".jsonl.enc" if cipher else ".jsonl"
+        path = folder / f"{key}{suffix}"
         entry: dict[str, Any] = {"source": key, "description": src.description, "needs_consent": src.needs_consent, "pii_level": src.pii_level}
+        if src.needs_consent and len(allowed or ()) < k:  # DEBT-R181-7: too few users to export user-level rows without re-identification risk
+            entry.update(rows=0, file=None, sha256=None, status="withheld_k", k_min=k)
+            report.append(entry)
+            continue
         try:
             count = 0
-            with _isolated(db), path.open("w", encoding="utf-8") as fh:  # DEBT-R181-9: a database error in one source never poisons the next one's transaction
+            contributors: set = set()
+            with _isolated(db), path.open("wb") as fh:  # DEBT-R181-9: a database error in one source never poisons the next one's transaction
                 for row in src.read(db, allowed if src.needs_consent else None):
-                    fh.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+                    line = json.dumps(row, ensure_ascii=False, sort_keys=True).encode("utf-8")
+                    fh.write((cipher.encrypt(line) if cipher else line) + b"\n")
                     count += 1
+                    contributors.add(row.get("user"))
+            if src.needs_consent and count and len(contributors) < k:  # the k-threshold counts THIS source's own contributors, not all consented users
+                path.unlink(missing_ok=True)
+                entry.update(rows=0, file=None, sha256=None, status="withheld_k", k_min=k)
+                report.append(entry)
+                continue
             entry.update(rows=count, file=path.name, sha256=_sha256(path), status="ok")
         except Exception as exc:  # noqa: BLE001 - one source failing never stops the others
             logger.info("dataset_export_source_failed")
@@ -298,10 +363,14 @@ def build_snapshot(db: Any, sources: Optional[list] = None, *, now: Optional[dat
         report.append(entry)
     manifest = {
         "dataset_id": dataset_id, "schema_version": SCHEMA_VERSION, "created_at": (now or datetime.now(timezone.utc)).isoformat(),
-        "consented_users": len(allowed or ()), "pseudonym_scheme": "u-+12hex salted SHA-256 (health_research_store.requester_ref)",
+        "consented_users": len(allowed or ()), "k_min": k, "encryption": "fernet" if cipher else "none", "pseudonym_scheme": "u-+12hex salted SHA-256 (health_research_store.requester_ref)",
         "free_text": "excluded (structured fields only)", "sources": report,
     }
     (folder / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
+    try:
+        os.chmod(folder, 0o700)  # owner only (a no-op on Windows)
+    except OSError:
+        pass
     return manifest
 
 

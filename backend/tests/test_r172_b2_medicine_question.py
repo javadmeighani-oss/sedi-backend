@@ -232,3 +232,55 @@ def test_a_group_entry_never_claims_a_shared_ingredient(w):
     assert mq.otc_knowledge.find("", "MAALOX") is not None
     r = say("داروی مشابه MAALOX چیست")
     assert sedi_copy.t("medq.similar.none", "fa", name="MAALOX") in r
+
+
+# ---- DEBT-R172-6: a short question that names no medicine is about the pack just shown --------------------------------------------------------------
+def _pack(date_text):
+    return [{"name": "GELOPAIN 400", "generic": "Ibuprofen", "form": "400 mg tablet", "date": date_text}]
+
+
+@pytest.mark.parametrize("lang, text", [("fa", "نحوه مصرفش چطوره؟"), ("fa", "مضراتش چیه"), ("en", "how do I take it?"), ("en", "what are its side effects"), ("ar", "كيف اتناولها")])
+def test_a_short_unnamed_question_after_a_recent_pack_is_about_that_pack(w, lang, text):
+    w.packs = _pack("2026-12-10")
+    r = say(text, lang)
+    assert r and sedi_copy.t("medq.doctor", lang) in r and "GELOPAIN 400" in r
+
+
+def test_an_unnamed_similar_question_is_answered_for_the_recent_pack_too(w):
+    w.packs = _pack("2026-12-11")
+    assert mq.display(mq.otc_knowledge.find("Ibuprofen", "GELOPAIN 400"), "fa") in say("داروی مشابهش دارد؟")
+
+
+@pytest.mark.parametrize("pack_date, text", [
+    ("2026-12-01", "نحوه مصرفش چطوره؟"),  # an old pack
+    ("", "نحوه مصرفش چطوره؟"),  # no date
+    ("2026-12-10", "how do I take paracetamol 500 mg"),  # names another medicine
+    ("2026-12-10", "how do I take it correctly when I also travel a lot and sleep very late at night"),  # a long sentence = another subject
+    ("2026-12-10", "سلام"),
+    ("2026-12-10", "how do I take warfarin?"),  # Codex P1: a medicine the registry does not know is still a NAMED medicine, not «it»
+    ("2026-12-10", "نحوه مصرف وارفارین چطوره؟"),
+    ("2026-12-12", "نحوه مصرفش چطوره؟"),  # a date in the future is not «recent»
+])
+def test_unnamed_questions_that_are_not_about_the_recent_pack_go_to_the_normal_chat(w, pack_date, text):
+    w.packs = _pack(pack_date)
+    assert say(text, "en" if text.isascii() else "fa") is None
+
+
+def test_packs_reads_the_shown_date(monkeypatch):
+    monkeypatch.setattr(pk, "_raw", lambda db, uid, domain, key: "GELOPAIN 400 (Ibuprofen), 400 mg tablet [2026-12-10]؛ PANADOL (Paracetamol), 500 mg tablet")
+    got = pk.packs(_DB(), 1)
+    assert got[0]["date"] == "2026-12-10" and got[1]["date"] == ""
+
+
+# ---- DEBT-R172-7: a pharmacy request is never taken by the pack handler; the care-navigation directory owns it -----------------------------------------
+@pytest.mark.parametrize("text", ["نزدیک‌ترین داروخانه کجاست؟", "GELOPAIN 400 را کجا بخرم؟", "where can I buy GELOPAIN 400", "closest pharmacy to me"])
+def test_a_pharmacy_request_is_left_to_the_directory_not_answered_by_the_pack_handler(w, text):
+    w.packs = _pack("2026-12-11")
+    assert say(text, "en" if text.isascii() else "fa") is None
+
+
+def test_the_directory_reads_a_pharmacy_request_as_a_pharmacy_find():
+    from backend.app.services.i5 import care_navigation_directory as cn
+
+    assert cn.parse_care_nav_request("نزدیک‌ترین داروخانه کجاست؟", language="fa").entity is cn.CareNavEntity.PHARMACY
+    assert cn.parse_care_nav_request("closest pharmacy to me", language="en").entity is cn.CareNavEntity.PHARMACY

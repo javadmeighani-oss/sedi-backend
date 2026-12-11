@@ -36,7 +36,8 @@ def _normalize_json(value: Any) -> Any:
     snapshots stable while preserving the same schema semantics.
     """
     if isinstance(value, dict):
-        return {key: _normalize_json(item) for key, item in value.items()}
+        # DEBT-R181-10: newer FastAPI/starlette add ``"format": "binary"`` to upload fields; older ones do not. Same contract, so it is dropped.
+        return {key: _normalize_json(item) for key, item in value.items() if not (key == "format" and item == "binary")}
 
     if isinstance(value, list):
         normalized_items = [_normalize_json(item) for item in value]

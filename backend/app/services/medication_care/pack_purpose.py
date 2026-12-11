@@ -107,8 +107,9 @@ def packs(db: Any, user_id: int) -> list[dict[str, str]]:
         m = re.match(r"^(.*?)\s*\(([^)]*)\)\s*$", head)
         name, generic = (m.group(1).strip(), m.group(2).strip()) if m else (head, "")
         tail = re.split(r"\s*\[", item.split(", ", 1)[1], maxsplit=1)[0].strip() if ", " in item else ""  # «strength form» printed on the pack
+        stamp = re.search(r"\[(\d{4}-\d{2}-\d{2})\]", item)  # DEBT-R172-6: when the pack was shown (to tell «the pack we just talked about»)
         if name:
-            out.append({"name": name, "generic": generic, "form": tail})
+            out.append({"name": name, "generic": generic, "form": tail, "date": stamp.group(1) if stamp else ""})
     return out
 
 
@@ -397,6 +398,29 @@ def _names_other_medicine(text: str, pack: dict) -> bool:
     return bool(hits) and (own is None or any(h.key != own.key for h in hits))
 
 
+RECENT_DAYS = 2
+RECENT_MAX_WORDS = 8
+
+
+# «it / its / this» in the three languages: only a question that REFERS to the pack (instead of naming something) is about the pack just shown.
+_ANAPHORA = _rx(r"(?:مصرف|مضرات|عوارض|عارضه|دوز|مشابه|اثر|اثرات|فایده|خواص|ساعت|زمان|قیمت|نحوه|طریقه)ش(?!\w)", r"(?:^|\s)(?:این|آن|اون|همین)(?:\s|$)", r"\b(?:it|its|this|that|them|these)\b", r"\w+ها(?!\w)", r"هذا|هذه|هذي")
+
+
+def _recent_pack(db: Any, uid: int, text: str, known: list) -> Optional[dict]:
+    """A SHORT question that names no medicine, asked within two days of the newest pack being shown, is about that pack. Anything that names another
+    registry medicine, is long (a different subject), or follows an old pack is left to the normal conversation."""
+    try:
+        if not known or len(text.split()) > RECENT_MAX_WORDS or not _ANAPHORA.search(text):
+            return None
+        newest = known[0]
+        shown = date.fromisoformat(str(newest.get("date") or ""))
+        if not 0 <= (_today(db, uid) - shown).days <= RECENT_DAYS or _names_other_medicine(text, newest):
+            return None
+        return newest
+    except Exception:  # noqa: BLE001 - no date / bad date / any problem: not recent
+        return None
+
+
 def _question(db: Any, uid: int, pack: dict, text: str, purpose: str, lang: str) -> Optional[str]:
     from backend.app.services.medication_care import medicine_question as mq
 
@@ -465,9 +489,11 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
         if not known:
             return None
         pack = find_pack(msg, known)
+        purpose = purpose_of(msg)
+        if pack is None and purpose in ("ask_more", "similar"):
+            pack = _recent_pack(db, uid, msg, known)  # DEBT-R172-6: «how do I take it?» / «its side effects?» right after a pack is about THAT pack
         if pack is None:
             return None
-        purpose = purpose_of(msg)
         if purpose == "sent":
             return _ask_purpose(db, uid, pack, lang)
         if purpose == "take":
