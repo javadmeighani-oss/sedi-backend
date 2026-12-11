@@ -349,9 +349,11 @@ def conclude(db: Any, uid: int, state: dict, lang: str, today: Optional[date] = 
     category, answers = _cat(str(state.get("cat"))), state.get("answers") or {}
     name, generic, form = str(state.get("name") or ""), str(state.get("generic") or ""), str(state.get("form") or "")
     hyp = hypothesis(answers, category)
+    before_rows = he.entries(db, uid)  # Codex P2, PR 296: an unresolved «not better» episode is judged BEFORE today's episode becomes the newest one
+    prolonged = [x for x in he.signals(before_rows, "symptom", category, today) if x[0] == "prolonged"]
     saved = record_episode(db, uid, state, hyp, lang, today)
     rows = he.entries(db, uid) if saved else []
-    sigs = he.signals(rows, "symptom", category, today) if rows else []
+    sigs = prolonged + [x for x in (he.signals(rows, "symptom", category, today) if rows else []) if x[0] != "prolonged"]
     topic = _topic(category, lang)
     if hyp == "illness":
         body = _t(f"medpack.ic.illness.{category}", lang)

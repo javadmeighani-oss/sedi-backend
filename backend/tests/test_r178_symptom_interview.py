@@ -313,7 +313,8 @@ def test_a_lab_value_outside_its_range_again_is_a_persisting_pattern_even_withou
     w.log = [{"d": ago(120), "k": "lab", "t": "ldl"}]
     lab_why.open(_DB(), 1, FLAGGED, "fa", today=TODAY)
     r = lab_why.answer(_DB(), 1, dict(w.draft), "فکر می‌کنم به خاطر تغذیه است", "fa", today=TODAY)
-    assert sedi_copy.t("medpack.lab.why.repeat", "fa", names="LDL، Ferritin") in r and sedi_copy.t("medpack.ic.cause_noted", "fa", cause="فکر می‌کنم به خاطر تغذیه است") in r
+    assert sedi_copy.t("medpack.lab.why.repeat", "fa", names="LDL") in r and sedi_copy.t("medpack.lab.why.first", "fa", names="Ferritin") in r
+    assert sedi_copy.t("medpack.ic.cause_noted", "fa", cause="به خاطر تغذیه") in r
 
 
 def test_a_greeting_or_an_unrelated_long_message_does_not_consume_the_lab_question(w):
@@ -413,3 +414,36 @@ def test_reading_the_same_sheet_again_does_not_rewrite_the_log(w, monkeypatch):
     w.draft.clear()
     lab_why.open(_DB(), 1, FLAGGED, "fa", today=TODAY + timedelta(days=3), doc_date="2026-11-20", doc_id=77)
     assert "episode_log" not in writes
+
+
+# ---- Codex round 2 (PR 296) -------------------------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("text, want", [
+    ("I ate fatty food the day before the test", ""), ("قبل از آزمایش خیلی چرب خوردم", ""), ("قبل از آزمایش چند روز رژیم نداشتم", ""),
+    ("it was high before", "yes"), ("قبلاً هم بالا بود", "yes"), ("نعم كانت مرتفعة من قبل", "yes"), ("it was never high before the test", "first"),
+    ("اولین بار است", "first"), ("this is the first time", "first"),
+])
+def test_preparation_before_the_test_is_not_a_previous_abnormal_result(text, want):
+    assert lab_why.read_before(text) == want
+
+
+def test_persistence_is_reported_per_value_not_for_the_whole_group(w):
+    w.log = [{"d": ago(200), "k": "lab", "t": "ldl", "i": "60"}]
+    lab_why.open(_DB(), 1, FLAGGED, "fa", today=TODAY, doc_date="2026-12-01", doc_id=99)
+    r = lab_why.answer(_DB(), 1, dict(w.draft), "قبل از آزمایش خیلی چرب خوردم", "fa", today=TODAY)
+    assert sedi_copy.t("medpack.lab.why.repeat", "fa", names="LDL") in r and sedi_copy.t("medpack.lab.why.first", "fa", names="Ferritin") in r
+    assert "LDL، Ferritin" not in r
+
+
+def test_an_unresolved_not_better_episode_still_gives_the_prolonged_signal_when_the_same_complaint_returns(w):
+    w.log = [{"d": ago(5), "k": "symptom", "t": "headache", "o": "not_better", "m": "GELOPAIN 400"}]
+    open_interview(w, "fa", "headache")
+    # memory knows it happened before (the earlier episode): the one more question is the why
+    say("نه، علامت دیگری ندارم")
+    r = say("از کم‌خوابی است")
+    assert sedi_copy.t("medpack.ic.sig.prolonged", "fa", days="۵") in r
+
+
+def test_a_fatty_meal_before_the_test_is_a_first_time_answer_end_to_end(w):
+    lab_why.open(_DB(), 1, FLAGGED, "en", today=TODAY, doc_date="2026-12-01", doc_id=5)
+    r = lab_why.answer(_DB(), 1, dict(w.draft), "I ate fatty food before the test", "en", today=TODAY)
+    assert sedi_copy.t("medpack.lab.why.first", "en", names="LDL, Ferritin") in r and sedi_copy.t("medpack.lab.why.repeat", "en", names="LDL, Ferritin") not in r

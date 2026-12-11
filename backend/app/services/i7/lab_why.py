@@ -10,6 +10,7 @@ Deterministic, consent-gated, fail-open; never a diagnosis, never a medicine cha
 from __future__ import annotations
 
 import logging
+import re
 from datetime import date
 from typing import Any, Optional
 
@@ -21,6 +22,22 @@ logger = logging.getLogger(__name__)
 
 MAX_TESTS = 3
 MAX_CAUSE_WORDS = 40
+# «before the TEST» is preparation, not history: those phrases are removed before the reply is read for «was it outside its range before?» (Codex P2, PR 296)
+_PREP = re.compile(am._f(r"قبل از (?:انجام )?(?:ازمایش|تست|نمونه ?گیری|نمونه|ازمون)|پیش از (?:ازمایش|تست|نمونه)|\bbefore (?:the |my |this |taking the )?(?:test|blood|exam|sample|lab|draw)\w*|قبل (?:التحليل|الفحص|اخذ)"), re.I)
+_VALUE_WORDS = re.compile(am._f(r"بالا|پایین|زیاد|کم بود|خارج|غیر ?طبیعی|مرتفع|منخفض|\bhigh\b|\blow\b|abnormal|out of range|elevated|raised|مرتفعه|منخفضه|خارج"), re.I)
+_HISTORY = re.compile(am._f(r"قبلا|پیش ?از ?این|دفعه (?:ی )?قبل|بار قبل|همیشه|بارها|\bbefore\b|\bagain\b|\balways\b|\bpreviously\b|\bearlier\b|من قبل|دائما|سابقا"), re.I)
+
+
+def read_before(text: str) -> str:
+    """``first`` (first time) / ``yes`` (the user SAYS the value was outside its range before) / '' - «I ate fatty food before the test» is neither."""
+    from backend.app.services.medication_care import symptom_dialogue as sd
+
+    t = _PREP.sub(" ", am.norm(text))
+    if sd._FIRST.search(t):
+        return "first"
+    if _HISTORY.search(t) and _VALUE_WORDS.search(t):
+        return "yes"
+    return ""
 
 
 def _topic(name: Any) -> str:
@@ -82,13 +99,13 @@ def answer(db: Any, user_id: int, draft: dict, text: str, lang: str, today: Opti
             pk._clear_draft(db, user_id)
             return None
         words = len(text.split())
-        before = sd.read_before(text)
+        before = read_before(text)
         if si.asks_new_topic(text):
             pk._clear_draft(db, user_id)
             return None
         if not before and (words < 2 or words > MAX_CAUSE_WORDS):
             return None
-        cause = "" if before and words <= 4 else " ".join(text.split())[:80]
+        cause = "" if before and words <= 4 else sd.clean_cause(text)
         unknown = bool(sd._UNKNOWN.search(am.norm(text)))
         day = _test_day(draft.get("date"), today)  # the episode of THIS test, whatever day the reply comes
         doc = str(draft.get("doc") or "")
@@ -99,11 +116,17 @@ def answer(db: Any, user_id: int, draft: dict, text: str, lang: str, today: Opti
                                        before=sedi_copy.t(f"episode.before.{before}", lang) if before in ("yes", "first") else sedi_copy.t("episode.unknown", lang),
                                        cause=cause if cause and not unknown else sedi_copy.t("episode.unknown", lang)))
         rows = he.entries(db, user_id)
-        persisting = persisting or any(sig == "persisting" for n in names for sig, _ in he.signals(rows, "lab", _topic(n), day))
-        joined = ("، " if lang in ("fa", "ar") else ", ").join(names)
-        parts = [sedi_copy.t("medpack.lab.why.repeat" if persisting else "medpack.lab.why.first", lang, names=joined)]
+        sep = ("، " if lang in ("fa", "ar") else ", ")
+        # per test (Codex P2, PR 296): the values that really came back are named apart from the ones seen for the first time
+        repeat = [n for n in names if persisting or any(sig == "persisting" for sig, _ in he.signals(rows, "lab", _topic(n), day))]
+        fresh = [n for n in names if n not in repeat]
+        parts = []
         if cause and not unknown and not (before and words <= 4):
-            parts.insert(0, sedi_copy.t("medpack.ic.cause_noted", lang, cause=cause))
+            parts.append(sedi_copy.t("medpack.ic.cause_noted", lang, cause=sd.clean_cause(cause)))
+        if repeat:
+            parts.append(sedi_copy.t("medpack.lab.why.repeat", lang, names=sep.join(repeat)))
+        if fresh:
+            parts.append(sedi_copy.t("medpack.lab.why.first", lang, names=sep.join(fresh)))
         pk._clear_draft(db, user_id)
         return "\n\n".join(parts)
     except Exception:  # noqa: BLE001
