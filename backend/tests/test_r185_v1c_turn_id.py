@@ -9,7 +9,7 @@ from sqlalchemy.orm import sessionmaker
 
 from backend.app import models
 from backend.app.schemas.interaction import InteractionResponse
-from backend.app.services.i7.governed_raw import latest_turn_id
+from backend.app.services.i7.governed_raw import last_turn_id, latest_turn_id
 
 
 @pytest.fixture()
@@ -69,3 +69,21 @@ def test_response_field_is_additive_and_optional():
     base = dict(message="m", language="fa", timestamp=datetime.utcnow())
     assert InteractionResponse(**base).turn_id is None
     assert InteractionResponse(**base, turn_id=7).model_dump(mode="json")["turn_id"] == 7
+
+
+def test_a_reply_that_was_not_stored_never_borrows_an_older_turn(sdb):
+    """Codex P2: the same text asked twice - when the second turn is not saved, the first one's id must not come back."""
+    old = _turn(sdb, text="سردرد دارم", reply="پاسخ قدیمی", minutes_ago=2)
+    baseline = last_turn_id(sdb, 1)
+    assert baseline == old.id
+    assert latest_turn_id(sdb, 1, "سردرد دارم", after_id=baseline) is None  # nothing new was stored
+    fresh = _turn(sdb, text="سردرد دارم", reply="پاسخ تازه")
+    assert latest_turn_id(sdb, 1, "سردرد دارم", after_id=baseline) == fresh.id
+
+
+def test_last_turn_id_is_zero_for_a_new_user_and_fail_open():
+    class Boom:
+        def query(self, *a, **k):
+            raise RuntimeError("db down")
+
+    assert last_turn_id(Boom(), 1) == 0

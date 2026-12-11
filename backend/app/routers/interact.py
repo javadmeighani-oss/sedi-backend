@@ -103,11 +103,12 @@ def _legacy_onboarding_enabled() -> bool:
 # ---------------- Introduce User ----------------
 
 
-def _turn_id_of(db: Session, user_id: int, message: str) -> Optional[int]:
-    """R-185 V1c: id of the just-stored turn for the app's «listen» button (fail-open, None when unknown)."""
+def _turn_id_of(db: Session, user_id: int, message: str, after_id: int = 0) -> Optional[int]:
+    """R-185 V1c: id of the turn stored by THIS request for the app's «listen» button (a turn with id <= ``after_id`` is an older one;
+    fail-open, None when this reply was not stored or on any error)."""
     from backend.app.services.i7.governed_raw import latest_turn_id
 
-    return latest_turn_id(db, user_id, message)
+    return latest_turn_id(db, user_id, message, after_id=after_id)
 
 
 @router.post("/introduce", response_model=InteractionResponse)
@@ -221,6 +222,9 @@ async def chat(
         )
     
     message = payload.message.strip()
+    from backend.app.services.i7.governed_raw import last_turn_id as _last_turn_id
+
+    _turn_baseline = _last_turn_id(db, user.id)  # R-185 V1c: only a turn stored AFTER this point can be the reply's turn
 
     # JWT is source of truth; body user_id is kept for contract compatibility only.
     if payload.user_id and payload.user_id != user.id:
@@ -360,7 +364,7 @@ async def chat(
             continued_from_notification=None,
             source_notification_id=None,
             conversation_id=payload.conversation_id,
-            turn_id=_turn_id_of(db, user_id, message),
+            turn_id=_turn_id_of(db, user_id, message, _turn_baseline),
         )
 
     # Legacy gate4.user_chat_reminder demoted: canonical I3/I1 REMINDER→UserEvent
@@ -511,7 +515,7 @@ async def chat(
                 source_notification_id=response_source_notification_id,
                 conversation_id=response_conversation_id,
                 links=_override_links,
-                turn_id=_turn_id_of(db, user.id, message),
+                turn_id=_turn_id_of(db, user.id, message, _turn_baseline),
             )
 
         # Section 15-I1/I4: connected orchestration gateway (always invoked).
@@ -570,7 +574,7 @@ async def chat(
             source_notification_id=response_source_notification_id,
             conversation_id=response_conversation_id,
             links=reply_links,
-            turn_id=_turn_id_of(db, user.id, message),
+            turn_id=_turn_id_of(db, user.id, message, _turn_baseline),
         )
     except HTTPException:
         # Re-raise HTTP exceptions (validation errors, etc.)
