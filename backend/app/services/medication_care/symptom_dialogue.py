@@ -87,7 +87,7 @@ _LACK = re.compile(_f(r"(?<!بی )(?<!بی)اشتها ندارم|(?<!بی )(?<!�
 # DEBT-PT6-5: «I had nausea but not now» is a sign that is GONE, not an alarm sign that is present. A sign said in a past-tense clause is not present when the same
 # message also says «not now / no longer / it went away».
 _NOW_NO = re.compile(_f(r"(?:الان|اکنون|فعلا|حالا|دیگه|دیگر|الآن|حاليا|\bnow\b|\banymore\b|\bany more\b|\bcurrently\b|at the moment)\W+(?:\w+\W+){0,3}?"
-                        r"(?:ندارم|نیست|نمی ?کند|نمی ?کنم|نمیکند|\bnot\b|\bno\b|\bnone\b|لا\b|ليس)|\bnot\W+(?:\w+\W+)?(?:now|any ?more|currently)\b|n.?t\W+(?:any ?more|now)\b|no longer|went away|is gone|has gone|برطرف شد|رفع شد|خوب شد|از بین رفت|زائل"), re.I)
+                        r"(?:ندارم|نیست|نه\b|نمی ?کند|نمی ?کنم|نمیکند|\bnot\b|\bno\b|\bnone\b|لا\b|ليس)|\bnot\W+(?:\w+\W+)?(?:now|any ?more|currently)\b|n.?t\W+(?:any ?more|now)\b|no longer|went away|is gone|has gone|برطرف شد|رفع شد|خوب شد|از بین رفت|زائل"), re.I)
 _PAST_TOKENS = frozenset(_f(w) for w in ("داشتم", "داشت", "بود", "بوده", "had", "was", "were", "كان", "كنت", "كانت"))
 _STILL = re.compile(_f(r"\bstill\b|\bcontinu\w*|هنوز|همچنان|ما ?زال|لا ?يزال|ادامه دارد"), re.I)
 _COORD = re.compile(_f(r"\s(?:and|و|plus|also)\s"), re.I)
