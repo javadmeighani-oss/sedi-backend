@@ -62,6 +62,29 @@ def kind_weight(kind: str) -> int:
         return 1
 
 
+def kind_daily_cap(plan_id: str, kind: str) -> Optional[int]:
+    """R-186 am.2: a plan's own daily cap for ONE kind (None = no cap, the default for every kind)."""
+    try:
+        v = ((load().get("kind_daily_caps") or {}).get(kind) or {}).get(normalize_plan(plan_id))
+        return None if v is None else max(0, int(v))
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def capped_kinds(plan_id: str) -> list:
+    """Kinds that have their own cap on this plan (they leave the shared pool)."""
+    return [k for k in (load().get("kind_daily_caps") or {}) if kind_daily_cap(plan_id, k) is not None]
+
+
+def session_window_min(kind: str) -> Optional[int]:
+    """R-186 am.2: calls of this kind closer together than this many minutes are ONE conversation (counted once); None = every call counts."""
+    try:
+        v = ((load().get("kinds") or {}).get(kind) or {}).get("session_window_min")
+        return None if v in (None, 0) else max(1, int(v))
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
 def public_view(language: str = "fa") -> Dict[str, Any]:
     """What the app shows: names, limits, prices. The internal abuse cap is never exposed."""
     lang = language if language in ("fa", "ar", "en") else "fa"

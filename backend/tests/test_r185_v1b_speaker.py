@@ -1,0 +1,294 @@
+"""R-185 V1b: speech text preparation, the reader (fake provider, no network), the per-kind cap / voice-session infrastructure, the speak route."""
+from __future__ import annotations
+
+import base64
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from backend.app import models
+from backend.app.services.plans import catalog
+from backend.app.services.plans import entitlements as ent
+from backend.app.services.voice import listening_round, speech_style, speech_text as st, tts
+
+
+# ------------------------------------------------------------------------------ speech text
+@pytest.mark.parametrize("n,fa", [
+    (0, "صفر"), (7, "هفت"), (14, "چهارده"), (20, "بیست"), (25, "بیست و پنج"), (100, "صد"), (118, "صد و هجده"), (400, "چهارصد"),
+    (1000, "هزار"), (1500, "هزار و پانصد"), (2026, "دو هزار و بیست و شش"), (9999, "نه هزار و نهصد و نود و نه"),
+])
+def test_persian_number_words(n, fa):
+    assert st.fa_words(n) == fa
+
+
+@pytest.mark.parametrize("n,en", [(0, "zero"), (13, "thirteen"), (45, "forty-five"), (205, "two hundred and five"), (1200, "one thousand two hundred")])
+def test_english_number_words(n, en):
+    assert st.en_words(n) == en
+
+
+def test_arabic_words_only_where_they_are_safe():
+    assert st.ar_words(8) == "ثمانية" and st.ar_words(25) == "خمسة وعشرون" and st.ar_words(90) == "تسعون"
+    assert st.ar_words(100) is None  # a long Arabic form is not guessed; the digits stay
+
+
+@pytest.mark.parametrize("text,lang,expected", [
+    ("ساعت ۸:۳۰ صبح", "fa", "ساعت هشت و سی دقیقه صبح"),
+    ("فردا ساعت 14:15", "fa", "فردا ساعت چهارده و پانزده دقیقه"),
+    ("ساعت 8:00 بیا", "fa", "ساعت هشت بیا"),
+    ("at 8:30 and 14:05", "en", "at eight thirty and fourteen oh five"),
+    ("في 8:30", "ar", "في ثمانية وثلاثون دقيقة"),
+    ("هر ۸ ساعت", "fa", "هر هشت ساعت"),
+    ("قرص 400 mg", "fa", "قرص چهارصد میلی‌گرم"),
+    ("take 5 ml twice", "en", "take five milliliters twice"),
+    ("۲۵ دقیقه", "fa", "بیست و پنج دقیقه"),
+])
+def test_times_numbers_and_units_are_spelled_for_the_language(text, lang, expected):
+    assert st.prepare(text, lang) == expected
+
+
+@pytest.mark.parametrize("text", ["کد 123456 را بگو", "نسبت 3.5 است", "تاریخ 2026/12/11", "12345 نفر"])
+def test_long_numbers_decimals_and_dates_are_left_alone(text):
+    out = st.prepare(text, "fa")
+    for token in ("123456", "3.5", "2026/12/11", "12345"):
+        if token in text:
+            assert token in out
+
+
+def test_markup_links_and_emoji_are_not_read():
+    raw = "**سلام** 😊 [این مقاله](https://x.example/a) را ببین https://y.example/b\n- مورد اول\n1. مورد دوم"
+    out = st.prepare(raw, "fa")
+    assert "*" not in out and "http" not in out and "😊" not in out and "[" not in out and "مقاله" in out and "مورد اول" in out and "مورد دوم" in out
+
+
+def test_prepare_is_idempotent():
+    for lang, text in (("fa", "ساعت ۸:۳۰ و ۴۰۰ mg"), ("en", "at 8:30, 5 ml"), ("ar", "في 8:30")):
+        once = st.prepare(text, lang)
+        assert st.prepare(once, lang) == once
+
+
+def test_chunks_are_sentence_aligned_bounded_and_capped():
+    text = "جملهٔ اول است. جملهٔ دوم است! جملهٔ سوم؟ " * 3
+    parts, cut = st.chunks(text, limit=60)
+    assert all(len(p) <= 60 for p in parts) and not cut and " ".join(parts).replace("  ", " ") == " ".join(text.split())
+    big, cut2 = st.chunks("این یک جمله است. " * 400)
+    assert cut2 and sum(len(p) for p in big) <= st.MAX_CHARS and big
+    long_one, _ = st.chunks("کلمه " * 200, limit=100)
+    assert all(len(p) <= 100 for p in long_one) and len(long_one) > 1
+    assert st.chunks("   ") == ([], False)
+
+
+# ------------------------------------------------------------------------------ the reader (fake provider)
+class _Fake:
+    def __init__(self, fail_on=None, empty=False):
+        self.calls, self.fail_on, self.empty = [], fail_on, empty
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def with_options(self, **kw):
+        self.options = kw
+        return self
+
+    def _create(self, **kw):
+        self.calls.append(kw)
+        if self.fail_on is not None and len(self.calls) == self.fail_on:
+            raise RuntimeError("provider down")
+        data = b"" if self.empty else base64.b64encode(b"AUDIO" + str(len(self.calls)).encode()).decode()
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(audio=SimpleNamespace(data=data)))],
+            usage=SimpleNamespace(prompt_tokens=10, completion_tokens=20),
+        )
+
+
+@pytest.fixture(autouse=True)
+def _clean(monkeypatch):
+    for k in ("SEDI_TTS_MODEL", "SEDI_TTS_VOICE", "SEDI_TTS_FORMAT"):
+        monkeypatch.delenv(k, raising=False)
+    tts.clear_cache()
+    yield
+    tts.clear_cache()
+
+
+def test_reader_sends_the_prepared_text_with_the_persona_and_returns_audio():
+    f = _Fake()
+    res = tts.synthesize("ساعت ۸:۳۰ قرص را بخور.", "fa", client=f)
+    c = f.calls[0]
+    assert c["model"] == "gpt-audio" and c["audio"] == {"voice": "marin", "format": "mp3"} and c["modalities"] == ["text", "audio"]
+    assert c["messages"][1]["content"] == "ساعت هشت و سی دقیقه قرص را بخور."  # the user turn is the SPOKEN text
+    assert "EXACTLY" in c["messages"][0]["content"] and "ق" in c["messages"][0]["content"] and "Sa-di" in c["messages"][0]["content"]
+    assert res.audio == b"AUDIO1" and res.mime == "audio/mpeg" and (res.tokens_in, res.tokens_out) == (10, 20) and not res.cached and f.options["timeout"] == 60
+
+
+def test_model_voice_and_format_are_configuration_not_code(monkeypatch):
+    monkeypatch.setenv("SEDI_TTS_MODEL", "gpt-audio-1.5")
+    monkeypatch.setenv("SEDI_TTS_VOICE", "cedar")
+    monkeypatch.setenv("SEDI_TTS_FORMAT", "opus")
+    f = _Fake()
+    res = tts.synthesize("سلام.", "fa", client=f)
+    assert f.calls[0]["model"] == "gpt-audio-1.5" and f.calls[0]["audio"] == {"voice": "cedar", "format": "opus"} and res.mime == "audio/ogg"
+    monkeypatch.setenv("SEDI_TTS_FORMAT", "weird")
+    assert speech_style.audio_format() == "mp3"
+
+
+def test_long_text_is_read_in_chunks_in_order_and_tokens_add_up():
+    f = _Fake()
+    res = tts.synthesize("این یک جمله نسبتاً بلند برای آزمون است. " * 30, "fa", client=f)
+    assert res.chunks == len(f.calls) > 1 and res.tokens_in == 10 * res.chunks and res.tokens_out == 20 * res.chunks
+    assert res.audio.startswith(b"AUDIO") and res.audio.count(b"AUDIO") == res.chunks
+
+
+def test_same_text_is_served_from_the_short_cache_without_a_second_provider_call():
+    f = _Fake()
+    a = tts.synthesize("سلام.", "fa", client=f)
+    b = tts.synthesize("سلام.", "fa", client=f)
+    assert len(f.calls) == 1 and b.cached and b.audio == a.audio
+    tts.synthesize("سلام.", "en", client=f)  # another language is another clip
+    assert len(f.calls) == 2
+
+
+def test_provider_failure_or_empty_audio_or_no_text_is_speech_unavailable_never_a_crash():
+    with pytest.raises(tts.SpeechUnavailable) as e:
+        tts.synthesize("سلام. خداحافظ.", "fa", client=_Fake(fail_on=1))
+    assert str(e.value) == "RuntimeError"  # only the class name, never text or audio
+    with pytest.raises(tts.SpeechUnavailable):
+        tts.synthesize("سلام.", "fa", client=_Fake(empty=True))
+    with pytest.raises(tts.SpeechUnavailable):
+        tts.synthesize("  😊  ", "fa", client=_Fake())
+
+
+def test_listening_round_writes_the_standard_sentences_and_a_report(tmp_path):
+    rep = listening_round.run(str(tmp_path), "t1", client=_Fake())
+    assert len(rep["items"]) == len(listening_round.SENTENCES) and all("error" not in i for i in rep["items"])
+    assert (tmp_path / "report_t1.json").exists() and len(list(tmp_path.glob("*.mp3"))) == len(listening_round.SENTENCES)
+
+
+# ------------------------------------------------------------------------------ per-kind cap + voice-session infrastructure (R-186 am.2)
+@pytest.fixture()
+def pdb(monkeypatch):
+    monkeypatch.setenv("SEDI_USAGE_METERING_ENABLED", "1")
+    monkeypatch.setenv("SEDI_ENTITLEMENT_ENFORCE_ENABLED", "1")
+    eng = create_engine("sqlite://")
+    models.UsageLedger.__table__.create(eng)
+    models.PlanSubscription.__table__.create(eng)
+    s = sessionmaker(bind=eng)()
+    yield s
+    s.close()
+    catalog.load.cache_clear()
+
+
+def _plans_file(tmp_path, monkeypatch, caps):
+    import yaml
+
+    base = yaml.safe_load(open(catalog.Path(catalog.__file__).with_name("plans.yaml"), encoding="utf-8"))
+    base["kind_daily_caps"] = {"voice_assistant": caps}
+    f = tmp_path / "plans.yaml"
+    f.write_text(yaml.safe_dump(base, allow_unicode=True), encoding="utf-8")
+    monkeypatch.setenv("SEDI_PLANS_FILE", str(f))
+    catalog.load.cache_clear()
+
+
+def test_shipped_config_has_no_voice_cap_and_a_fifteen_minute_conversation_window():
+    catalog.load.cache_clear()
+    for plan in ("free", "plus", "pro"):
+        assert catalog.kind_daily_cap(plan, "voice_assistant") is None
+    assert catalog.capped_kinds("free") == [] and catalog.session_window_min("voice_assistant") == 15
+    assert catalog.session_window_min("doc_analysis") is None and catalog.kind_daily_cap("free", "doc_analysis") is None
+
+
+def test_without_a_cap_voice_is_never_refused_but_still_shares_the_pool_as_before(pdb):
+    catalog.load.cache_clear()
+    for _ in range(10):
+        assert ent.check(pdb, 1, "voice_assistant").allowed
+        ent.record(pdb, 1, "voice_assistant", model="gpt-audio", tokens_in=5, tokens_out=9)
+    assert pdb.query(models.UsageLedger).filter_by(kind="voice_assistant").count() == 10  # every reply is recorded even though replies in a conversation weigh 0
+
+
+def test_replies_less_than_fifteen_minutes_apart_are_one_conversation_counted_once(pdb):
+    catalog.load.cache_clear()
+    t0 = datetime(2026, 12, 11, 9, 0, 0)
+    ent.record(pdb, 1, "voice_assistant", now_utc=t0)
+    ent.record(pdb, 1, "voice_assistant", now_utc=t0 + timedelta(minutes=10))  # continues
+    ent.record(pdb, 1, "voice_assistant", now_utc=t0 + timedelta(minutes=24))  # still within 15 min of the previous reply
+    assert ent.used_today(pdb, 1, ent.tehran_day(t0), only_kind="voice_assistant") == 1
+    ent.record(pdb, 1, "voice_assistant", now_utc=t0 + timedelta(minutes=60))  # a new conversation
+    assert ent.used_today(pdb, 1, ent.tehran_day(t0), only_kind="voice_assistant") == 2
+    rows = pdb.query(models.UsageLedger).order_by(models.UsageLedger.id).all()
+    assert [r.weight for r in rows] == [1, 0, 0, 1] and all(r.kind == "voice_assistant" for r in rows)
+
+
+def test_a_configured_cap_limits_conversations_not_replies_and_leaves_the_shared_pool(pdb, tmp_path, monkeypatch):
+    _plans_file(tmp_path, monkeypatch, {"free": 2, "plus": None, "pro": None})
+    day = datetime(2026, 12, 11, 9, 0, 0)
+    for i in range(2):  # two separate conversations
+        assert ent.check(pdb, 1, "voice_assistant", now_utc=day + timedelta(hours=i * 2)).allowed
+        ent.record(pdb, 1, "voice_assistant", now_utc=day + timedelta(hours=i * 2))
+    d = ent.check(pdb, 1, "voice_assistant", now_utc=day + timedelta(hours=6))
+    assert not d.allowed and d.reason == "limit_reached" and (d.limit, d.used, d.remaining) == (2, 2, 0)
+    cont = ent.check(pdb, 1, "voice_assistant", now_utc=day + timedelta(hours=2, minutes=5))  # inside the second conversation
+    assert cont.allowed and cont.weight == 0
+    # the capped kind no longer eats the shared pool: free pool is 3, two voice conversations leave all 3 for other heavy tasks
+    assert ent.used_today(pdb, 1, ent.tehran_day(day), exclude_kinds=catalog.capped_kinds("free")) == 0
+    assert ent.check(pdb, 1, "doc_analysis", now_utc=day + timedelta(hours=6)).allowed
+
+
+def test_a_plan_without_a_cap_is_not_limited_by_another_plans_cap(pdb, tmp_path, monkeypatch):
+    _plans_file(tmp_path, monkeypatch, {"free": 1, "plus": None, "pro": None})
+    pdb.add(models.PlanSubscription(user_id=7, plan="plus", status="active", period_end=datetime.utcnow() + timedelta(days=5)))
+    pdb.commit()
+    for h in range(4):
+        assert ent.check(pdb, 7, "voice_assistant", now_utc=datetime(2026, 12, 11, 8 + h * 3, 0, 0)).allowed
+        ent.record(pdb, 7, "voice_assistant", now_utc=datetime(2026, 12, 11, 8 + h * 3, 0, 0))
+
+
+# ------------------------------------------------------------------------------ the route (database fixtures: runs in CI)
+def _auth(uid):
+    from backend.app.core.security import create_access_token
+
+    return {"Authorization": f"Bearer {create_access_token({'user_id': uid})}"}
+
+
+def _turn(db, uid, reply="سلام، ساعت ۸:۳۰ قرص را بخور."):
+    from backend.app.services.i7.governed_raw import try_durable_raw_write
+    from backend.tests.test_i5_i8_lifestyle_weekly_nutrition_exercise import _seed_consent
+
+    _seed_consent(db, uid)
+    res = try_durable_raw_write(db, user_id=uid, user_message="چطوری", sedi_response=reply, language="fa", actor_user_id=uid)
+    return res.row.id
+
+
+def test_speak_route_is_off_by_default(client, db, monkeypatch):
+    from backend.tests.test_i5_i8_lifestyle_weekly_nutrition_exercise import _user
+
+    monkeypatch.delenv("SEDI_VOICE_SPEAK_ENABLED", raising=False)
+    u = _user(db, "+17770185001", tz="Asia/Tehran")
+    assert client.post("/voice/speak", json={"turn_id": 1}, headers=_auth(u.id)).status_code == 404
+
+
+def test_speak_route_reads_the_callers_own_reply_and_fails_open(client, db, monkeypatch):
+    from backend.tests.test_i5_i8_lifestyle_weekly_nutrition_exercise import _user
+
+    monkeypatch.setenv("SEDI_VOICE_SPEAK_ENABLED", "true")
+    a = _user(db, "+17770185002", tz="Asia/Tehran")
+    b = _user(db, "+17770185003", tz="Asia/Tehran")
+    tid = _turn(db, a.id)
+    seen = {}
+
+    def fake(text, lang, client=None):
+        seen["text"], seen["lang"] = text, lang
+        return tts.SpeechResult(b"AUDIOBYTES", "audio/mpeg", "gpt-audio", "marin", "mp3", 1, False, 11, 22)
+
+    monkeypatch.setattr(tts, "synthesize", fake)
+    ok = client.post("/voice/speak", json={"turn_id": tid}, headers=_auth(a.id))
+    assert ok.status_code == 200 and ok.content == b"AUDIOBYTES" and ok.headers["content-type"].startswith("audio/mpeg")
+    assert ok.headers["cache-control"] == "no-store" and seen["lang"] == "fa" and "قرص" in seen["text"]
+    assert client.post("/voice/speak", json={"turn_id": tid}, headers=_auth(b.id)).status_code == 404  # someone else's turn
+    assert client.post("/voice/speak", json={"turn_id": 99999999}, headers=_auth(a.id)).status_code == 404
+    assert client.post("/voice/speak", json={"turn_id": tid, "text": "free text"}, headers=_auth(a.id)).status_code == 422  # never free text
+    assert client.post("/voice/speak", json={"turn_id": tid}).status_code in (401, 403)
+
+    def boom(text, lang, client=None):
+        raise tts.SpeechUnavailable("RuntimeError")
+
+    monkeypatch.setattr(tts, "synthesize", boom)
+    assert client.post("/voice/speak", json={"turn_id": tid}, headers=_auth(a.id)).status_code == 503

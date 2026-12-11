@@ -69,14 +69,34 @@ def current_plan(db: Session, user_id: int, now_utc: Optional[datetime] = None) 
         return "free"
 
 
-def used_today(db: Session, user_id: int, day: Optional[date] = None) -> int:
+def used_today(db: Session, user_id: int, day: Optional[date] = None, exclude_kinds: Optional[list] = None,
+               only_kind: Optional[str] = None) -> int:
     d = day or tehran_day()
-    total = (
-        db.query(func.coalesce(func.sum(models.UsageLedger.weight), 0))
-        .filter(models.UsageLedger.user_id == user_id, models.UsageLedger.day == d)
-        .scalar()
+    q = db.query(func.coalesce(func.sum(models.UsageLedger.weight), 0)).filter(
+        models.UsageLedger.user_id == user_id, models.UsageLedger.day == d
     )
-    return int(total or 0)
+    if exclude_kinds:  # R-186 am.2: kinds with their own cap leave the shared pool
+        q = q.filter(~models.UsageLedger.kind.in_(list(exclude_kinds)))
+    if only_kind:
+        q = q.filter(models.UsageLedger.kind == only_kind)
+    return int(q.scalar() or 0)
+
+
+def in_session(db: Session, user_id: int, kind: str, now_utc: Optional[datetime] = None) -> bool:
+    """R-186 am.2: True when this kind already STARTED a counted conversation less than its session window ago (so this call continues it)."""
+    window = catalog.session_window_min(kind)
+    if not window:
+        return False
+    now = (now_utc or datetime.utcnow())
+    if now.tzinfo is not None:
+        now = now.replace(tzinfo=None)
+    last = (
+        db.query(models.UsageLedger.created_at)
+        .filter(models.UsageLedger.user_id == user_id, models.UsageLedger.kind == kind)
+        .order_by(models.UsageLedger.id.desc())
+        .first()
+    )
+    return bool(last and last[0] is not None and now - last[0] < timedelta(minutes=window))
 
 
 @dataclass
@@ -103,7 +123,15 @@ def check(db: Session, user_id: int, kind: str, now_utc: Optional[datetime] = No
         weight = catalog.kind_weight(kind)
         plan_id = current_plan(db, user_id, now_utc)
         p = catalog.plan(plan_id)
-        used = used_today(db, user_id, tehran_day(now_utc))
+        if weight and in_session(db, user_id, kind, now_utc):
+            weight = 0  # R-186 am.2: this call continues a conversation already counted; it is never refused
+        kind_cap = catalog.kind_daily_cap(plan_id, kind)
+        if kind_cap is not None:  # R-186 am.2: this kind has its own daily cap on this plan; the shared pool is not consulted
+            used_k = used_today(db, user_id, tehran_day(now_utc), only_kind=kind)
+            if weight and used_k + weight > kind_cap:
+                return Decision(False, plan_id, kind, weight, kind_cap, used_k, max(0, kind_cap - used_k), "limit_reached")
+            return Decision(True, plan_id, kind, weight, kind_cap, used_k, max(0, kind_cap - used_k), "ok")
+        used = used_today(db, user_id, tehran_day(now_utc), exclude_kinds=catalog.capped_kinds(plan_id))
         limit = p.get("daily_limit")
         cap = p.get("internal_abuse_cap")
         if limit is None:
@@ -139,10 +167,14 @@ def record(db: Session, user_id: int, kind: str, *, model: Optional[str] = None,
     if not metering_enabled() or catalog.is_free_kind(kind):
         return False
     try:
+        weight = 0 if in_session(db, user_id, kind, now_utc) else catalog.kind_weight(kind)  # R-186 am.2: a continued conversation is recorded, not counted
+        extra: Dict[str, Any] = {}
+        if now_utc is not None:  # an explicit clock (tests, replays) also stamps the row so the conversation window reads the same clock
+            extra["created_at"] = now_utc.replace(tzinfo=None) if now_utc.tzinfo is not None else now_utc
         db.add(models.UsageLedger(
-            user_id=user_id, kind=kind[:32], weight=catalog.kind_weight(kind), day=tehran_day(now_utc),
+            user_id=user_id, kind=kind[:32], weight=weight, day=tehran_day(now_utc),
             tokens_in=tokens_in, tokens_out=tokens_out, cost_micro=estimate_cost_micro(kind, model, tokens_in, tokens_out),
-            model=(model or None) and model[:48],
+            model=(model or None) and model[:48], **extra,
         ))
         db.commit()
         return True

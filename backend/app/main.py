@@ -34,7 +34,7 @@ from backend.app.routers import (
     i5_iran_directory,
     i8_actions,
 )
-from backend.app.routers import memory_attachments, ops, schedule_done, status_report
+from backend.app.routers import memory_attachments, ops, schedule_done, status_report, voice
 from backend.app.core import api_surface
 from backend.app.core.process_role import should_start_scheduler
 from backend.app.core.scheduler import start_scheduler  # For automatic notifications
@@ -114,6 +114,7 @@ app.include_router(health_subjects.router, prefix="/health-subjects", tags=["Hea
 app.include_router(decision.router)
 app.include_router(memory.router, prefix="/memory", tags=["Memory"])
 app.include_router(memory_attachments.router, prefix="/memory", tags=["Memory"])
+app.include_router(voice.router, prefix="/voice", tags=["Voice"])
 app.include_router(user_knowledge.router, prefix="/user", tags=["User"])
 app.include_router(user_medications.router, prefix="/user", tags=["User"])
 app.include_router(schedule_done.router, prefix="/user", tags=["User"])  # R-031: user-done actions -> I7
