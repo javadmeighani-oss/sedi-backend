@@ -556,3 +556,9 @@ def test_lack_of_appetite_said_plainly_is_present(text, signs):
 def test_an_explicit_denial_of_appetite_loss_stays_a_denial(text):
     present, _ = sd.signs_in(text)
     assert "appetite" not in present
+
+
+@pytest.mark.parametrize("text", ["My appetite is fine", "I have a normal appetite", "اشتهام خوبه", "اشتهایم عالی است", "شهيتي جيدة"])
+def test_a_normal_appetite_is_not_a_sign(text):
+    present, _ = sd.signs_in(text)
+    assert "appetite" not in present

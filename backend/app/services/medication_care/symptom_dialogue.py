@@ -44,7 +44,7 @@ _SIGNS = {
     "bleeding": r"خونریزی|\bbleed|نزيف|خون (?:زیاد|بیشتر)",
     "dizziness": r"سرگیجه|گیجی|\bdizz|\blightheaded|دوخه|دوار",
     "cramp": r"دل ?پیچه|دل ?پیچ|پیچ ?دل|\bcramp|\bcramps|و?مغص",  # R-179: typical companions of a headache that is part of a viral illness
-    "appetite": r"بی ?اشتهایی|بی ?اشتها|اشتها ندارم|اشتهام|\bappetite|و?فقدان الشهية|و?شهية",
+    "appetite": r"بی ?اشتهایی|بی ?اشتها|کم ?اشتها|اشتها ندارم|اشتهایی ندارم|اشتهام (?:کم|نیست|پایین)|\b(?:loss|lack) of appetite|\blost my appetite|\bpoor appetite|\breduced appetite|\bno appetite|\bnot hungry|و?فقدان الشهية|و?قلة الشهية|و?لا شهية|ليس لدي شهية",  # Codex P2, PR 298: only a LOSS of appetite, never a bare mention («my appetite is fine»)
 }
 def _bounded(pattern: str) -> str:
     """Whole words only (the Persian «ورم» must not match inside «بخورم»); the same rule the medicine answer uses for its symptom words."""
