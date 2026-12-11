@@ -568,3 +568,29 @@ def test_a_normal_appetite_is_not_a_sign(text):
                                                 ("400 mg tablet", "GELOPAIN 400", 400), ("tablet", "GELOPAIN 400", 400), ("", "Brufen 200", 200), ("500 mg tablet", "Panadol", 500)])
 def test_a_package_count_is_never_read_as_a_strength(form, name, want):
     assert otc_usage.strength_mg(form, name) == want
+
+
+# ---- R-179 debts (age) ---------------------------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("age, key", [(9, "medpack.use.young"), (17, "medpack.use.young"), (65, "medpack.use.senior"), (80, "medpack.use.senior")])
+def test_a_child_or_an_older_adult_gets_no_tablet_numbers(age, key):
+    for lang in ("fa", "en", "ar"):
+        assert otc_usage.line("ibuprofen", "400 mg tablet", "GELOPAIN 400", lang, age) == sedi_copy.t(key, lang, name="GELOPAIN 400")
+
+
+@pytest.mark.parametrize("age", [None, 18, 40, 64])
+def test_an_adult_or_an_unknown_age_gets_the_schedule(age):
+    assert otc_usage.line("ibuprofen", "400 mg tablet", "GELOPAIN 400", "en", age) == sedi_copy.t("medpack.use.ibuprofen.tab", "en", name="GELOPAIN 400", mg="400", n="1", max="3")
+
+
+def test_the_interview_answer_reads_the_profile_age(w, monkeypatch):
+    monkeypatch.setattr(sd, "_age", lambda db, uid: 12)
+    open_interview(w, "fa", "headache")
+    r = say(NONE_FIRST["fa"])
+    assert sedi_copy.t("medpack.use.young", "fa", name="GELOPAIN 400") in r and "۴۰۰ میلی‌گرمی هر ۸ ساعت" not in r
+
+
+def test_an_unreadable_profile_never_breaks_the_answer(w, monkeypatch):
+    from backend.app.services.i8 import today as td
+
+    monkeypatch.setattr(td, "_profile", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no db")))
+    assert sd._age(_DB(), 1) is None

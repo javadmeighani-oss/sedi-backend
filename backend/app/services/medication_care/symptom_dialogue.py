@@ -396,7 +396,7 @@ def conclude(db: Any, uid: int, state: dict, lang: str, today: Optional[date] = 
     with_food = (entry.with_food if entry is not None else (facts is not None and facts.food == "with_food")) and kind == "oral"
     use = None
     if entry is not None and kind != "topical" and _fits(entry, category, str(state.get("said") or "")):  # R-179: the usual adult use TIMES, as the leaflet / a doctor gives them
-        use = otc_usage.line(entry.key, form, name, lang)
+        use = otc_usage.line(entry.key, form, name, lang, _age(db, uid))
     label = [use or _t("medpack.label.food" if with_food else "medpack.label.plain", lang, name=name)]
     if entry is not None:
         label.append(_t("medpack.cautions", lang, cautions=entry.text("care", lang)))
@@ -411,6 +411,17 @@ def conclude(db: Any, uid: int, state: dict, lang: str, today: Optional[date] = 
     if tail:
         parts.append(" ".join(tail))
     return Turn(text="\n\n".join(p for p in parts if p), state=None, done=True)
+
+
+def _age(db: Any, uid: int) -> Optional[int]:
+    """The user's age from the profile (birth year), or None - unknown never blocks the answer (DEBT-R179-2)."""
+    try:
+        from backend.app.services.i8 import today as td
+
+        age = td._profile(db, uid, he._today()).get("age")
+        return int(age) if isinstance(age, int) else None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _form_kind(form: str) -> str:
