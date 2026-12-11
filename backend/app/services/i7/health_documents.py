@@ -253,6 +253,15 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
             note_lines.append(lines[-1])
         lines.append(t("doc.analysis.lab.saved" if confirmed else "doc.analysis.lab.saved_pending", lang))
         note_lines.append(lines[-1])
+        if flagged and confirmed:
+            try:
+                from backend.app.services.i7 import lab_why  # R-178 am.1: each out-of-range value becomes a dated episode + ONE question about the why (food / sleep / medicines / before)
+
+                if lab_why.open(db, user_id, flagged, lang):
+                    lines.append(t("doc.analysis.lab.ask_why", lang))
+                    note_lines.append(lines[-1])
+            except Exception:  # noqa: BLE001
+                logger.info("lab_why_open_skipped")
     elif doc_type == "medicine_package" and isinstance(parsed.get("package"), dict) and (parsed["package"].get("brand") or parsed["package"].get("generic")):
         pack = _pack_payload(parsed["package"], lang, db, user_id)  # R-172: one medicine, a short complete introduction, then ONE question about the user's purpose
         lines.append(t("doc.analysis.pack.head", lang, name=pack["name"]))
