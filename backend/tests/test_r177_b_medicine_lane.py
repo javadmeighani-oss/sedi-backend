@@ -30,6 +30,7 @@ from backend.app.services.i5.trusted_source_manifest import (
 )
 from backend.app.services.i5.wave02_coverage_identity import resolve_wave02_coverage_from_url
 
+ACTIVATED = {"nhs_uk_medicines", "medlineplus_druginfo"}
 KEYS = ("nhs_uk_medicines", "medlineplus_druginfo", "nccih_herbs_supplements", "ods_nih_supplements")
 
 
@@ -84,9 +85,10 @@ def test_strip_keeps_only_the_clean_sentences():
 
 # ---- the manifest rows ---------------------------------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("key", KEYS)
-def test_every_medicine_source_ships_off_and_is_in_the_lane(key):
+def test_every_medicine_source_is_in_the_lane_and_only_the_reachable_ones_are_on(key):
     row = manifest_row_for_key(key)
-    assert row is not None and row["activation"] in (False, "NO") and key not in active_source_keys()
+    on = key in ACTIVATED  # R-177 step D (Javad 2026-12-11): NHS + MedlinePlus ON; NCCIH (timeout from the server) and ODS (HTTP 403) stay OFF (DEBT-R177-B1)
+    assert row is not None and (row["activation"] in (True, "YES")) == on and (key in active_source_keys()) == on
     assert str(row["medicine_info_lane"]).upper() in ("YES", "TRUE") and row["governed_low_risk_eligibility"] in (False, "NO")
     assert row["rights_terms_state"] in ("OGL", "PUBLIC_DOMAIN") and "dose gate" in row["license_notes"].lower() or key == "ods_nih_supplements"
     assert len(_urls(key)) == len(set(_urls(key))) and f"max_{len(_urls(key))}_urls" in row["rate_limit"]
@@ -115,7 +117,7 @@ def test_no_page_is_listed_by_two_sources_and_none_duplicates_an_active_source()
 
 def test_the_manifest_still_validates_and_the_active_set_is_unchanged():
     info = validate_manifest_contract()
-    assert info["active_count"] == 27 and not set(KEYS) & set(info["low_risk_keys"])
+    assert info["active_count"] == 29 and not set(KEYS) & set(info["low_risk_keys"])
 
 
 def test_the_registry_medicines_are_covered_by_the_open_sources():
@@ -135,7 +137,9 @@ def _on(monkeypatch, key="nhs_uk_medicines", **over):
 def test_a_clean_unit_is_eligible_only_when_the_source_is_active(monkeypatch):
     text = CLEAN[0]
     ku = _ku(text)
-    assert finalize_governed_runtime_eligibility(ku, source_key="nhs_uk_medicines", domain="medicine_information") != KnowledgeUnitRuntimeEligibility.ELIGIBLE  # ships OFF
+    row_off = dict(manifest_row_for_key("nhs_uk_medicines"), activation=False)
+    monkeypatch.setattr(lane, "manifest_row_for_key", lambda k: row_off if k == "nhs_uk_medicines" else None)
+    assert finalize_governed_runtime_eligibility(ku, source_key="nhs_uk_medicines", domain="medicine_information") != KnowledgeUnitRuntimeEligibility.ELIGIBLE  # a source that is OFF
     _on(monkeypatch)
     ku = _ku(text)
     out = finalize_governed_runtime_eligibility(ku, source_key="nhs_uk_medicines", domain="medicine_information")
