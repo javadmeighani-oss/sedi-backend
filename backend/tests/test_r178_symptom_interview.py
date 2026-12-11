@@ -447,3 +447,38 @@ def test_a_fatty_meal_before_the_test_is_a_first_time_answer_end_to_end(w):
     lab_why.open(_DB(), 1, FLAGGED, "en", today=TODAY, doc_date="2026-12-01", doc_id=5)
     r = lab_why.answer(_DB(), 1, dict(w.draft), "I ate fatty food before the test", "en", today=TODAY)
     assert sedi_copy.t("medpack.lab.why.first", "en", names="LDL, Ferritin") in r and sedi_copy.t("medpack.lab.why.repeat", "en", names="LDL, Ferritin") not in r
+
+
+# ---- Codex round 3 (PR 296) -------------------------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("text, want", [
+    ("it was not high before", "first"), ("قبلاً بالا نبود", "first"), ("لم يكن مرتفعا من قبل", "first"), ("it was high before", "yes"), ("قبلاً بالا بود", "yes"),
+])
+def test_a_denied_previous_abnormal_result_is_not_recorded_as_one(text, want):
+    assert lab_why.read_before(text) == want
+
+
+def test_opening_a_lab_sheet_never_takes_over_a_pending_medicine_outcome_question(w):
+    for step in ("status", "detail", "sick_q"):
+        w.draft.clear()
+        w.draft.update({"step": step, "name": "GELOPAIN 400"})
+        assert lab_why.open(_DB(), 1, FLAGGED, "fa", today=TODAY, doc_date="2026-12-01", doc_id=7) is False
+        assert w.draft["step"] == step
+
+
+def test_a_sign_named_in_the_first_sentence_does_not_hide_a_later_alarm_sign(w):
+    open_interview(w, "en", "cold")  # sore throat + cough, not alarm signs for a cold
+    r = say("First time, and I have a fever too", "en")
+    assert sedi_copy.t("medpack.ic.illness.cold", "en") in r
+
+
+def test_the_pages_behind_a_web_based_interview_answer_are_kept_for_how_do_you_know(w, monkeypatch):
+    from types import SimpleNamespace
+
+    kept = []
+    w.packs = [{"name": "ZZQ 5", "generic": "", "form": "tablet"}]
+    monkeypatch.setattr(ma, "remember_sources", lambda db, uid, name, urls: kept.append((name, tuple(urls))) or True)
+    monkeypatch.setattr(sd, "_web_facts", lambda db, ma_, generic, name, lang: SimpleNamespace(urls=("https://example.org/zzq",), food="", cautions=(), uses=()))
+    assert say("I am sick and I take ZZQ 5", "en")
+    say("I have a headache since morning", "en")
+    say(NONE_FIRST["en"], "en")
+    assert kept and kept[0][1] == ("https://example.org/zzq",)

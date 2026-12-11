@@ -28,6 +28,15 @@ _VALUE_WORDS = re.compile(am._f(r"بالا|پایین|زیاد|کم بود|خا�
 _HISTORY = re.compile(am._f(r"قبلا|پیش ?از ?این|دفعه (?:ی )?قبل|بار قبل|همیشه|بارها|\bbefore\b|\bagain\b|\balways\b|\bpreviously\b|\bearlier\b|من قبل|دائما|سابقا"), re.I)
 
 
+def _denied(t: str, neg: frozenset) -> bool:
+    """A negation word right next to the value word (two words either side) denies it; «was high before and I had no diet» does not."""
+    toks = am.tokens(t)
+    for i, tok in enumerate(toks):
+        if _VALUE_WORDS.search(tok) and (set(toks[max(0, i - 2):i]) | set(toks[i + 1:i + 3])) & neg:
+            return True
+    return False
+
+
 def read_before(text: str) -> str:
     """``first`` (first time) / ``yes`` (the user SAYS the value was outside its range before) / '' - «I ate fatty food before the test» is neither."""
     from backend.app.services.medication_care import symptom_dialogue as sd
@@ -36,6 +45,8 @@ def read_before(text: str) -> str:
     if sd._FIRST.search(t):
         return "first"
     if _HISTORY.search(t) and _VALUE_WORDS.search(t):
+        if _denied(t, sd._NEG_TOKENS):
+            return "first"  # «it was not high before» is a denial (Codex P2 round 3)
         return "yes"
     return ""
 
@@ -70,8 +81,8 @@ def open(db: Any, user_id: Optional[int], flagged: list[dict], lang: str = "fa",
         from backend.app.services.medication_care import pack_purpose as pk
 
         running = pk._read_draft(db, int(user_id))
-        if running and running.get("step") not in ("lab_why", "status", "detail"):
-            return False  # another conversation is open (a medicine interview, a reminder question ...): opening a document never takes it over
+        if running and running.get("step") != "lab_why":
+            return False  # another conversation is open (a medicine interview, an outcome question ...): opening a document never takes it over (Codex P2 round 3)
         names = []
         for f in rows:
             name = str(f["name"]).strip()

@@ -73,7 +73,7 @@ _UNKNOWN = re.compile(_f(r"نمی ?دانم|نمی ?دونم|نمیدونم|نم
 
 # ---- reading the user's words ---------------------------------------------------------------------------------------------------------------------
 _CLAUSE_SPLIT = re.compile(_f(r"[,،.;؛!؟?\n]|\b(?:ولی|اما|لکن|لیکن|but|however)\b"))
-_NEG_TOKENS = frozenset(_f(w) for w in ("ندارم", "ندارد", "نداشتم", "نیست", "نبود", "نبوده", "no", "not", "without", "none", "nothing", "never", "لا", "ليس", "بدون", "هیچ", "ما"))
+_NEG_TOKENS = frozenset(_f(w) for w in ("ندارم", "ندارد", "نداشتم", "نیست", "نبود", "نبوده", "no", "not", "without", "none", "nothing", "never", "لا", "لم", "ليس", "بدون", "هیچ", "ما"))
 _AFF_TOKENS = frozenset(_f(w) for w in ("دارم", "دارد", "هست", "هستم", "داشتم", "have", "has", "had", "am", "is", "عندي", "عندى"))
 _NEG_LOCAL_AFTER = re.compile(_f(r"^\W*(?:\w+\W+){0,2}?(?:ندارم|ندارد|نداشتم|نیست|نبود|نمی ?کند|نمی ?کنه|نمی ?کنم|\bnone\b|\bno\b|\bnot\b|لا يوجد|ليس|ما عندي)"), re.I)
 
@@ -381,6 +381,11 @@ def conclude(db: Any, uid: int, state: dict, lang: str, today: Optional[date] = 
     facts = None
     if entry is None:  # a medicine the library does not know: the searched facts give the cautions, exactly as before
         facts = _web_facts(db, ma, generic, name, lang)
+        if facts is not None and getattr(facts, "urls", None):  # Codex P2 round 3, PR 296: the pages behind the answer stay askable («how do you know?»)
+            try:
+                ma.remember_sources(db, uid, name, tuple(facts.urls))
+            except Exception:  # noqa: BLE001
+                logger.info("symptom_dialogue_sources_skipped")
     with_food = (entry.with_food if entry is not None else (facts is not None and facts.food == "with_food")) and kind == "oral"
     label = [_t("medpack.label.food" if with_food else "medpack.label.plain", lang, name=name)]
     if entry is not None:
