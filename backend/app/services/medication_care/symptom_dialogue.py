@@ -159,7 +159,7 @@ def signs_in(text: str) -> tuple[list[str], list[str]]:
             before = clause[: m.start()][-40:] + " "
             after = clause[m.end():][:40]
             local = _NEG_BEFORE.search(before) or _NEG_LOCAL_AFTER.search(after)
-            if local and _NEG_EFFECT.search(clause[m.end():]):  # Codex P1, PR 305: «a fever that is no longer RESPONDING to paracetamol» negates the treatment, not the fever
+            if local and not _NEG_BEFORE.search(before) and _NEG_EFFECT.search(clause[m.end():]):  # only the negation AFTER the sign; «no fever and the pill does not work» keeps its denial (Codex P2, round 4)  # Codex P1, PR 305: «a fever that is no longer RESPONDING to paracetamol» negates the treatment, not the fever
                 local = None
             lacking = key == "appetite" and _LACK.search(clause)  # «no appetite» / «اشتها ندارم» SAYS the appetite is gone: the negation is the sign itself
             target = denied if ((deny_all or local) and not lacking) else present

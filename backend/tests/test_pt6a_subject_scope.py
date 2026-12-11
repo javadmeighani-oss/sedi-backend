@@ -172,3 +172,13 @@ def test_a_first_person_word_elsewhere_is_not_a_claim(text):
 @pytest.mark.parametrize("text", ["I have early menopause", "I'm pregnant", "my period is late", "یائسگی دارم", "پریودم نامنظم شده"])
 def test_a_direct_first_person_claim_is_still_flagged(text):
     assert ss.claim_conflict(text, "male")
+
+
+@pytest.mark.parametrize("text, present, denied", [
+    ("I have no fever and the medicine is not working", [], ["fever"]),  # Codex P2 round 4: an explicit denial before the sign stays a denial
+    ("no fever and the pill doesn't help", [], ["fever"]),
+    ("I have a fever and the medicine is not working", ["fever"], []),
+])
+def test_an_explicit_denial_is_kept_when_the_treatment_is_also_negated(text, present, denied):
+    got_present, got_denied = sd.signs_in(text)
+    assert sorted(got_present) == sorted(present) and sorted(got_denied) == sorted(denied)
