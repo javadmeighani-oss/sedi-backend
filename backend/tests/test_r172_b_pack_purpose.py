@@ -94,7 +94,7 @@ def test_sick_wins_over_take_when_the_user_says_both():
 def test_packs_are_read_from_the_medicines_shown_line(monkeypatch):
     monkeypatch.setattr(pk, "_raw", lambda db, uid, d, k: "GELOPAIN 400 (Ibuprofen), 400 mg tablet [2026-12-10]؛ Panadol, 500 mg tablet [2026-12-01]")
     got = pk.packs(_DB(), 1)
-    assert got == [{"name": "GELOPAIN 400", "generic": "Ibuprofen", "form": "400 mg tablet"}, {"name": "Panadol", "generic": "", "form": "500 mg tablet"}]
+    assert got == [{"name": "GELOPAIN 400", "generic": "Ibuprofen", "form": "400 mg tablet", "date": "2026-12-10"}, {"name": "Panadol", "generic": "", "form": "500 mg tablet", "date": "2026-12-01"}]
 
 
 def test_the_pack_named_in_a_sentence_is_found_longest_first():
@@ -117,7 +117,7 @@ def test_the_shown_line_the_document_owner_writes_is_the_line_this_module_reads(
         pytest.skip("picture sync needs more of the document owner than this fake provides")
     line = written.get("medicines_shown", "")
     monkeypatch.setattr(pk, "_raw", lambda db, uid, d, k: line)
-    assert pk.packs(_DB(), 1) == [{"name": "GELOPAIN 400", "generic": "Ibuprofen", "form": "400 mg tablet"}]
+    assert pk.packs(_DB(), 1) == [{"name": "GELOPAIN 400", "generic": "Ibuprofen", "form": "400 mg tablet", "date": "2026-12-10"}]
 
 
 # ---- take -------------------------------------------------------------------------------------------------------------------------------------------------
