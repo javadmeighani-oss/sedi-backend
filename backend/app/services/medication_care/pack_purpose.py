@@ -51,6 +51,10 @@ _ASK_MORE = _rx(r"مضرات", r"عوارض", r"نحوه مصرف", r"چطور (
 _NOT_BETTER = _rx(r"بهتر نشد", r"بهتر نیست", r"بهتر نمی ?شو", r"خوب نیستم", r"خوب نشد", r"not (?:getting |feeling )?(?:any )?better", r"(?:don'?t|do not|doesn'?t|isn'?t|am not|aren'?t) (?:feel |getting )?(?:any )?better", r"لم (?:أتحسن|اتحسن|يتحسن)", r"ما تحسنت", r"لست (?:أفضل|افضل)")
 _BETTER = _rx(r"بهترم", r"بهتر شدم", r"خوب شدم", r"خوبم", r"\bbetter\b", r"improved", r"recovered", r"احسن", r"تحسنت")
 _WORSE = _rx(r"بدترم", r"بدتر", r"همان طور", r"همان ?جور", r"تغییری نکرد", r"هنوز", r"\bworse\b", r"same", r"no change", r"not better", r"still", r"اسوا", r"لم یتحسن", r"ما تحسنت")
+# DEBT-R172-5: «only Mondays / only once / only today» is NOT a daily medicine - the daily-pill owner must not make one
+_LIMITED = _rx(r"فقط (?:روزهای |روز )?(?:شنبه|یکشنبه|یک ?شنبه|دوشنبه|دو ?شنبه|سه ?شنبه|چهارشنبه|چهار ?شنبه|پنجشنبه|پنج ?شنبه|جمعه)", r"(?:شنبه|یکشنبه|دوشنبه|سه ?شنبه|چهارشنبه|پنجشنبه|جمعه)(?: ?ها)? فقط", r"فقط (?:یک ?بار|یکبار|امروز|فردا|همین ?یک)", r"\bonly (?:on )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b", r"\b(?:just|only) (?:once|today|tomorrow|one time)\b", r"\bonce only\b", r"\bone[- ]?time\b", r"فقط (?:يوم )?(?:السبت|الأحد|الاثنين|الإثنين|الثلاثاء|الأربعاء|الخميس|الجمعة)", r"مرة واحدة فقط|فقط مرة واحدة|اليوم فقط")
+# Codex P2, PR 301: «only once A DAY» / «once daily» is the ordinary daily schedule, not a one-off
+_DAILY = _rx(r"(?:هر ?روز|روزی|در روز|هرروز|روزانه)", r"\b(?:a|per|each|every) day\b", r"\bdaily\b", r"\bevery (?:morning|evening|night)\b", r"يوميا|كل يوم|في اليوم|مرة في اليوم")
 _WITHDRAW = _rx(r"نساز", r"نسازی", r"بدون یادآور")  # imperative forms the reminder owner's withdrawal pattern does not list
 
 
@@ -225,6 +229,10 @@ def _take_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Option
     if cr._CANCEL.search(cr._fold(text)) or _WITHDRAW.search(am.norm(text)):  # Codex P2, PR 290: a withdrawal ends the flow before any schedule is read
         _clear_draft(db, uid)
         return sedi_copy.t("medpack.take.no_reminder", lang, name=name)
+    if _LIMITED.search(am.norm(text)) and not _DAILY.search(am.norm(text)):  # DEBT-R172-5: a limited schedule is the reminder owner's (day / one-off), never a daily medicine here
+        _clear_draft(db, uid)
+        _record_use(db, uid, f"{name}: take, limited schedule [{_today(db, uid).isoformat()}]")
+        return None
     pending = str(draft.get("pending") or "")
     if pending:  # the answer to «morning or evening?» completes the hour said before
         text = f"{pending} {text}"
@@ -380,6 +388,21 @@ def _status_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Opti
     return sedi_copy.t("medpack.status.worse", lang)
 
 
+def _names_other_medicine(text: str, pack: dict) -> bool:
+    """The sentence names a registry medicine that is not the open pack's own (so the open pack must not answer it)."""
+    from backend.app.services.medication_care import otc_knowledge
+
+    own = otc_knowledge.find(pack.get("generic"), pack.get("name"))
+    hits = otc_knowledge._entries_in(am.norm(text))
+    return bool(hits) and (own is None or any(h.key != own.key for h in hits))
+
+
+def _question(db: Any, uid: int, pack: dict, text: str, purpose: str, lang: str) -> Optional[str]:
+    from backend.app.services.medication_care import medicine_question as mq
+
+    return mq.answer(db, uid, pack, text, purpose, lang)
+
+
 def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[str]:
     """The pack-purpose answer, or None (not this subject / not a pack user / an emergency / any error)."""
     try:
@@ -423,7 +446,15 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
                     return _start_sick(db, uid, pack, lang, msg)
                 if purpose == "other":
                     return sedi_copy.t("medpack.other", lang, name=pack["name"])
-                return None  # info / pharmacy / similar / harms / anything else: the normal conversation answers it
+                if purpose in ("ask_more", "similar"):
+                    # B2: usage / harms / similar, on the user's own question. Codex P1, PR 301: a question that NAMES another medicine is not about the open pack
+                    named = find_pack(msg, packs(db, uid) + [pack])
+                    if named is not None and named is not pack:
+                        return _question(db, uid, named, msg, purpose, lang)
+                    if named is None and _names_other_medicine(msg, pack):
+                        return None
+                    return _question(db, uid, pack, msg, purpose, lang)
+                return None  # info / pharmacy / anything else: the normal conversation answers it
             if step == "take":
                 return _take_answer(db, uid, draft, msg, lang)
             if step == "sick":
@@ -445,6 +476,8 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
             return _start_sick(db, uid, pack, lang, msg)
         if purpose == "other":
             return sedi_copy.t("medpack.other", lang, name=pack["name"])
+        if purpose in ("ask_more", "similar"):
+            return _question(db, uid, pack, msg, purpose, lang)
         return None
     except Exception:  # noqa: BLE001
         logger.info("pack_purpose_failed")
