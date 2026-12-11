@@ -128,33 +128,35 @@ class _Fake:
 
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch):
-    for k in ("SEDI_TTS_MODEL", "SEDI_TTS_VOICE", "SEDI_TTS_FORMAT"):
+    monkeypatch.setenv("SEDI_TTS_FORMAT", "mp3")  # the fake provider returns text bytes: most tests read the mp3 path (the wav default has its own tests)
+    for k in ("SEDI_TTS_MODEL", "SEDI_TTS_VOICE"):
         monkeypatch.delenv(k, raising=False)
     tts.clear_cache()
     yield
     tts.clear_cache()
 
 
-def test_reader_sends_the_prepared_text_with_the_persona_and_returns_audio():
+def test_reader_sends_the_prepared_text_with_the_persona_and_returns_audio(monkeypatch):
+    monkeypatch.delenv("SEDI_TTS_FORMAT", raising=False)  # the DEFAULT format: wav (R-184 am.5, the app reads the PCM loudness)
     f = _Fake()
     res = tts.synthesize("ساعت ۸:۳۰ قرص را بخور.", "fa", client=f)
     c = f.calls[0]
-    assert c["model"] == "gpt-audio" and c["audio"] == {"voice": "marin", "format": "mp3"} and c["modalities"] == ["text", "audio"]
+    assert c["model"] == "gpt-audio" and c["audio"] == {"voice": "marin", "format": "wav"} and c["modalities"] == ["text", "audio"]
     assert c["messages"][1]["content"] == "ساعت هشت و سی دقیقه قرص را بخور."  # the user turn is the SPOKEN text
     assert "EXACTLY" in c["messages"][0]["content"] and "ق" in c["messages"][0]["content"] and "Sa-di" in c["messages"][0]["content"]
-    assert res.audio == b"AUDIO1" and res.mime == "audio/mpeg" and (res.tokens_in, res.tokens_out) == (10, 20) and not res.cached and f.options["timeout"] == 60
+    assert res.audio == b"AUDIO1" and res.mime == "audio/wav" and (res.tokens_in, res.tokens_out) == (10, 20) and not res.cached and f.options["timeout"] == 60
 
 
 def test_model_voice_and_format_are_configuration_not_code(monkeypatch):
     monkeypatch.setenv("SEDI_TTS_MODEL", "gpt-audio-1.5")
     monkeypatch.setenv("SEDI_TTS_VOICE", "cedar")
-    monkeypatch.setenv("SEDI_TTS_FORMAT", "wav")
+    monkeypatch.setenv("SEDI_TTS_FORMAT", "mp3")
     f = _Fake()
     res = tts.synthesize("سلام.", "fa", client=f)
-    assert f.calls[0]["model"] == "gpt-audio-1.5" and f.calls[0]["audio"] == {"voice": "cedar", "format": "wav"} and res.mime == "audio/wav"
-    for unjoinable in ("opus", "flac", "weird"):  # formats whose chunks cannot be joined safely fall back to mp3
+    assert f.calls[0]["model"] == "gpt-audio-1.5" and f.calls[0]["audio"] == {"voice": "cedar", "format": "mp3"} and res.mime == "audio/mpeg"
+    for unjoinable in ("opus", "flac", "weird"):  # formats whose chunks cannot be joined safely fall back to the default (wav)
         monkeypatch.setenv("SEDI_TTS_FORMAT", unjoinable)
-        assert speech_style.audio_format() == "mp3"
+        assert speech_style.audio_format() == "wav"
 
 
 def test_long_text_is_read_in_chunks_in_order_and_tokens_add_up():
@@ -423,3 +425,33 @@ def test_profile_usage_view_leaves_capped_kinds_out_of_the_shared_pool(pdb, tmp_
     monkeypatch.delenv("SEDI_PLANS_FILE")
     catalog.load.cache_clear()
     assert ent.usage_view(pdb, 1, "fa")["kind_usage"] == {}  # with the shipped config (no cap) nothing is reported
+
+
+def test_wav_default_joins_chunks_into_one_valid_file(monkeypatch):
+    import io
+    import wave
+
+    monkeypatch.delenv("SEDI_TTS_FORMAT", raising=False)
+
+    def one_wav(n):
+        out = io.BytesIO()
+        with wave.open(out, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(24000)
+            w.writeframes(b"\x01\x00" * n)
+        return out.getvalue()
+
+    class _WavFake(_Fake):
+        def _create(self, **kw):
+            self.calls.append(kw)
+            data = base64.b64encode(one_wav(100 * len(self.calls))).decode()
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(audio=SimpleNamespace(data=data)))],
+                                   usage=SimpleNamespace(prompt_tokens=10, completion_tokens=20))
+
+    f = _WavFake()
+    res = tts.synthesize("این یک جمله نسبتاً بلند برای آزمون است. " * 30, "fa", client=f)
+    assert res.fmt == "wav" and res.mime == "audio/wav" and res.chunks > 1
+    with wave.open(io.BytesIO(res.audio), "rb") as r:
+        assert (r.getnchannels(), r.getsampwidth(), r.getframerate()) == (1, 2, 24000)
+        assert r.getnframes() == sum(100 * (i + 1) for i in range(res.chunks))

@@ -11,7 +11,7 @@ import os
 STYLE_VERSION = "v1"
 DEFAULT_MODEL = "gpt-audio"
 DEFAULT_VOICE = "marin"
-DEFAULT_FORMAT = "mp3"
+DEFAULT_FORMAT = "wav"  # R-184 am.5: the app reads the loudness of the PCM to move the resonance with her voice (mp3 stays selectable by SEDI_TTS_FORMAT)
 
 # Only formats whose chunks can be joined into ONE valid file: mp3 (frame stream) and wav (frames re-wrapped under one header, see tts._join).
 _MIME = {"mp3": "audio/mpeg", "wav": "audio/wav"}
