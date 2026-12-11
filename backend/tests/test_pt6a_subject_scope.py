@@ -110,3 +110,22 @@ def test_nausea_gone_does_not_make_the_picture_an_illness():
 @pytest.mark.parametrize("lang, want", [("fa", "۱۲"), ("ar", "١٢"), ("en", "12")])
 def test_the_followup_hours_are_written_in_the_digits_of_the_language(lang, want):
     assert pk._digits(12, lang) == want
+
+
+# ---- Codex P1, PR 305: each sign is bound to the verb of its own coordinated segment --------------------------------------------------------------------
+@pytest.mark.parametrize("text, present, denied", [
+    ("I have a fever and had nausea but not now", ["fever"], ["vomiting"]),
+    ("تب دارم و تهوع داشتم ولی الان ندارم", ["fever"], ["vomiting"]),
+    ("تب داشتم و لرز دارم ولی دیگر تب ندارم", ["chills"], ["fever"]),
+    ("تب و لرز داشتم اما الان ندارم", [], ["fever", "chills"]),
+    ("I had nausea and a fever but not now", [], ["fever", "vomiting"]),
+    ("I have a fever and chills", ["fever", "chills"], []),
+])
+def test_coordinated_signs_are_resolved_each_with_its_own_verb(text, present, denied):
+    got_present, got_denied = sd.signs_in(text)
+    assert sorted(got_present) == sorted(present) and sorted(got_denied) == sorted(denied)
+
+
+def test_a_present_fever_keeps_the_picture_an_illness_even_when_nausea_is_gone():
+    answers = sd.read_answers("I have a fever and had nausea but not now", "headache")
+    assert answers.get("signs") == ["fever"] and sd.hypothesis(answers, "headache") == "illness"

@@ -89,11 +89,22 @@ _LACK = re.compile(_f(r"(?<!بی )(?<!بی)اشتها ندارم|(?<!بی )(?<!�
 _NOW_NO = re.compile(_f(r"(?:الان|اکنون|فعلا|حالا|دیگه|دیگر|الآن|حاليا|\bnow\b|\banymore\b|\bany more\b|\bcurrently\b|at the moment)\W+(?:\w+\W+){0,3}?"
                         r"(?:ندارم|نیست|نمی ?کند|نمی ?کنم|نمیکند|\bnot\b|\bno\b|\bnone\b|لا\b|ليس)|\bnot\W+(?:\w+\W+)?(?:now|any ?more|currently)\b|n.?t\W+(?:any ?more|now)\b|no longer|went away|is gone|has gone|برطرف شد|رفع شد|خوب شد|از بین رفت|زائل"), re.I)
 _PAST_TOKENS = frozenset(_f(w) for w in ("داشتم", "داشت", "بود", "بوده", "had", "was", "were", "كان", "كنت", "كانت"))
+_COORD = re.compile(_f(r"\s(?:and|و|plus|also)\s"), re.I)
 _PRESENT_TOKENS = frozenset(_f(w) for w in ("دارم", "دارد", "هست", "هستم", "have", "has", "am", "is", "are"))  # Arabic «عندي» is verbless: «كان عندي» is past, «عندي» alone is present
 
 
 def _said_in_past(clause: str, start: int) -> bool:
     """The verb NEAREST to the sign decides (SOV Persian after it, SVO English before it): «تب دارم و دیروز تهوع داشتم» -> fever present, nausea past."""
+    seg_start, seg_end = 0, len(clause)  # Codex P1, PR 305: «I have a fever AND had nausea» - each sign is bound to the verb of its OWN coordinated segment first
+    for b in _COORD.finditer(clause):
+        if b.end() <= start:
+            seg_start = b.end()
+        elif b.start() >= start:
+            seg_end = b.start()
+            break
+    own = [t for t in am.tokens(clause[seg_start:seg_end]) if t in _PAST_TOKENS or t in _PRESENT_TOKENS]
+    if own:
+        return own[0] in _PAST_TOKENS if len(own) == 1 else (own[-1] in _PAST_TOKENS)
     toks = am.tokens(clause)
     at = len(am.tokens(clause[:start]))
     best = None
