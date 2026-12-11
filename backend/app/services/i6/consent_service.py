@@ -201,63 +201,6 @@ def revoke_memory_consent(
     return True
 
 
-# ---- R-181: the OPTIONAL «use my anonymised data to improve Sedi» consent (default OFF, own row in the same consent table: no migration) ------------------
-LEARNING_CONSENT_TYPE = "LEARNING"
-LEARNING_PURPOSE = "SEDI_IMPROVEMENT_DATASETS"
-
-
-def has_learning_consent(db: Session, user_id: int) -> bool:
-    """True only for a user who explicitly opted in; never implied by the memory consent."""
-    try:
-        return _active_consent_readonly(db, user_id=user_id, consent_type=LEARNING_CONSENT_TYPE, purpose=LEARNING_PURPOSE) is not None
-    except Exception:  # noqa: BLE001 - unknown = no consent
-        return False
-
-
-def grant_learning_consent(db: Session, user_id: int, *, policy_version: str = "r181-v1", commit: bool = True) -> models.UserConsent:
-    existing = _active_consent(db, user_id=user_id, consent_type=LEARNING_CONSENT_TYPE, purpose=LEARNING_PURPOSE)
-    if existing is not None:
-        return existing
-    now = _utcnow()
-    row = models.UserConsent(
-        subject_user_id=user_id,
-        consent_type=LEARNING_CONSENT_TYPE,
-        purpose=LEARNING_PURPOSE,
-        scope_summary="R-181 anonymised data may be used to build improvement datasets for Sedi",
-        grantee_type=GRANTEE_TYPE_SYSTEM,
-        grantee_id=GRANTEE_ID_SEDI,
-        status="active",
-        policy_version=policy_version,
-        granted_at=now,
-        effective_from=now,
-        source="i6_consent_service",
-        provenance="user_granted",
-    )
-    db.add(row)
-    if commit:
-        db.commit()
-        db.refresh(row)
-    else:
-        db.flush()
-    return row
-
-
-def revoke_learning_consent(db: Session, user_id: int, *, reason: str = "user_revoked", commit: bool = True) -> bool:
-    consent = _active_consent(db, user_id=user_id, consent_type=LEARNING_CONSENT_TYPE, purpose=LEARNING_PURPOSE)
-    if consent is None:
-        return False
-    now = _utcnow()
-    consent.status = "revoked"
-    consent.revoked_at = now
-    consent.revocation_reason = reason
-    consent.updated_at = now
-    if commit:
-        db.commit()
-    else:
-        db.flush()
-    return True
-
-
 def get_memory_consent_status(db: Session, user_id: int) -> dict:
     """Non-sensitive consent status for the authenticated user."""
     consent = _active_consent(db, user_id=user_id)

@@ -126,39 +126,6 @@ def revoke_memory_consent_endpoint(
     return APIResponse(ok=True, data={"revoked": revoked, **status})
 
 
-@router.get("/consent/learning", response_model=APIResponse)
-def get_learning_consent(
-    auth_user: models.User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    """R-181: whether the user opted in to the use of their anonymised data for Sedi's improvement datasets (default off)."""
-    from backend.app.services.i6 import consent_service as cs
-
-    return APIResponse(ok=True, data={"granted": cs.has_learning_consent(db, auth_user.id)})
-
-
-@router.post("/consent/learning/grant", response_model=APIResponse)
-def grant_learning_consent_endpoint(
-    auth_user: models.User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    from backend.app.services.i6 import consent_service as cs
-
-    cs.grant_learning_consent(db, auth_user.id, commit=True)
-    return APIResponse(ok=True, data={"granted": cs.has_learning_consent(db, auth_user.id)})
-
-
-@router.post("/consent/learning/revoke", response_model=APIResponse)
-def revoke_learning_consent_endpoint(
-    auth_user: models.User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    from backend.app.services.i6 import consent_service as cs
-
-    revoked = cs.revoke_learning_consent(db, auth_user.id, commit=True)
-    return APIResponse(ok=True, data={"revoked": revoked, "granted": cs.has_learning_consent(db, auth_user.id)})
-
-
 @router.get("/history", response_model=HistoryResponse)
 def get_chat_history(
     auth_user: models.User = Depends(get_current_user),

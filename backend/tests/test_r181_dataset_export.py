@@ -46,10 +46,8 @@ def _flag(monkeypatch, tmp_path):
     monkeypatch.setenv("SEDI_DATASET_DIR", str(tmp_path))
 
 
-def _opt_in(db, uid, memory=True):
-    if memory:
-        cs.grant_memory_consent(db, uid, commit=True)
-    cs.grant_learning_consent(db, uid, commit=True)
+def _opt_in(db, uid):
+    cs.grant_memory_consent(db, uid, commit=True)  # the one consent the profile shows; dataset use is a sub-set of it (R-181 am.2)
 
 
 def _notification(db, uid, family="care", reason="not_now", action="dislike"):
@@ -60,37 +58,21 @@ def _notification(db, uid, family="care", reason="not_now", action="dislike"):
     db.commit()
 
 
-# ---- consent ---------------------------------------------------------------------------------------------------------------------------------------
-def test_learning_consent_is_off_by_default_and_never_implied_by_memory_consent(db):
-    assert cs.has_learning_consent(db, 1) is False
-    cs.grant_memory_consent(db, 1, commit=True)
-    assert cs.has_learning_consent(db, 1) is False
-
-
-def test_grant_and_revoke_learning_consent_are_idempotent_and_separate_from_memory(db):
-    cs.grant_memory_consent(db, 1, commit=True)
-    cs.grant_learning_consent(db, 1)
-    cs.grant_learning_consent(db, 1)
-    assert cs.has_learning_consent(db, 1) is True
-    assert cs.revoke_learning_consent(db, 1) is True and cs.has_learning_consent(db, 1) is False and cs.revoke_learning_consent(db, 1) is False
-    assert cs.get_memory_consent_status(db, 1)["granted"] is True  # the memory consent is untouched
-
-
-def test_only_users_with_both_consents_are_exportable(db):
+# ---- consent: ONLY the memory consent (Javad, R-181 am.2) ----------------------------------------------------------------------------------------------
+def test_only_users_with_an_active_memory_consent_are_exportable(db):
     _opt_in(db, 1)
-    cs.grant_learning_consent(db, 2, commit=True)  # learning without memory consent
-    cs.grant_memory_consent(db, 3, commit=True)  # memory without learning
-    assert de.consented_user_ids(db) == {1}
+    assert de.consented_user_ids(db) == {1}  # users 2 and 3 never consented
 
 
-def test_revoking_either_consent_removes_the_user(db):
+def test_revoking_the_memory_consent_removes_the_user_from_later_snapshots(db):
     _opt_in(db, 1)
-    assert de.consented_user_ids(db) == {1}
-    cs.revoke_learning_consent(db, 1)
-    assert de.consented_user_ids(db) == set()
-    cs.grant_learning_consent(db, 1)
+    _opt_in(db, 2)
     cs.revoke_memory_consent(db, 1)
-    assert de.consented_user_ids(db) == set()
+    assert de.consented_user_ids(db) == {2}
+
+
+def test_there_is_no_second_consent_to_manage():
+    assert not hasattr(cs, "grant_learning_consent") and not hasattr(cs, "has_learning_consent")
 
 
 # ---- the snapshot ----------------------------------------------------------------------------------------------------------------------------------
@@ -107,7 +89,7 @@ def test_the_export_is_off_unless_the_flag_is_on(db, monkeypatch):
         de.build_snapshot(db)
 
 
-def test_user_level_sources_contain_only_consented_users_as_pseudonyms_and_no_text(db, tmp_path):
+def test_user_level_sources_contain_only_memory_consented_users_as_pseudonyms_and_no_text(db, tmp_path):
     _opt_in(db, 1)
     _notification(db, 1)
     _notification(db, 2)  # not consented

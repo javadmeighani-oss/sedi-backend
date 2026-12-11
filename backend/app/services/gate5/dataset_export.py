@@ -5,8 +5,8 @@ Design (Javad's approved defaults, 2026-12-11):
   * EXTENSIBLE: every data source is one ``DatasetSource`` registered in ``SOURCES``; a later version adds a source by registering it - no change here.
   * STRUCTURED ONLY in v1: ids / codes / counts / dates / public web facts; NEVER the user's free text, name, phone, e-mail or address (raw redacted chat
     is a later decision after a privacy review).
-  * CONSENT: a source that touches a user's own records is read only for users with the optional learning consent (R-181) AND an active memory consent;
-    revoking either removes the user from every later snapshot. Library findings carry only the pseudonymous requester (R-180) and need no consent.
+  * CONSENT: a source that touches a user's own records is read only for users with an active MEMORY consent (the only consent in the profile; R-181 am.2:
+    dataset use is a sub-set of memory); revoking it removes the user from every later snapshot. Library findings carry only the pseudonymous requester (R-180).
   * PSEUDONYMS: users appear only as ``u-…`` (``health_research_store.requester_ref``, the same scheme as the library) - the raw id never leaves.
   * VERSIONED + VERIFIABLE: a snapshot is a folder of JSONL files + ``manifest.json`` (schema version, row counts, SHA-256 per file, consent filter, flags).
   * SERVER-ONLY: files go to ``SEDI_DATASET_DIR`` on the server; there is no download route. Admin-only, flag ``SEDI_GATE5_DATASET_EXPORT_ENABLED`` (default OFF).
@@ -36,7 +36,7 @@ _FREE_TEXT_GUARD = re.compile(r"(?:https?://\S+|\b[\w.+-]+@[\w-]+\.[\w.]+\b|\+?\
 class DatasetSource:
     key: str
     description: str
-    needs_consent: bool  # True = reads a user's own records: only learning-consented users
+    needs_consent: bool  # True = reads a user's own records: only users with an active memory consent
     pii_level: str  # "none" (public / aggregated) | "pseudonymous" (a u-… reference + coded fields)
     read: Callable[[Any, Optional[set]], Iterable[dict]]  # (db, allowed user ids or None) -> rows
 
@@ -67,12 +67,13 @@ def scrub(value: Any) -> Any:
 
 
 def consented_user_ids(db: Any) -> set:
-    """Users with BOTH the learning consent and an active memory consent (read-only; unknown = not consented)."""
+    """Users with an ACTIVE MEMORY consent - the one consent the profile shows (Javad, R-181 am.2: the dataset use is a sub-set of the memory consent).
+    Read-only; unknown = not consented. Revoking the memory consent removes the user from every later snapshot."""
     from backend.app import models
     from backend.app.services.i6 import consent_service as cs
 
     ids = {r[0] for r in db.query(models.UserConsent.subject_user_id).filter(
-        models.UserConsent.consent_type == cs.LEARNING_CONSENT_TYPE, models.UserConsent.purpose == cs.LEARNING_PURPOSE,
+        models.UserConsent.consent_type == cs.MEMORY_CONSENT_TYPE, models.UserConsent.purpose == cs.MEMORY_PURPOSE,
         models.UserConsent.status == "active").all()}
     return {uid for uid in ids if cs.has_permission_readonly(db, uid, cs.PERM_READ)}
 
