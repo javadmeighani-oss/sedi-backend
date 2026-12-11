@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import re
+import secrets
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -28,7 +29,7 @@ logger = logging.getLogger(__name__)
 SCHEMA_VERSION = "r181-v1"
 DEFAULT_DIR = "data/datasets"
 MAX_ROWS_PER_SOURCE = 50000
-_ID = re.compile(r"^ds-\d{8}T\d{6}Z$")
+_ID = re.compile(r"^ds-\d{8}T\d{6}Z-[0-9a-f]{6}$")
 _FREE_TEXT_GUARD = re.compile(r"(?:https?://\S+|\b[\w.+-]+@[\w-]+\.[\w.]+\b|\+?\d[\d\s().-]{6,}\d)")
 
 
@@ -120,8 +121,12 @@ def _notification_outcomes(db: Any, allowed: Optional[set]) -> Iterable[dict]:
             reason = (json.loads(fb.meta_json or "{}") or {}).get("reason", "")
         except (ValueError, TypeError):
             reason = ""
+        from backend.app.services.i10.interaction_vocabulary import BOUNDED_DISLIKE_REASONS
+
+        # Codex P1, PR 302: only the closed reason vocabulary leaves; a free-text reason becomes «other» (never exported, never scrubbed-and-kept)
+        reason = reason if isinstance(reason, str) and reason in BOUNDED_DISLIKE_REASONS else ("other" if reason else "")
         yield {"user": _ref(fb.user_id), "family": n.category or n.type, "template": n.template_key or "", "channel": n.channel or "", "language": n.language or "",
-               "action": fb.action, "reason": scrub(reason) if isinstance(reason, str) else "", "at": fb.created_at.isoformat() if fb.created_at else ""}
+               "action": fb.action, "reason": reason, "at": fb.created_at.isoformat() if fb.created_at else ""}
 
 
 def _care_follow_ups(db: Any, allowed: Optional[set]) -> Iterable[dict]:
@@ -156,9 +161,16 @@ def build_snapshot(db: Any, sources: Optional[list] = None, *, now: Optional[dat
     if not enabled():
         raise PermissionError("dataset_export_disabled")
     stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
-    dataset_id = f"ds-{stamp}"
-    folder = (directory or base_dir()) / dataset_id
-    folder.mkdir(parents=True, exist_ok=False)
+    for _ in range(5):  # Codex P2, PR 302: two exports in the same second never collide (random suffix + retry)
+        dataset_id = f"ds-{stamp}-{secrets.token_hex(3)}"
+        folder = (directory or base_dir()) / dataset_id
+        try:
+            folder.mkdir(parents=True, exist_ok=False)
+            break
+        except FileExistsError:
+            continue
+    else:
+        raise RuntimeError("dataset_id_unavailable")
     wanted = [k for k in (sources or list(SOURCES)) if k in SOURCES]
     allowed = None
     try:
@@ -215,5 +227,13 @@ def verify_snapshot(dataset_id: str, directory: Optional[Path] = None) -> dict:
         manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"ok": False, "error": "not_found"}
-    bad = [s["source"] for s in manifest.get("sources", []) if s.get("file") and _sha256(folder / s["file"]) != s.get("sha256")]
+    bad = []
+    for s in manifest.get("sources", []):
+        if not s.get("file"):
+            continue
+        try:
+            if _sha256(folder / s["file"]) != s.get("sha256"):
+                bad.append(s["source"])
+        except OSError:  # Codex P2, PR 302: a deleted / unreadable file is a failed verification of that source, not a server error
+            bad.append(s["source"])
     return {"ok": not bad, "dataset_id": dataset_id, "mismatched": bad}

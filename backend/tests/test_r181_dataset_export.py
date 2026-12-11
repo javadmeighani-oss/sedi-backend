@@ -50,7 +50,7 @@ def _opt_in(db, uid):
     cs.grant_memory_consent(db, uid, commit=True)  # the one consent the profile shows; dataset use is a sub-set of it (R-181 am.2)
 
 
-def _notification(db, uid, family="care", reason="not_now", action="dislike"):
+def _notification(db, uid, family="care", reason="wrong_timing", action="dislike"):
     n = models.Notification(user_id=uid, type="REMINDER", title="Take GELOPAIN at 9", body="PRIVATE BODY TEXT", category=family, template_key="t1", language="fa")
     db.add(n)
     db.flush()
@@ -95,7 +95,7 @@ def test_user_level_sources_contain_only_memory_consented_users_as_pseudonyms_an
     _notification(db, 2)  # not consented
     manifest = de.build_snapshot(db, ["notification_outcomes"])
     rows = _rows(manifest, tmp_path, "notification_outcomes")
-    assert len(rows) == 1 and rows[0]["user"] == hrs.requester_ref(1) and rows[0]["reason"] == "not_now" and rows[0]["action"] == "dislike"
+    assert len(rows) == 1 and rows[0]["user"] == hrs.requester_ref(1) and rows[0]["reason"] == "wrong_timing" and rows[0]["action"] == "dislike"
     blob = json.dumps(rows)
     assert "PRIVATE BODY TEXT" not in blob and "GELOPAIN" not in blob and "+9891200" not in blob and "User 1" not in blob and '"user": 1' not in blob
 
@@ -168,3 +168,41 @@ def test_a_later_version_adds_a_source_without_touching_the_export(db, tmp_path,
 
 def test_unknown_source_names_are_ignored(db):
     assert de.build_snapshot(db, ["nope"])["sources"] == []
+
+
+# ---- Codex round, PR 302 ---------------------------------------------------------------------------------------------------------------------------
+def test_a_free_text_feedback_reason_never_leaves_only_the_closed_vocabulary(db, tmp_path):
+    _opt_in(db, 1)
+    _notification(db, 1, reason="My name is Alice Smith and I have cancer")
+    _notification(db, 1, reason="wrong_timing")
+    rows = _rows(de.build_snapshot(db, ["notification_outcomes"]), tmp_path, "notification_outcomes")
+    assert sorted(r["reason"] for r in rows) == ["other", "wrong_timing"] and "Alice" not in json.dumps(rows) and "cancer" not in json.dumps(rows)
+
+
+def test_two_exports_in_the_same_second_get_different_ids(db, tmp_path):
+    now = datetime(2026, 12, 11, 9, 0, 0)
+    a, b = de.build_snapshot(db, ["care_follow_ups"], now=now), de.build_snapshot(db, ["care_follow_ups"], now=now)
+    assert a["dataset_id"] != b["dataset_id"] and de._ID.match(a["dataset_id"]) and de._ID.match(b["dataset_id"])
+
+
+def test_a_deleted_snapshot_file_is_a_failed_verification_not_an_error(db, tmp_path):
+    _opt_in(db, 1)
+    _notification(db, 1)
+    m = de.build_snapshot(db, ["notification_outcomes"])
+    (tmp_path / m["dataset_id"] / "notification_outcomes.jsonl").unlink()
+    r = de.verify_snapshot(m["dataset_id"])
+    assert r["ok"] is False and r["mismatched"] == ["notification_outcomes"]
+
+
+def test_the_requester_reference_is_an_hmac_and_empty_without_any_secret(monkeypatch):
+    monkeypatch.setenv("SEDI_LIBRARY_REF_SALT", "secret-a")
+    a = hrs.requester_ref(5)
+    monkeypatch.setenv("SEDI_LIBRARY_REF_SALT", "secret-b")
+    b = hrs.requester_ref(5)
+    assert a != b and a.startswith("u-") and len(a) == 14
+    import hashlib
+
+    assert a != "u-" + hashlib.sha256(b"sedi-library-ref-v1:5").hexdigest()[:12]  # never the hash of the bare id
+    monkeypatch.delenv("SEDI_LIBRARY_REF_SALT")
+    monkeypatch.setattr("backend.app.core.security.SECRET_KEY", "")
+    assert hrs.requester_ref(5) == ""

@@ -87,12 +87,19 @@ def _source_profile(db: Any, host: str) -> models.GovernedSourceProfile:
 
 
 def requester_ref(user_id: Any) -> str:
-    """R-180: WHO asked, as a pseudonymous reference («u-» + 12 hex of a salted SHA-256). The raw user id and the user's name never enter the shared library."""
+    """R-180: WHO asked, as a pseudonymous reference («u-» + 12 hex of an HMAC-SHA256 keyed with a deployment secret). The raw user id and the user's name never
+    enter the shared library. Codex P2, PR 302: with NO secret available the reference is EMPTY (no attribution) - never a public-constant hash of the id."""
     try:
         if user_id in (None, "", 0):
             return ""
-        salt = os.getenv("SEDI_LIBRARY_REF_SALT", "sedi-library-ref-v1")
-        return "u-" + hashlib.sha256(f"{salt}:{int(user_id)}".encode("utf-8")).hexdigest()[:12]
+        import hmac
+
+        secret = os.getenv("SEDI_LIBRARY_REF_SALT", "")
+        if not secret:
+            from backend.app.core.security import SECRET_KEY as secret  # the server's existing signing secret: nothing new to configure, never printed
+        if not secret:
+            return ""
+        return "u-" + hmac.new(str(secret).encode("utf-8"), f"sedi-library-ref-v1:{int(user_id)}".encode("utf-8"), hashlib.sha256).hexdigest()[:12]
     except Exception:  # noqa: BLE001
         return ""
 
