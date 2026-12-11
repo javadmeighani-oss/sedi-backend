@@ -225,8 +225,14 @@ def usage_view(db: Session, user_id: int, language: str = "fa") -> Dict[str, Any
     p = catalog.plan(plan_id)
     limit = p.get("daily_limit")
     month_start = day.replace(day=1)
+    kind_usage: Dict[str, Any] = {}
     try:
-        used = used_today(db, user_id, day)
+        capped = catalog.capped_kinds(plan_id)
+        used = used_today(db, user_id, day, exclude_kinds=capped)  # Codex P2: a kind with its own cap is not part of the shared pool shown here
+        for k in capped:
+            cap = int(catalog.kind_daily_cap(plan_id, k))
+            u = used_today(db, user_id, day, only_kind=k)
+            kind_usage[k] = {"limit": cap, "used": u, "remaining": max(0, cap - u)}
         month_total = (
             db.query(func.coalesce(func.sum(models.UsageLedger.weight), 0))
             .filter(models.UsageLedger.user_id == user_id, models.UsageLedger.day >= month_start)
@@ -244,6 +250,7 @@ def usage_view(db: Session, user_id: int, language: str = "fa") -> Dict[str, Any
         "used_today": used,
         "remaining_today": None if limit is None else max(0, int(limit) - used),
         "used_this_month": int(month_total or 0),
+        "kind_usage": kind_usage,  # R-186 am.2: per-kind caps and their use (empty while no cap is set)
         "metering_on": metering_enabled(),
         "enforcement_on": enforcement_enabled(),
     }

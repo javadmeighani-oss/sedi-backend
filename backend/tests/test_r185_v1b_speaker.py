@@ -368,6 +368,20 @@ def test_speak_route_refuses_turns_the_history_would_not_show(client, db, monkey
     assert client.post("/voice/speak", json={"turn_id": tid}, headers=_auth(u.id)).status_code == 404
 
 
+def test_speak_route_needs_memory_read_consent(client, db, monkeypatch):
+    """Codex P1 (round 3): after the user withdraws memory consent a stored reply is not sent to the speech provider."""
+    from backend.app.routers import voice as voice_router
+    from backend.tests.test_i5_i8_lifestyle_weekly_nutrition_exercise import _user
+
+    monkeypatch.setenv("SEDI_VOICE_SPEAK_ENABLED", "true")
+    u = _user(db, "+17770185005", tz="Asia/Tehran")
+    tid = _turn(db, u.id)
+    monkeypatch.setattr(voice_router, "has_permission", lambda db_, uid, perm: False)
+    monkeypatch.setattr(tts, "synthesize", lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not be called")))
+    r = client.post("/voice/speak", json={"turn_id": tid}, headers=_auth(u.id))
+    assert r.status_code == 403 and r.json()["detail"] == "MEMORY_READ_NOT_GRANTED"
+
+
 def test_speak_route_reads_the_callers_own_reply_and_fails_open(client, db, monkeypatch):
     from backend.tests.test_i5_i8_lifestyle_weekly_nutrition_exercise import _user
 
@@ -395,3 +409,17 @@ def test_speak_route_reads_the_callers_own_reply_and_fails_open(client, db, monk
 
     monkeypatch.setattr(tts, "synthesize", boom)
     assert client.post("/voice/speak", json={"turn_id": tid}, headers=_auth(a.id)).status_code == 503
+
+
+def test_profile_usage_view_leaves_capped_kinds_out_of_the_shared_pool(pdb, tmp_path, monkeypatch):
+    """Codex P2 (round 3): the displayed shared allowance matches what check() enforces; the capped kind is reported on its own."""
+    _plans_file(tmp_path, monkeypatch, {"free": 2, "plus": None, "pro": None})
+    now = datetime.utcnow()
+    for i in range(3):  # three SEPARATE voice conversations (hours apart) under a cap of 2 would have emptied the shared pool of 3
+        ent.record(pdb, 1, "voice_assistant", now_utc=now - timedelta(minutes=500 - i * 100))
+    view = ent.usage_view(pdb, 1, "fa")
+    assert view["used_today"] == 0 and view["remaining_today"] == 3
+    assert view["kind_usage"]["voice_assistant"]["limit"] == 2 and view["kind_usage"]["voice_assistant"]["used"] >= 1
+    monkeypatch.delenv("SEDI_PLANS_FILE")
+    catalog.load.cache_clear()
+    assert ent.usage_view(pdb, 1, "fa")["kind_usage"] == {}  # with the shipped config (no cap) nothing is reported

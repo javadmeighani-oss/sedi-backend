@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from backend.app import models
 from backend.app.database import get_db
 from backend.app.routers.auth_otp import get_current_user
+from backend.app.services.i6.consent_service import PERM_READ, has_permission
 from backend.app.services.i7.retention import eligible_raw_filter
 from backend.app.services.plans import entitlements as plans
 from backend.app.services.voice import tts
@@ -38,6 +39,13 @@ def _lang(turn: models.Memory, user: models.User) -> str:
 def speak(body: SpeakBody, auth_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     if not speak_enabled():
         raise HTTPException(status_code=404, detail="FEATURE_DISABLED")
+    # Codex P1 (round 3): reading a stored reply back needs the same memory.read consent as the history and the audio player
+    try:
+        allowed = bool(has_permission(db, auth_user.id, PERM_READ))
+    except Exception:  # noqa: BLE001
+        allowed = False
+    if not allowed:
+        raise HTTPException(status_code=403, detail="MEMORY_READ_NOT_GRANTED")
     # Codex P1: only turns the history itself would show (a turn made ineligible after a failed finalisation is never read aloud)
     turn = (
         eligible_raw_filter(db.query(models.Memory))
