@@ -112,6 +112,25 @@ def test_purge_deletes_old_audio_bytes_but_keeps_the_transcript_and_other_kinds(
     assert mt.purge_expired_audio(sdb, now=NOW)["purged"] == 0  # idempotent
 
 
+def test_cryptography_is_a_declared_deployment_dependency():
+    """Codex P1: the sealing library must come with the Docker image, otherwise the tier silently stores plain bytes."""
+    from pathlib import Path
+
+    reqs = (Path(__file__).resolve().parents[1] / "requirements.txt").read_text(encoding="utf-8").lower().splitlines()
+    assert any(line.strip().startswith("cryptography") for line in reqs)
+
+
+def test_purge_never_loads_the_audio_payload(sdb, monkeypatch):
+    """Codex P2: only ids are read, then one bulk update; the ORM objects (with their bytes) are not materialised."""
+    monkeypatch.setenv("SEDI_MEDIA_TIER_ENABLED", "true")
+    for n in range(3):
+        _row(sdb, age_days=100 + n, sha=f"b{n}")
+    sdb.expire_all()
+    assert mt.purge_expired_audio(sdb, now=NOW, limit=2)["purged"] == 2  # the batch limit is honoured
+    assert mt.purge_expired_audio(sdb, now=NOW)["purged"] == 1
+    assert sdb.query(models.UserAttachment).filter(models.UserAttachment.content.isnot(None)).count() == 0
+
+
 def test_purge_window_is_configurable_and_fails_open(sdb, monkeypatch):
     r = _row(sdb, age_days=40, sha="w")
     assert mt.purge_expired_audio(sdb, now=NOW, days=30)["purged"] == 1

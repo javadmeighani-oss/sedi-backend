@@ -7,6 +7,7 @@ requests
 passlib
 bcrypt
 python-jose
+cryptography
 PyJWT==2.11.0
 apscheduler
 sqlalchemy

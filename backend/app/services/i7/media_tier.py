@@ -141,8 +141,10 @@ def purge_expired_audio(db: Session, now: Optional[datetime] = None, days: Optio
     cutoff = (now or _utcnow()) - timedelta(days=days if days is not None else audio_retention_days())
     purged = 0
     try:
-        rows = (
-            db.query(models.UserAttachment)
+        # ids only, then one bulk UPDATE: deleting bytes never has to load the (large) recordings into memory
+        ids = [
+            int(i)
+            for (i,) in db.query(models.UserAttachment.id)
             .filter(
                 models.UserAttachment.kind == "audio",
                 models.UserAttachment.content.isnot(None),
@@ -150,11 +152,13 @@ def purge_expired_audio(db: Session, now: Optional[datetime] = None, days: Optio
             )
             .limit(max(1, limit))
             .all()
-        )
-        for r in rows:
-            r.content = None
-            purged += 1
-        if purged:
+        ]
+        if ids:
+            purged = (
+                db.query(models.UserAttachment)
+                .filter(models.UserAttachment.id.in_(ids))
+                .update({models.UserAttachment.content: None}, synchronize_session=False)
+            )
             db.commit()
     except Exception:  # noqa: BLE001
         db.rollback()
