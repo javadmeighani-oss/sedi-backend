@@ -155,6 +155,8 @@ def get_chat_history(
     sorted_keys = sorted(buckets.keys(), reverse=True)
     paginated_keys = sorted_keys[offset : offset + limit]
 
+    from backend.app.services.i7.governed_raw import voice_of_turn
+
     items = []
     for key in paginated_keys:
         turns = [
@@ -164,6 +166,7 @@ def get_chat_history(
                 user_message=m.user_message or "",
                 sedi_response=m.sedi_response,
                 language=m.language or "en",
+                voice=voice_of_turn(m),
             )
             for m in buckets[key]
         ]

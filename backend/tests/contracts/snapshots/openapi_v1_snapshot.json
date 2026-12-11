@@ -3558,6 +3558,18 @@
           "user_message": {
             "title": "User Message",
             "type": "string"
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice"
           }
         },
         "required": [
