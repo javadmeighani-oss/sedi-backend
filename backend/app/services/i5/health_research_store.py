@@ -86,8 +86,27 @@ def _source_profile(db: Any, host: str) -> models.GovernedSourceProfile:
     return ensure_gsp(db, canonical_key=f"{SOURCE_KEY_PREFIX}{host}", locator=f"https://{host}/")
 
 
-def store_findings(db: Any, topic: str, language: str, results: Sequence[dict], lane: str = "health") -> int:
-    """Store the validated findings of one search as candidates. Returns how many NEW units were written (0 when off / capped / failed)."""
+def requester_ref(user_id: Any) -> str:
+    """R-180: WHO asked, as a pseudonymous reference («u-» + 12 hex of an HMAC-SHA256 keyed with a deployment secret). The raw user id and the user's name never
+    enter the shared library. Codex P2, PR 302: with NO secret available the reference is EMPTY (no attribution) - never a public-constant hash of the id."""
+    try:
+        if user_id in (None, "", 0):
+            return ""
+        import hmac
+
+        secret = os.getenv("SEDI_LIBRARY_REF_SALT", "")
+        if not secret:
+            from backend.app.core.security import SECRET_KEY as secret  # the server's existing signing secret: nothing new to configure, never printed
+        if not secret:
+            return ""
+        return "u-" + hmac.new(str(secret).encode("utf-8"), f"sedi-library-ref-v1:{int(user_id)}".encode("utf-8"), hashlib.sha256).hexdigest()[:12]
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def store_findings(db: Any, topic: str, language: str, results: Sequence[dict], lane: str = "health", requested_by: Any = None, reason: str = "") -> int:
+    """Store the validated findings of one search as candidates. Returns how many NEW units were written (0 when off / capped / failed).
+    R-180: every kept unit records WHO asked (pseudonymous ``requested_by``) and WHY (a short fixed ``reason`` code, never the user's words) in its provenance."""
     try:
         if db is None or not enabled() or not topic or not results:
             return 0
@@ -150,6 +169,8 @@ def store_findings(db: Any, topic: str, language: str, results: Sequence[dict], 
                                 "observed_date": str(item.get("observed_date") or "")[:40],
                                 "tier": int(item.get("tier") or 2),
                                 "raw_retention": "DENIED",
+                                "requested_by": requester_ref(requested_by),
+                                "reason": str(reason or "")[:60],
                                 "needs": "two_independent_sources_and_review",
                             },
                             sort_keys=True,

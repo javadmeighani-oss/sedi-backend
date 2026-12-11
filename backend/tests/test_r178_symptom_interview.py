@@ -479,7 +479,7 @@ def test_the_pages_behind_a_web_based_interview_answer_are_kept_for_how_do_you_k
     kept = []
     w.packs = [{"name": "ZZQ 5", "generic": "", "form": "tablet"}]
     monkeypatch.setattr(ma, "remember_sources", lambda db, uid, name, urls: kept.append((name, tuple(urls))) or True)
-    monkeypatch.setattr(sd, "_web_facts", lambda db, ma_, generic, name, lang: SimpleNamespace(urls=("https://example.org/zzq",), food="", cautions=(), uses=()))
+    monkeypatch.setattr(sd, "_web_facts", lambda db, ma_, generic, name, lang, user_id=None: SimpleNamespace(urls=("https://example.org/zzq",), food="", cautions=(), uses=()))
     assert say("I am sick and I take ZZQ 5", "en")
     say("I have a headache since morning", "en")
     say(NONE_FIRST["en"], "en")

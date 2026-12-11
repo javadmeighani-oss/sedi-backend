@@ -353,6 +353,26 @@
         "title": "ApplyAnswerUserRequest",
         "type": "object"
       },
+      "Body_ops_export_dataset_ops_ml_datasets_export_post": {
+        "properties": {
+          "sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sources"
+          }
+        },
+        "title": "Body_ops_export_dataset_ops_ml_datasets_export_post",
+        "type": "object"
+      },
       "Body_upload_attachment_memory_attachments_post": {
         "properties": {
           "file": {
@@ -19898,6 +19918,178 @@
           }
         },
         "summary": "Ops Config Sms",
+        "tags": [
+          "Ops"
+        ]
+      }
+    },
+    "/ops/ml/datasets": {
+      "get": {
+        "operationId": "ops_list_datasets_ops_ml_datasets_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-ADMIN-TOKEN",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ops List Datasets",
+        "tags": [
+          "Ops"
+        ]
+      }
+    },
+    "/ops/ml/datasets/export": {
+      "post": {
+        "description": "Admin-only: write one dataset snapshot (JSONL + manifest) on the server. Flag SEDI_GATE5_DATASET_EXPORT_ENABLED (default OFF).",
+        "operationId": "ops_export_dataset_ops_ml_datasets_export_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-ADMIN-TOKEN",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_ops_export_dataset_ops_ml_datasets_export_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ops Export Dataset",
+        "tags": [
+          "Ops"
+        ]
+      }
+    },
+    "/ops/ml/datasets/{dataset_id}/verify": {
+      "get": {
+        "operationId": "ops_verify_dataset_ops_ml_datasets__dataset_id__verify_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-ADMIN-TOKEN",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          },
+          {
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "title": "Dataset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ops Verify Dataset",
         "tags": [
           "Ops"
         ]

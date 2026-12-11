@@ -201,3 +201,26 @@ def test_real_database_accepts_exercise_lane_candidates(db):
     db.commit()
     rows = db.query(models.KnowledgeUnit).filter(models.KnowledgeUnit.domain == st.EXERCISE_DOMAIN).all()
     assert len(rows) == 1 and rows[0].runtime_eligibility == "REVIEW_REQUIRED"
+
+
+# ---- R-180: who asked and why, in the library's provenance --------------------------------------------------------------------------------------------
+def test_provenance_records_the_pseudonymous_requester_and_the_reason_code():
+    db = FakeDB()
+    st.store_findings(db, "diabetes", "fa", GOOD, requested_by=42, reason="explicit_search_request:health")
+    for p in db.rows[models.KnowledgeProvenance]:
+        data = json.loads(p.attribution_data)
+        assert data["reason"] == "explicit_search_request:health"
+        assert data["requested_by"] == st.requester_ref(42) and data["requested_by"].startswith("u-") and len(data["requested_by"]) == 14
+        assert '"user_id"' not in p.attribution_data and "name" not in data
+
+
+def test_the_requester_reference_is_stable_distinct_and_never_the_raw_id():
+    assert st.requester_ref(7) == st.requester_ref("7") != st.requester_ref(8) and st.requester_ref(None) == "" and st.requester_ref(0) == ""
+    assert "7" != st.requester_ref(7)[2:] and len(st.requester_ref(7)) == 14
+
+
+def test_a_missing_requester_leaves_empty_fields_not_an_error():
+    db = FakeDB()
+    assert st.store_findings(db, "diabetes", "en", GOOD) == 2
+    data = json.loads(db.rows[models.KnowledgeProvenance][0].attribution_data)
+    assert data["requested_by"] == "" and data["reason"] == ""

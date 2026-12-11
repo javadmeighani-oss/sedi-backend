@@ -42,6 +42,11 @@ def ml_log_decisions() -> bool:
     return _env_flag_enabled("SEDI_GATE5_ML_LOG_DECISIONS")
 
 
+def dataset_export_enabled() -> bool:
+    """R-181: allow the admin-only, consent-filtered dataset export (default OFF; turning it ON is a Tier-2 flag change)."""
+    return _env_flag_enabled("SEDI_GATE5_DATASET_EXPORT_ENABLED")
+
+
 def ml_flags_snapshot() -> dict[str, bool]:
     """Current ML flag states for ops diagnostics."""
     return {
@@ -51,4 +56,5 @@ def ml_flags_snapshot() -> dict[str, bool]:
         "SEDI_GATE5_ML_NOTIFICATION_ENABLED": ml_notification_enabled(),
         "SEDI_GATE5_ML_CHAT_CONTEXT_ENABLED": ml_chat_context_enabled(),
         "SEDI_GATE5_ML_LOG_DECISIONS": ml_log_decisions(),
+        "SEDI_GATE5_DATASET_EXPORT_ENABLED": dataset_export_enabled(),
     }

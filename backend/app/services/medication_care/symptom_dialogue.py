@@ -387,7 +387,7 @@ def conclude(db: Any, uid: int, state: dict, lang: str, today: Optional[date] = 
     kind = _form_kind(form)
     facts = None
     if entry is None:  # a medicine the library does not know: the searched facts give the cautions, exactly as before
-        facts = _web_facts(db, ma, generic, name, lang)
+        facts = _web_facts(db, ma, generic, name, lang, uid)
         if facts is not None and getattr(facts, "urls", None):  # Codex P2 round 3, PR 296: the pages behind the answer stay askable («how do you know?»)
             try:
                 ma.remember_sources(db, uid, name, tuple(facts.urls))
@@ -433,12 +433,12 @@ def _form_kind(form: str) -> str:
         return "unknown"
 
 
-def _web_facts(db: Any, ma: Any, generic: str, name: str, lang: str) -> Any:
+def _web_facts(db: Any, ma: Any, generic: str, name: str, lang: str, user_id: Any = None) -> Any:
     try:
         facts = ma.db_.lookup_facts(generic or name, lang, None) or (ma.db_.lookup_facts(name, lang, None) if generic else None)
         facts = ma.safe_facts(facts)
         if facts is not None:
-            ma._store_web_facts(db, generic, name, lang, facts)
+            ma._store_web_facts(db, generic, name, lang, facts, user_id, "symptom_interview")
         return facts
     except Exception:  # noqa: BLE001
         logger.info("symptom_dialogue_facts_skipped")

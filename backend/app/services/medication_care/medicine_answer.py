@@ -377,7 +377,7 @@ def facts_from_entry(entry: Any, category: str, lang: str, wanted: frozenset = f
                      food="with_food" if entry.with_food else "any", hosts=(), urls=(), two_source=False, on_date=date.today().isoformat())
 
 
-def _store_web_facts(db: Any, generic: str, name: str, lang: str, facts: Any) -> None:
+def _store_web_facts(db: Any, generic: str, name: str, lang: str, facts: Any, user_id: Any = None, reason: str = "") -> None:
     """R-177 step C / DEBT-R172-1 (R-153): what the web search found about a medicine is KEPT in the library as a CANDIDATE (never eligible until reviewed)."""
     try:
         from backend.app.services.i5 import health_research_store as store
@@ -394,7 +394,7 @@ def _store_web_facts(db: Any, generic: str, name: str, lang: str, facts: Any) ->
                 if not statement_passes_dose_gate(text):  # the same dose gate as the library lane: no amount / schedule / instruction is ever kept
                     continue
                 items.append({"fact": f"{kind}: {text}", "source_url": urls[0], "title": topic, "observed_date": getattr(facts, "on_date", ""), "tier": 2})
-        store.store_findings(db, topic, lang, items, lane="medicine")
+        store.store_findings(db, topic, lang, items, lane="medicine", requested_by=user_id, reason=reason)
     except Exception:  # noqa: BLE001 - optional enrichment; the answer must never break
         logger.info("medicine_answer_store_skipped")
 
@@ -423,7 +423,7 @@ def compose_sick(db: Any, user_id: int, name: str, generic: str, symptom: str, l
             logger.info("medicine_answer_facts_skipped")
         facts = safe_facts(facts)
         if facts is not None:
-            _store_web_facts(db, generic, name, lang, facts)
+            _store_web_facts(db, generic, name, lang, facts, user_id, "ill_wants_to_take")
         spoken = voice(facts, name, symptom, _user_context(db, user_id), lang, client)
         body = spoken or fallback(facts, name, category, lang, symptom)
     parts = [body["relation"], "\n".join(body["care"])]
