@@ -343,11 +343,18 @@ def build_snapshot(db: Any, sources: Optional[list] = None, *, now: Optional[dat
             continue
         try:
             count = 0
+            contributors: set = set()
             with _isolated(db), path.open("wb") as fh:  # DEBT-R181-9: a database error in one source never poisons the next one's transaction
                 for row in src.read(db, allowed if src.needs_consent else None):
                     line = json.dumps(row, ensure_ascii=False, sort_keys=True).encode("utf-8")
                     fh.write((cipher.encrypt(line) if cipher else line) + b"\n")
                     count += 1
+                    contributors.add(row.get("user"))
+            if src.needs_consent and count and len(contributors) < k:  # the k-threshold counts THIS source's own contributors, not all consented users
+                path.unlink(missing_ok=True)
+                entry.update(rows=0, file=None, sha256=None, status="withheld_k", k_min=k)
+                report.append(entry)
+                continue
             entry.update(rows=count, file=path.name, sha256=_sha256(path), status="ok")
         except Exception as exc:  # noqa: BLE001 - one source failing never stops the others
             logger.info("dataset_export_source_failed")

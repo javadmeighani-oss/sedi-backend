@@ -248,7 +248,7 @@ def test_a_short_unnamed_question_after_a_recent_pack_is_about_that_pack(w, lang
 
 def test_an_unnamed_similar_question_is_answered_for_the_recent_pack_too(w):
     w.packs = _pack("2026-12-11")
-    assert mq.display(mq.otc_knowledge.find("Ibuprofen", "GELOPAIN 400"), "fa") in say("داروی مشابه دارد؟")
+    assert mq.display(mq.otc_knowledge.find("Ibuprofen", "GELOPAIN 400"), "fa") in say("داروی مشابهش دارد؟")
 
 
 @pytest.mark.parametrize("pack_date, text", [
@@ -257,6 +257,8 @@ def test_an_unnamed_similar_question_is_answered_for_the_recent_pack_too(w):
     ("2026-12-10", "how do I take paracetamol 500 mg"),  # names another medicine
     ("2026-12-10", "how do I take it correctly when I also travel a lot and sleep very late at night"),  # a long sentence = another subject
     ("2026-12-10", "سلام"),
+    ("2026-12-10", "how do I take warfarin?"),  # Codex P1: a medicine the registry does not know is still a NAMED medicine, not «it»
+    ("2026-12-10", "نحوه مصرف وارفارین چطوره؟"),
     ("2026-12-12", "نحوه مصرفش چطوره؟"),  # a date in the future is not «recent»
 ])
 def test_unnamed_questions_that_are_not_about_the_recent_pack_go_to_the_normal_chat(w, pack_date, text):

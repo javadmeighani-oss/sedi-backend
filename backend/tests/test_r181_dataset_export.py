@@ -351,7 +351,11 @@ def test_user_level_sources_are_withheld_below_the_k_threshold(db, tmp_path, mon
     assert list(de.read_rows(m["dataset_id"], "notification_outcomes")) == []
     _opt_in(db, 3)
     m2 = de.build_snapshot(db, ["notification_outcomes"])
-    assert m2["sources"][0]["status"] == "ok"
+    assert m2["sources"][0]["status"] == "withheld_k"  # three consent, but only one of them contributed rows (Codex P2)
+    _notification(db, 2)
+    _notification(db, 3)
+    m3 = de.build_snapshot(db, ["notification_outcomes"])
+    assert m3["sources"][0]["status"] == "ok" and m3["sources"][0]["rows"] == 3
 
 
 def test_the_default_k_is_five(monkeypatch):
@@ -381,3 +385,13 @@ def test_a_model_can_only_name_a_verified_dataset_snapshot(db, tmp_path):
     f.write_bytes(f.read_bytes() + b"x\n")
     with pytest.raises(reg.MlRegistryError):
         reg.create_model(_DB(), training_dataset=m["dataset_id"], **ok)
+
+
+def test_the_k_threshold_counts_each_sources_own_contributors(db, monkeypatch):
+    for uid in range(1, 6):  # five users consent, but only ONE has notification feedback
+        _opt_in(db, uid)
+    _notification(db, 1)
+    monkeypatch.setenv("SEDI_DATASET_K_MIN", "5")
+    m = de.build_snapshot(db)
+    src = {s["source"]: s for s in m["sources"]}
+    assert src["notification_outcomes"]["status"] == "withheld_k" and src["notification_outcomes"]["rows"] == 0 and src["notification_outcomes"]["file"] is None

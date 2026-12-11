@@ -402,11 +402,15 @@ RECENT_DAYS = 2
 RECENT_MAX_WORDS = 8
 
 
+# «it / its / this» in the three languages: only a question that REFERS to the pack (instead of naming something) is about the pack just shown.
+_ANAPHORA = _rx(r"(?:مصرف|مضرات|عوارض|عارضه|دوز|مشابه|اثر|اثرات|فایده|خواص|ساعت|زمان|قیمت|نحوه|طریقه)ش(?!\w)", r"(?:^|\s)(?:این|آن|اون|همین)(?:\s|$)", r"\b(?:it|its|this|that|them|these)\b", r"\w+ها(?!\w)", r"هذا|هذه|هذي")
+
+
 def _recent_pack(db: Any, uid: int, text: str, known: list) -> Optional[dict]:
     """A SHORT question that names no medicine, asked within two days of the newest pack being shown, is about that pack. Anything that names another
     registry medicine, is long (a different subject), or follows an old pack is left to the normal conversation."""
     try:
-        if not known or len(text.split()) > RECENT_MAX_WORDS:
+        if not known or len(text.split()) > RECENT_MAX_WORDS or not _ANAPHORA.search(text):
             return None
         newest = known[0]
         shown = date.fromisoformat(str(newest.get("date") or ""))
