@@ -259,8 +259,11 @@ def link_turn(db: Session, user_id: int, attachment_id: int, message: Optional[s
     """The chat turn the user just sent from this voice message keeps a pointer to it (``provenance_json["voice"]``), so a reloaded history can
     show the player. Matches the newest turn of this user in the last 30 minutes whose text equals ``message`` (default: the transcript).
     Additive, fail-open: {"linked": False} when nothing matches; chat itself never depends on it."""
+    from backend.app.services.i6.consent_service import PERM_WRITE
     from backend.app.services.i7.governed_raw import _load_provenance
 
+    if not _has(db, user_id, PERM_WRITE):  # Codex P2: this writes into durable memory, so it needs the same consent as every other memory write
+        raise AttachmentError("MEMORY_WRITE_NOT_GRANTED", 403)
     row = _owned(db, user_id, attachment_id)
     if row.kind != "audio" or not row.summary:
         raise AttachmentError("NOT_A_VOICE_WITH_TEXT", 409)

@@ -124,6 +124,18 @@ def test_link_turn_marks_the_matching_turn_and_history_can_read_it(sdb):
     assert json.loads(t.provenance_json)["voice"] == {"attachment_id": r.id}
 
 
+def test_link_turn_needs_memory_write_consent_and_writes_nothing_without_it(sdb, monkeypatch):
+    """Codex P2: after the user withdraws memory consent no new pointer is written into durable memory."""
+    r = _clip(sdb, text="سلام")
+    t = _turn(sdb, text="سلام")
+    monkeypatch.setattr(att, "_has", lambda db, uid, perm: False)
+    with pytest.raises(att.AttachmentError) as e:
+        att.link_turn(sdb, 1, r.id)
+    assert e.value.http == 403 and e.value.code == "MEMORY_WRITE_NOT_GRANTED"
+    sdb.refresh(t)
+    assert t.provenance_json is None and voice_of_turn(t) is None
+
+
 def test_link_turn_keeps_existing_provenance_and_accepts_an_edited_message(sdb):
     r = _clip(sdb, text="متن اولیه")
     t = _turn(sdb, text="متن ویرایش‌شده")
