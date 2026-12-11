@@ -27,25 +27,43 @@ def _topic(name: Any) -> str:
     return " ".join(am.norm(name).split())[:60]
 
 
-def open(db: Any, user_id: Optional[int], flagged: list[dict], lang: str = "fa", today: Optional[date] = None) -> bool:  # noqa: A001 - the module's verb
-    """Record each out-of-range value as a lab episode and open the one «why» question (the I6 draft the chat reads the next reply from). False = nothing opened."""
+def _test_day(doc_date: Any, today: Optional[date]) -> date:
+    """The day of the TEST (the date printed on the sheet), never the day the sheet is opened; a missing / future date falls back to ``today``."""
+    now = today or date.today()
+    try:
+        day = date.fromisoformat(str(doc_date or "")[:10])
+        return day if day <= now else now
+    except ValueError:
+        return now
+
+
+def open(db: Any, user_id: Optional[int], flagged: list[dict], lang: str = "fa", today: Optional[date] = None, doc_date: Any = "", doc_id: Any = None) -> bool:  # noqa: A001 - the module's verb
+    """Record each out-of-range value as ONE lab episode of this document (test date + document id) and open the one «why» question. False = no question now:
+    nothing flagged, no memory, the question was already answered, or another question of the user is open (never overwritten by merely opening a sheet)."""
     try:
         if db is None or not user_id:
             return False
         rows = [f for f in flagged if isinstance(f, dict) and str(f.get("name") or "").strip()][:MAX_TESTS]
         if not rows:
             return False
+        doc = str(doc_id) if doc_id else ""
+        day = _test_day(doc_date, today)
+        if doc and any(e.get("c") or e.get("b") for e in he.doc_episodes(db, int(user_id), "lab", doc)):
+            return False  # answered once; a sheet opened again does not ask again
+        from backend.app.services.medication_care import pack_purpose as pk
+
+        running = pk._read_draft(db, int(user_id))
+        if running and running.get("step") not in ("lab_why", "status", "detail"):
+            return False  # another conversation is open (a medicine interview, a reminder question ...): opening a document never takes it over
         names = []
         for f in rows:
             name = str(f["name"]).strip()
             value = " ".join(f"{f.get('value', '')} {f.get('unit') or ''} {f.get('flag') or ''}".split())
-            if he.record(db, int(user_id), "lab", _topic(name), today=today, v=value):
+            if he.record(db, int(user_id), "lab", _topic(name), today=day, doc=doc, v=value):
                 names.append(name)
         if not names:
             return False
-        from backend.app.services.medication_care import pack_purpose as pk
-
-        pk._write_draft(db, int(user_id), {"step": "lab_why", "tests": names})
+        pk._write_draft(db, int(user_id), {"step": "lab_why", "tests": names, "date": day.isoformat(), "doc": doc})
         return True
     except Exception:  # noqa: BLE001 - consent denied / no memory: the card simply has no extra question
         logger.info("lab_why_open_failed")
@@ -72,10 +90,11 @@ def answer(db: Any, user_id: int, draft: dict, text: str, lang: str, today: Opti
             return None
         cause = "" if before and words <= 4 else " ".join(text.split())[:80]
         unknown = bool(sd._UNKNOWN.search(am.norm(text)))
-        day = today or date.today()
+        day = _test_day(draft.get("date"), today)  # the episode of THIS test, whatever day the reply comes
+        doc = str(draft.get("doc") or "")
         persisting = before == "yes"
         for name in names:
-            he.record(db, user_id, "lab", _topic(name), today=day, b=before, c=("" if unknown else cause),
+            he.record(db, user_id, "lab", _topic(name), today=day, doc=doc, b=before, c=("" if unknown else cause),
                       line=sedi_copy.t("episode.lab.line", lang, date=day.isoformat(), name=name, value=_value_of(db, user_id, name),
                                        before=sedi_copy.t(f"episode.before.{before}", lang) if before in ("yes", "first") else sedi_copy.t("episode.unknown", lang),
                                        cause=cause if cause and not unknown else sedi_copy.t("episode.unknown", lang)))

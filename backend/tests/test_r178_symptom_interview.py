@@ -347,3 +347,69 @@ def test_the_finished_answer_is_compact_not_a_wall(w):
     open_interview(w, "fa", "headache")
     r = say("نه، علامت دیگری ندارم و اولین بار است")
     assert len(r.split("\n\n")) <= 6
+
+
+# ---- Codex round 1 (PR 296) -------------------------------------------------------------------------------------------------------------------------------------
+def test_a_sign_named_later_joins_the_first_ones_and_can_change_the_picture(w):
+    w.packs = [{"name": "Panadol", "generic": "Paracetamol", "form": "500 mg tablet"}]
+    say("I am sick and I take Panadol", "en")
+    say("I have a sore throat and a cough", "en")  # not alarm signs for a cold: the history is asked
+    assert w.draft["step"] == "sick_q"
+    r = say("First time, and I have a fever too", "en")
+    assert sedi_copy.t("medpack.ic.illness.cold", "en") in r
+    assert {"throat", "cough", "fever"} <= set(w.log[-1]["a"].split(","))
+
+
+def test_a_medicine_that_is_not_for_this_complaint_says_so_at_once_and_never_claims_the_cold_link(w):
+    w.packs = [{"name": "Zyrtec", "generic": "Cetirizine", "form": "10 mg tablet"}]
+    say("مریض شده‌ام و Zyrtec می‌خورم")
+    r = say("سردرد دارم")
+    assert "انتخاب اول نیست" in r and sedi_copy.t("medpack.iq.also_cold", "fa", name="Zyrtec") not in r
+    done = say(NONE_FIRST["fa"])
+    assert "انتخاب اول نیست" not in done and sedi_copy.t("medpack.care.headache", "fa") in done  # said once, not repeated
+
+
+def test_a_mismatch_is_also_said_when_the_user_gives_everything_in_one_message(w):
+    w.packs = [{"name": "Zyrtec", "generic": "Cetirizine", "form": "10 mg tablet"}]
+    say("مریض شده‌ام و Zyrtec می‌خورم")
+    r = say("سردرد دارم، تب و لرز هم دارم")
+    assert "انتخاب اول نیست" in r and sedi_copy.t("medpack.ic.illness.headache", "fa") in r
+
+
+def test_a_painkiller_keeps_the_cold_flu_link(w):
+    r = open_interview(w, "fa", "headache")
+    assert sedi_copy.t("medpack.iq.also_cold", "fa", name="GELOPAIN 400") in r and "انتخاب اول نیست" not in r
+
+
+def test_one_lab_sheet_opened_on_two_days_is_one_test_not_a_persisting_pattern(w):
+    doc = {"doc_date": "2026-11-20", "doc_id": 77}
+    assert lab_why.open(_DB(), 1, FLAGGED, "fa", today=TODAY, **doc)
+    w.draft.clear()
+    assert lab_why.open(_DB(), 1, FLAGGED, "fa", today=TODAY + timedelta(days=1), **doc)  # the same sheet, a day later
+    assert len(w.log) == 2 and {e["d"] for e in w.log} == {"2026-11-20"}  # LDL + Ferritin once each, dated by the TEST
+    assert he.signals(w.log, "lab", "ldl", TODAY + timedelta(days=1)) == []
+
+
+def test_the_reply_after_midnight_updates_the_same_episode(w):
+    lab_why.open(_DB(), 1, FLAGGED, "fa", today=TODAY, doc_date="2026-11-20", doc_id=77)
+    lab_why.answer(_DB(), 1, dict(w.draft), "قبل از آزمایش خیلی چرب خوردم و اولین بار است", "fa", today=TODAY + timedelta(days=1))
+    assert len(w.log) == 2 and all(e["d"] == "2026-11-20" and e["b"] == "first" for e in w.log)
+
+
+def test_an_answered_sheet_does_not_ask_again_and_opening_a_sheet_never_takes_over_another_question(w):
+    lab_why.open(_DB(), 1, FLAGGED, "fa", today=TODAY, doc_date="2026-11-20", doc_id=77)
+    lab_why.answer(_DB(), 1, dict(w.draft), "قبلاً هم بالا بود", "fa", today=TODAY)
+    assert lab_why.open(_DB(), 1, FLAGGED, "fa", today=TODAY, doc_date="2026-11-20", doc_id=77) is False  # answered
+    w.draft.update(step="sick_q", name="GELOPAIN 400")
+    assert lab_why.open(_DB(), 1, FLAGGED, "fa", today=TODAY, doc_date="2026-12-01", doc_id=78) is False and w.draft["step"] == "sick_q"
+
+
+def test_reading_the_same_sheet_again_does_not_rewrite_the_log(w, monkeypatch):
+    lab_why.open(_DB(), 1, FLAGGED, "fa", today=TODAY, doc_date="2026-11-20", doc_id=77)
+    from backend.app.services.i6 import memory_writes as mw
+
+    writes = []
+    monkeypatch.setattr(mw, "write_fact", lambda *a, **k: writes.append(a[3]))
+    w.draft.clear()
+    lab_why.open(_DB(), 1, FLAGGED, "fa", today=TODAY + timedelta(days=3), doc_date="2026-11-20", doc_id=77)
+    assert "episode_log" not in writes

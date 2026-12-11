@@ -257,7 +257,7 @@ def analyse(db: Session, user_id: int, parsed: dict[str, Any], *, attachment_id:
             try:
                 from backend.app.services.i7 import lab_why  # R-178 am.1: each out-of-range value becomes a dated episode + ONE question about the why (food / sleep / medicines / before)
 
-                if lab_why.open(db, user_id, flagged, lang):
+                if lab_why.open(db, user_id, flagged, lang, doc_date=parsed.get("date"), doc_id=attachment_id):
                     lines.append(t("doc.analysis.lab.ask_why", lang))
                     note_lines.append(lines[-1])
             except Exception:  # noqa: BLE001

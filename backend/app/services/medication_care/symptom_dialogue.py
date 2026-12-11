@@ -228,12 +228,30 @@ class Turn:
     done: bool = False
 
 
-def _intro(entry: Any, name: str, category: str, lang: str, direct: bool, memory_n: int) -> str:
+def _fits(entry: Any, category: str, text: str) -> bool:
+    """The reviewed entry's suitability for THIS complaint (Codex P1, PR 296): the same check the one-shot answer made, sub-symptoms included."""
+    if entry is None:
+        return True
+    try:
+        from backend.app.services.medication_care import medicine_answer as ma
+
+        return bool(entry.fits(category, ma.sub_symptoms(category, text)))
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _nofit(entry: Any, name: str, category: str, lang: str) -> str:
+    return _t("medpack.kb.nofit", lang, name=name, what=entry.text("what", lang), symptom=_t(f"medpack.symptom.{category}", lang))
+
+
+def _intro(entry: Any, name: str, category: str, lang: str, direct: bool, memory_n: int, fit: bool = True) -> str:
     out = []
     if direct:
         out.append(_t("medpack.iq.sorry", lang))
-    if entry is not None and "cold" in getattr(entry, "suits", ()) and category in ("headache", "muscle", "general", "tooth"):
-        out.append(_t("medpack.iq.also_cold", lang, name=name))  # the link Javad asked for: the medicine is also a cold / flu medicine, so the complaint needs sorting
+    if entry is not None and not fit:
+        out.append(_nofit(entry, name, category, lang))  # the medicine is usually not the first choice for this complaint: said at once, never hidden
+    elif entry is not None and "fever" in (getattr(entry, "subs", None) or {}).get("cold", ()) and category in ("headache", "muscle", "general", "tooth"):
+        out.append(_t("medpack.iq.also_cold", lang, name=name))  # the link Javad asked for: a pain / fever reliever is also a cold / flu medicine, so the complaint needs sorting
     if memory_n:
         out.append(_t("medpack.iq.known_before", lang, n=_n(memory_n, lang), topic=_topic(category, lang)))
     return " ".join(p for p in out if p)
@@ -265,7 +283,7 @@ def begin(db: Any, uid: int, draft: dict, text: str, lang: str, *, direct: bool)
     memory_n = he.known_before(db, uid, "symptom", category)
     if memory_n:
         answers.setdefault("before", "yes")  # memory already answers «has it happened before» - never asked again (R-170)
-    state = {"cat": category, "answers": answers, "asked": [], "tries": {}, "name": name, "generic": str(draft.get("generic") or ""), "form": str(draft.get("form") or ""), "mem_n": memory_n}
+    state = {"cat": category, "answers": answers, "asked": [], "tries": {}, "name": name, "generic": str(draft.get("generic") or ""), "form": str(draft.get("form") or ""), "mem_n": memory_n, "said": " ".join(text.split())[:200]}
     ask, enough = plan(answers, state["tries"], category)
     if enough:
         return conclude(db, uid, state, lang)
@@ -273,7 +291,9 @@ def begin(db: Any, uid: int, draft: dict, text: str, lang: str, *, direct: bool)
         state["tries"][slot] = state["tries"].get(slot, 0) + 1
     state["asked"] = ask
     entry = _entry(state["generic"], name, state["form"])
-    head = _intro(entry, name, category, lang, direct, memory_n)
+    fit = _fits(entry, category, text)
+    state["nofit_said"] = entry is not None and not fit
+    head = _intro(entry, name, category, lang, direct, memory_n, fit)
     return Turn(text="\n\n".join(p for p in (head, question(ask, category, lang)) if p), state=state)
 
 
@@ -285,7 +305,8 @@ def step(db: Any, uid: int, state: dict, text: str, lang: str) -> Optional[Turn]
     for key, value in found.items():
         if key not in answers or answers[key] in ("", None):
             answers[key] = value
-    if "signs" in found and answers.get("associated") != "yes":
+    if "signs" in found:  # Codex P1, PR 296: a sign named LATER joins the ones named first (the first ones may not be alarm signs)
+        answers["signs"] = sorted(set(answers.get("signs") or []) | set(found["signs"]))
         answers["associated"] = "yes"
     before_filled = len(answers)
     _bind(answers, list(state.get("asked") or []), text, found)
@@ -344,6 +365,9 @@ def conclude(db: Any, uid: int, state: dict, lang: str, today: Optional[date] = 
     cause = str(answers.get("cause") or "")
     if cause and cause != "unknown":
         head.append(_t("medpack.ic.cause_noted", lang, cause=cause))
+    entry = _entry(generic, name, form)
+    if entry is not None and not state.get("nofit_said") and not _fits(entry, category, str(state.get("said") or "")):
+        head.insert(0, _nofit(entry, name, category, lang))
     parts = [" ".join(head)]
     for key, data in sigs:
         if key == "recurring":
@@ -351,7 +375,6 @@ def conclude(db: Any, uid: int, state: dict, lang: str, today: Optional[date] = 
         elif key == "prolonged":
             parts.append(_t("medpack.ic.sig.prolonged", lang, days=_n(int(data["days"]), lang)))
     parts.append(_t(f"medpack.care.{category}", lang))
-    entry = _entry(generic, name, form)
     kind = _form_kind(form)
     facts = None
     if entry is None:  # a medicine the library does not know: the searched facts give the cautions, exactly as before

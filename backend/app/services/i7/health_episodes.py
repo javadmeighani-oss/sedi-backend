@@ -22,7 +22,7 @@ RECUR_DAYS, RECUR_COUNT = 14, 3  # three of the same complaint within two weeks
 MONTH_DAYS, MONTH_COUNT = 30, 4  # or four within a month
 PROLONGED_DAYS = 3  # reported «not better» and still open this many days later
 KINDS = ("symptom", "lab")
-_FIELDS = ("on", "a", "b", "c", "s", "h", "o", "m", "v")  # onset, associated signs, before, cause, severity, hypothesis, outcome, medicine, value
+_FIELDS = ("on", "a", "b", "c", "s", "h", "o", "m", "v", "i")  # onset, associated signs, before, cause, severity, hypothesis, outcome, medicine, value, document id
 
 
 def _today() -> date:
@@ -74,9 +74,10 @@ def known_before(db: Any, user_id: int, kind: str, topic: str, days: int = 90, t
     return len(seen)
 
 
-def record(db: Any, user_id: int, kind: str, topic: str, *, line: str = "", today: Optional[date] = None, **fields: Any) -> bool:
-    """Add the episode (the same kind + topic on the same day is UPDATED, never duplicated). ``line`` = the readable sentence for ``symptom_episodes``.
-    Consent-gated and fail-open: False when nothing could be stored."""
+def record(db: Any, user_id: int, kind: str, topic: str, *, line: str = "", today: Optional[date] = None, doc: str = "", **fields: Any) -> bool:
+    """Add the episode. The SAME observation is updated, never duplicated: the same kind + topic on the same day, or - for a document - the same document id
+    whatever day it is read again (Codex P1, PR 296: opening one lab sheet on two days is ONE test). ``line`` = the readable sentence for ``symptom_episodes``.
+    Nothing is written when nothing changed. Consent-gated and fail-open: False when nothing could be stored."""
     try:
         if db is None or not user_id or kind not in KINDS or not (topic or "").strip():
             return False
@@ -85,21 +86,35 @@ def record(db: Any, user_id: int, kind: str, topic: str, *, line: str = "", toda
         now = (today or _today()).isoformat()
         topic = " ".join(topic.split())[:60]
         rows = _load(db, user_id)
-        mine = next((e for e in rows if e.get("d") == now and _same(e, kind, topic)), None)
+        doc = str(doc or "")[:40]
+        if doc:
+            mine = next((e for e in rows if _same(e, kind, topic) and e.get("i") == doc), None)
+        else:
+            mine = next((e for e in rows if e.get("d") == now and _same(e, kind, topic)), None)
+        changed = mine is None
         if mine is None:
             mine = {"d": now, "k": kind, "t": topic}
+            if doc:
+                mine["i"] = doc
             rows.append(mine)
         for key, value in fields.items():
-            if key in _FIELDS and value not in (None, ""):
+            if key in _FIELDS and value not in (None, "") and mine.get(key) != str(value)[:80]:
                 mine[key] = str(value)[:80]
-        rows = sorted(rows, key=lambda e: str(e.get("d")))[-MAX_EPISODES:]
-        write_fact(db, int(user_id), LOG_DOMAIN, LOG_KEY, rows, source="chat", sensitivity_class="high", commit=True)
+                changed = True
+        if changed:
+            rows = sorted(rows, key=lambda e: str(e.get("d")))[-MAX_EPISODES:]
+            write_fact(db, int(user_id), LOG_DOMAIN, LOG_KEY, rows, source="chat", sensitivity_class="high", commit=True)
         if line:
             _readable(db, int(user_id), line)
         return True
     except Exception:  # noqa: BLE001 - ConsentDenied, no table, anything: the conversation goes on
         logger.info("health_episodes_write_failed")
         return False
+
+
+def doc_episodes(db: Any, user_id: int, kind: str, doc: str) -> list[dict]:
+    """The episodes recorded from ONE document (empty without an id)."""
+    return [e for e in _load(db, user_id) if doc and e.get("k") == kind and e.get("i") == str(doc)[:40]]
 
 
 def _readable(db: Any, user_id: int, line: str) -> None:
