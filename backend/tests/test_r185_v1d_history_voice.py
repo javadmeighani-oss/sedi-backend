@@ -25,3 +25,28 @@ def test_a_typed_turn_has_no_voice_key_and_the_shape_is_unchanged():
     assert "voice" not in out
     assert set(out) == {"id", "time", "created_at", "user_message", "sedi_response"}
     assert "voice" not in _turn_dict(_row({"links": []}), ZoneInfo("Asia/Tehran"))
+
+
+# --- the real GET /memory/history route (Codex P2): DB fixtures, run in CI ---
+from datetime import timezone  # noqa: E402
+
+from backend.app.core.security import create_access_token  # noqa: E402
+
+
+def test_history_route_carries_voice_for_voice_turns_only(client, db):
+    u = models.User(name="VoiceHist", secret_key="test", preferred_language="fa")
+    db.add(u)
+    db.commit()
+    db.refresh(u)
+    now = datetime.now(timezone.utc)
+    db.add(models.Memory(user_id=u.id, user_message="صوتی", sedi_response="پاسخ", language="fa", created_at=now,
+                         provenance_json=json.dumps({"voice": {"attachment_id": 77}})))
+    db.add(models.Memory(user_id=u.id, user_message="تایپی", sedi_response="پاسخ دو", language="fa", created_at=now))
+    db.commit()
+    token = create_access_token({"user_id": u.id})
+    resp = client.get("/memory/history?group=daily", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200
+    turns = [t for g in resp.json()["items"] for t in g["turns"]]
+    by_text = {t["user_message"]: t for t in turns}
+    assert by_text["صوتی"]["voice"] == {"attachment_id": 77}
+    assert by_text["تایپی"].get("voice") is None

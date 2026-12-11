@@ -13,6 +13,8 @@ class HistoryTurnItem(BaseModel):
     user_message: str
     sedi_response: Optional[str] = None
     language: Optional[str] = "en"
+    # R-185 V1d (additive): the voice message this turn came from, ``{"attachment_id": n}``; None when the turn was typed.
+    voice: Optional[dict] = None
 
 
 class HistoryGroupItem(BaseModel):
