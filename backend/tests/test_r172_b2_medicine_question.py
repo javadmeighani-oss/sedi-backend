@@ -206,3 +206,21 @@ def test_once_a_day_is_the_daily_schedule_not_a_one_off(w, monkeypatch, answer):
     w.draft = {"step": "take", "name": "GELOPAIN 400"}
     say(answer)
     assert created
+
+
+# ---- Codex round 2, PR 301 ---------------------------------------------------------------------------------------------------------------------------
+def test_in_the_purpose_step_a_question_naming_another_medicine_is_not_answered_from_the_open_pack(w):
+    w.draft = {"step": "purpose", "name": "GELOPAIN 400", "generic": "Ibuprofen", "form": "400 mg tablet"}
+    assert say("how do I take paracetamol 500 mg tablets", "en") is None
+
+
+def test_in_the_purpose_step_a_question_naming_another_known_pack_is_answered_for_that_pack(w):
+    w.packs = [{"name": "GELOPAIN 400", "generic": "Ibuprofen", "form": "400 mg tablet"}, {"name": "PANADOL", "generic": "Paracetamol", "form": "500 mg tablet"}]
+    w.draft = {"step": "purpose", "name": "GELOPAIN 400", "generic": "Ibuprofen", "form": "400 mg tablet"}
+    r = say("how do I take PANADOL", "en")
+    assert "PANADOL" in r and "GELOPAIN" not in r
+
+
+def test_in_the_purpose_step_an_unnamed_question_is_about_the_open_pack(w):
+    w.draft = {"step": "purpose", "name": "GELOPAIN 400", "generic": "Ibuprofen", "form": "400 mg tablet"}
+    assert "GELOPAIN 400" in say("what are the side effects", "en")

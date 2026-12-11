@@ -388,6 +388,15 @@ def _status_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Opti
     return sedi_copy.t("medpack.status.worse", lang)
 
 
+def _names_other_medicine(text: str, pack: dict) -> bool:
+    """The sentence names a registry medicine that is not the open pack's own (so the open pack must not answer it)."""
+    from backend.app.services.medication_care import otc_knowledge
+
+    own = otc_knowledge.find(pack.get("generic"), pack.get("name"))
+    hits = otc_knowledge._entries_in(am.norm(text))
+    return bool(hits) and (own is None or any(h.key != own.key for h in hits))
+
+
 def _question(db: Any, uid: int, pack: dict, text: str, purpose: str, lang: str) -> Optional[str]:
     from backend.app.services.medication_care import medicine_question as mq
 
@@ -438,7 +447,13 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
                 if purpose == "other":
                     return sedi_copy.t("medpack.other", lang, name=pack["name"])
                 if purpose in ("ask_more", "similar"):
-                    return _question(db, uid, pack, msg, purpose, lang)  # B2: usage / harms / similar, on the user's own question
+                    # B2: usage / harms / similar, on the user's own question. Codex P1, PR 301: a question that NAMES another medicine is not about the open pack
+                    named = find_pack(msg, packs(db, uid) + [pack])
+                    if named is not None and named is not pack:
+                        return _question(db, uid, named, msg, purpose, lang)
+                    if named is None and _names_other_medicine(msg, pack):
+                        return None
+                    return _question(db, uid, pack, msg, purpose, lang)
                 return None  # info / pharmacy / anything else: the normal conversation answers it
             if step == "take":
                 return _take_answer(db, uid, draft, msg, lang)
