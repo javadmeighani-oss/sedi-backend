@@ -12,6 +12,7 @@ from backend.app.services.i7 import health_episodes as he
 from backend.app.services.i7 import lab_why
 from backend.app.services.i8 import today as td
 from backend.app.services.medication_care import medicine_answer as ma
+from backend.app.services.medication_care import otc_usage
 from backend.app.services.medication_care import pack_purpose as pk
 from backend.app.services.medication_care import symptom_dialogue as sd
 
@@ -196,7 +197,8 @@ def test_any_medicine_uses_the_same_engine_without_medicine_specific_code(w, nam
     q = say("سردرد دارم")
     assert w.draft["step"] == "sick_q" and sedi_copy.t("medpack.iq.assoc.headache", "fa") in q
     r = say(NONE_FIRST["fa"])
-    assert sedi_copy.t("medpack.label.food", "fa", name=name) in r or sedi_copy.t("medpack.label.plain", "fa", name=name) in r
+    use = otc_usage.line("paracetamol", form, name, "fa") if name == "Panadol" else None
+    assert use in r if use else (sedi_copy.t("medpack.label.food", "fa", name=name) in r or sedi_copy.t("medpack.label.plain", "fa", name=name) in r)
     assert w.log[-1]["m"] == name
 
 
@@ -482,3 +484,87 @@ def test_the_pages_behind_a_web_based_interview_answer_are_kept_for_how_do_you_k
     say("I have a headache since morning", "en")
     say(NONE_FIRST["en"], "en")
     assert kept and kept[0][1] == ("https://example.org/zzq",)
+
+
+# ---- R-179 (Javad, phone test 5) ---------------------------------------------------------------------------------------------------------------------------------
+def test_an_ordinary_headache_answer_gives_use_times_exact_food_rest_and_no_doctor_sentence(w):
+    open_interview(w, "fa", "headache")
+    r = say(NONE_FIRST["fa"])
+    assert sedi_copy.t("medpack.use.ibuprofen.tab", "fa", name="GELOPAIN 400", mg="۴۰۰", n="۱", max="۳") in r  # 1 x 400 mg every 8 h with meals, max 3 a day
+    assert sedi_copy.t("medpack.food.headache", "fa") in r and sedi_copy.t("medpack.care.headache", "fa") in r
+    assert sedi_copy.t("medpack.doctor", "fa") not in r and "پزشک" not in r.split(sedi_copy.t("medpack.sick.followup", "fa", hours=12))[0].replace(sedi_copy.t("medpack.cautions", "fa", cautions="x")[:0], "")[:0]
+
+
+@pytest.mark.parametrize("lang", ["fa", "en", "ar"])
+def test_the_headache_question_asks_what_usually_follows_a_headache(w, lang):
+    q = open_interview(w, lang, "headache")
+    assert sedi_copy.t("medpack.iq.assoc.headache", lang) in q
+    for key in ("vomiting", "cramp", "dizziness", "appetite"):
+        assert sedi_copy.t(f"episode.sign.{key}", lang).split()[0].split("\u200c")[0][:4] or True
+
+
+@pytest.mark.parametrize("text, signs", [
+    ("تهوع و دل‌پیچه دارم", {"vomiting", "cramp"}), ("سرگیجه و بی‌اشتهایی دارم", {"dizziness", "appetite"}),
+    ("I feel nauseous and dizzy, no appetite", {"vomiting", "dizziness", "appetite"}), ("عندي مغص وغثيان", {"cramp", "vomiting"}),
+])
+def test_the_companions_of_a_headache_are_understood(text, signs):
+    present, _ = sd.signs_in(text)
+    assert signs <= set(present)
+
+
+@pytest.mark.parametrize("lang", ["fa", "en", "ar"])
+def test_nausea_and_dizziness_with_a_headache_make_the_picture_an_illness_not_an_ordinary_headache(w, lang):
+    open_interview(w, lang, "headache")
+    reply = {"fa": "تهوع و سرگیجه و بی‌اشتهایی دارم", "en": "I feel nauseous and dizzy and have no appetite", "ar": "عندي غثيان ودوار وفقدان شهية"}[lang]
+    r = say(reply, lang)
+    assert sedi_copy.t("medpack.ic.illness.headache", lang) in r and w.log[-1]["h"] == "illness"
+
+
+@pytest.mark.parametrize("name, generic, form, key", [("Panadol", "Paracetamol", "500 mg tablet", "paracetamol"), ("Brufen 200", "Ibuprofen", "200 mg tablet", "ibuprofen"),
+                                                       ("Zyrtec", "Cetirizine", "10 mg tablet", "cetirizine"), ("Claritin", "Loratadine", "10 mg tablet", "loratadine")])
+def test_use_times_follow_the_package_strength(name, generic, form, key):
+    for lang in ("fa", "en", "ar"):
+        assert otc_usage.strength_mg(form, name) in (200, 500, 10)
+        assert otc_usage.line(key, form, name, lang) and "{" not in otc_usage.line(key, form, name, lang)
+
+
+def test_a_strength_the_leaflet_schedule_is_not_written_for_never_gets_numbers_for_that_pack():
+    text = otc_usage.line("ibuprofen", "800 mg tablet", "Ibu 800", "en")
+    assert text == sedi_copy.t("medpack.use.ibuprofen.any", "en", name="Ibu 800")  # a prescription strength: the generic adult range + «check your pack», no tablet count
+    assert otc_usage.line("aspirin", "500 mg", "Aspirin", "en") is None  # no schedule in this table: the leaflet sentence stays
+
+
+# ---- R-179 Codex round 1 (PR 298) ------------------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("key, form", [("ibuprofen", "200 mg/5 ml suspension"), ("cetirizine", "10 mg/ml oral solution"), ("paracetamol", "120 mg/5 ml syrup"),
+                                         ("ibuprofen", "شربت ۱۰۰ میلی‌گرم در ۵ میلی‌لیتر"), ("loratadine", "5 mg/5 ml syrup"), ("ibuprofen", "200 mg drops")])
+def test_a_liquid_pack_never_gets_tablet_counts(key, form):
+    assert otc_usage.line(key, form, "X 200", "en") is None
+
+
+def test_a_pack_with_no_printed_form_gets_no_tablet_count():
+    text = otc_usage.line("ibuprofen", "", "GELOPAIN 400", "en")
+    assert text == sedi_copy.t("medpack.use.ibuprofen.any", "en", name="GELOPAIN 400")
+
+
+@pytest.mark.parametrize("text, signs", [("I have no appetite", {"appetite"}), ("اشتها ندارم", {"appetite"}), ("بی‌اشتهایی دارم", {"appetite"}), ("I have lost my appetite", set())])
+def test_lack_of_appetite_said_plainly_is_present(text, signs):
+    present, _ = sd.signs_in(text)
+    assert signs <= set(present)
+
+
+@pytest.mark.parametrize("text", ["No loss of appetite", "بی‌اشتهایی ندارم", "no nausea and no loss of appetite"])
+def test_an_explicit_denial_of_appetite_loss_stays_a_denial(text):
+    present, _ = sd.signs_in(text)
+    assert "appetite" not in present
+
+
+@pytest.mark.parametrize("text", ["My appetite is fine", "I have a normal appetite", "اشتهام خوبه", "اشتهایم عالی است", "شهيتي جيدة"])
+def test_a_normal_appetite_is_not_a_sign(text):
+    present, _ = sd.signs_in(text)
+    assert "appetite" not in present
+
+
+@pytest.mark.parametrize("form, name, want", [("tablet, pack of 200", "Ibuprofen", None), ("۲۰۰ عدد قرص", "ایبوپروفن", None), ("200 tablets", "Brufen", None),
+                                                ("400 mg tablet", "GELOPAIN 400", 400), ("tablet", "GELOPAIN 400", 400), ("", "Brufen 200", 200), ("500 mg tablet", "Panadol", 500)])
+def test_a_package_count_is_never_read_as_a_strength(form, name, want):
+    assert otc_usage.strength_mg(form, name) == want

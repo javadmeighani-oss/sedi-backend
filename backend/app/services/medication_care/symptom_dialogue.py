@@ -21,6 +21,7 @@ from backend.app import sedi_copy
 from backend.app.services.i7 import health_episodes as he
 from backend.app.services.i8 import answer_meaning as am
 from backend.app.services.interview import symptom_interview as si
+from backend.app.services.medication_care import otc_usage
 
 logger = logging.getLogger(__name__)
 
@@ -37,11 +38,13 @@ _SIGNS = {
     "throat": r"گلو ?درد|گلوم|sore throat|\bthroat|الحلق|حلقي",
     "runny": r"آبریزش|سرما ?خورد|سرماخوردگی|زکام|\brunny|\bstuffy|congest|\bcold\b|\bflu\b|آنفلوانزا|رشح|سيلان|انسداد الانف",
     "cough": r"سرفه|\bcough|سعال",
-    "vomiting": r"استفراغ|بالا ?آوردم|تهوع|\bvomit|\bnause|throwing up|قيء|غثيان",
+    "vomiting": r"استفراغ|بالا ?آوردم|تهوع|حالت تهوع|\bvomit|\bnausea|\bnauseous|\bnauseated|\bthrowing up|و?قيء|و?غثيان",
     "diarrhea": r"اسهال|\bdiarrh|إسهال",
     "swelling": r"ورم|تورم|\bswell|\bswollen|انتفاخ",
     "bleeding": r"خونریزی|\bbleed|نزيف|خون (?:زیاد|بیشتر)",
     "dizziness": r"سرگیجه|گیجی|\bdizz|\blightheaded|دوخه|دوار",
+    "cramp": r"دل ?پیچه|دل ?پیچ|پیچ ?دل|\bcramp|\bcramps|و?مغص",  # R-179: typical companions of a headache that is part of a viral illness
+    "appetite": r"بی ?اشتهایی|بی ?اشتها|کم ?اشتها|اشتها ندارم|اشتهایی ندارم|اشتهام (?:کم|نیست|پایین)|\b(?:loss|lack) of appetite|\blost my appetite|\bpoor appetite|\breduced appetite|\bno appetite|\bnot hungry|و?فقدان الشهية|و?قلة الشهية|و?لا شهية|ليس لدي شهية",  # Codex P2, PR 298: only a LOSS of appetite, never a bare mention («my appetite is fine»)
 }
 def _bounded(pattern: str) -> str:
     """Whole words only (the Persian «ورم» must not match inside «بخورم»); the same rule the medicine answer uses for its symptom words."""
@@ -53,7 +56,7 @@ def _bounded(pattern: str) -> str:
 _SIGN_RX = {k: re.compile(_bounded(_f(v)), re.I) for k, v in _SIGNS.items()}
 # the signs that move a complaint from «ordinary» towards «an illness / something to have looked at»
 _ALARM = {
-    "headache": ("fever", "chills", "bodyache", "throat", "runny", "cough"),
+    "headache": ("vomiting", "cramp", "dizziness", "appetite", "fever", "chills", "bodyache", "throat", "runny", "cough"),  # R-179 (Javad): what usually follows a headache comes first
     "cold": ("fever", "chills", "bodyache"),
     "tooth": ("swelling", "fever"),
     "period": ("bleeding", "dizziness", "fever"),
@@ -78,6 +81,9 @@ _AFF_TOKENS = frozenset(_f(w) for w in ("دارم", "دارد", "هست", "هس�
 _NEG_LOCAL_AFTER = re.compile(_f(r"^\W*(?:\w+\W+){0,2}?(?:ندارم|ندارد|نداشتم|نیست|نبود|نمی ?کند|نمی ?کنه|نمی ?کنم|\bnone\b|\bno\b|\bnot\b|لا يوجد|ليس|ما عندي)"), re.I)
 
 
+_LACK = re.compile(_f(r"(?<!بی )(?<!بی)اشتها ندارم|(?<!بی )(?<!بی)اشتهایی ندارم|اشتهام (?:کم|نیست)|\bno appetite|\bnot hungry|ليس لدي شهية|لا شهية|لا أشتهي"), re.I)  # only a negation that IS the sign («no appetite»); «no LOSS of appetite» stays a denial (Codex P2, PR 298)
+
+
 def signs_in(text: str) -> tuple[list[str], list[str]]:
     """(present, denied) accompanying signs named in the text. Polarity is read per CLAUSE: «تب و علامت دیگری ندارم» / «no fever or cough» denies the whole list,
     «تب و لرز دارم و بدنم درد نمی‌کند» keeps fever and chills and denies the body aches (a clause with an affirmative verb is never denied as a whole)."""
@@ -94,7 +100,8 @@ def signs_in(text: str) -> tuple[list[str], list[str]]:
             before = clause[: m.start()][-40:] + " "
             after = clause[m.end():][:40]
             local = _NEG_BEFORE.search(before) or _NEG_LOCAL_AFTER.search(after)
-            target = denied if (deny_all or local) else present
+            lacking = key == "appetite" and _LACK.search(clause)  # «no appetite» / «اشتها ندارم» SAYS the appetite is gone: the negation is the sign itself
+            target = denied if ((deny_all or local) and not lacking) else present
             if key not in present and key not in denied:
                 target.append(key)
     return present, denied
@@ -376,7 +383,7 @@ def conclude(db: Any, uid: int, state: dict, lang: str, today: Optional[date] = 
             parts.append(_t("medpack.ic.sig.recurring", lang, n=_n(int(data["n"]), lang), days=_n(int(data["days"]), lang), topic=topic))
         elif key == "prolonged":
             parts.append(_t("medpack.ic.sig.prolonged", lang, days=_n(int(data["days"]), lang)))
-    parts.append(_t(f"medpack.care.{category}", lang))
+    parts.append(" ".join((_t(f"medpack.care.{category}", lang), _t(f"medpack.food.{category}", lang))))  # R-179: rest + care + exactly what to eat and how much
     kind = _form_kind(form)
     facts = None
     if entry is None:  # a medicine the library does not know: the searched facts give the cautions, exactly as before
@@ -387,14 +394,17 @@ def conclude(db: Any, uid: int, state: dict, lang: str, today: Optional[date] = 
             except Exception:  # noqa: BLE001
                 logger.info("symptom_dialogue_sources_skipped")
     with_food = (entry.with_food if entry is not None else (facts is not None and facts.food == "with_food")) and kind == "oral"
-    label = [_t("medpack.label.food" if with_food else "medpack.label.plain", lang, name=name)]
+    use = None
+    if entry is not None and kind != "topical" and _fits(entry, category, str(state.get("said") or "")):  # R-179: the usual adult use TIMES, as the leaflet / a doctor gives them
+        use = otc_usage.line(entry.key, form, name, lang)
+    label = [use or _t("medpack.label.food" if with_food else "medpack.label.plain", lang, name=name)]
     if entry is not None:
         label.append(_t("medpack.cautions", lang, cautions=entry.text("care", lang)))
     elif facts is not None and facts.cautions:
         label.append(_t("medpack.cautions", lang, cautions=("، " if lang in ("fa", "ar") else ", ").join(list(facts.cautions[:4]))))
     parts.append(" ".join(label))
     tail = []
-    if hyp in ("illness", "recurrent") or sigs:
+    if hyp in ("illness", "recurrent") or sigs:  # R-179: no doctor sentence for an ordinary, passing complaint - the user asked Sedi and the follow-up question already waits
         tail.append(_t("medpack.doctor", lang))
     if saved:
         tail.append(_t("medpack.ic.recorded", lang, topic=topic))
