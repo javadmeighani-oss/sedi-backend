@@ -21,7 +21,7 @@ from backend.app import sedi_copy
 from backend.app.services.i7 import health_episodes as he
 from backend.app.services.i8 import answer_meaning as am
 from backend.app.services.interview import symptom_interview as si
-from backend.app.services.medication_care import otc_usage
+from backend.app.services.medication_care import otc_knowledge, otc_usage
 
 logger = logging.getLogger(__name__)
 
@@ -84,26 +84,104 @@ _NEG_LOCAL_AFTER = re.compile(_f(r"^\W*(?:\w+\W+){0,2}?(?:ندارم|ندارد|
 _LACK = re.compile(_f(r"(?<!بی )(?<!بی)اشتها ندارم|(?<!بی )(?<!بی)اشتهایی ندارم|اشتهام (?:کم|نیست)|\bno appetite|\bnot hungry|ليس لدي شهية|لا شهية|لا أشتهي"), re.I)  # only a negation that IS the sign («no appetite»); «no LOSS of appetite» stays a denial (Codex P2, PR 298)
 
 
+# DEBT-PT6-5: «I had nausea but not now» is a sign that is GONE, not an alarm sign that is present. A sign said in a past-tense clause is not present when the same
+# message also says «not now / no longer / it went away».
+_NOW_NO = re.compile(_f(r"(?:الان|اکنون|فعلا|حالا|دیگه|دیگر|الآن|حاليا|\bnow\b|\banymore\b|\bany more\b|\bcurrently\b|at the moment)\W+(?:\w+\W+){0,3}?"
+                        r"(?:ندارم|نیست|نه\b|نمی ?کند|نمی ?کنم|نمیکند|\bnot\b|\bno\b|\bnone\b|لا\b|ليس)|\bnot\W+(?:\w+\W+)?(?:now|any ?more|currently)\b|n.?t\W+(?:any ?more|now)\b|no longer (?:have|has|feel\w*|there|present|bother\w*|hurt\w*|a problem|an issue)|went away|is gone|has gone|برطرف شد|رفع شد|خوب شد|از بین رفت|زائل"), re.I)
+_PAST_TOKENS = frozenset(_f(w) for w in ("داشتم", "داشت", "بود", "بوده", "had", "was", "were", "كان", "كنت", "كانت"))
+_STILL = re.compile(_f(r"\bstill\b|\bcontinu\w*|هنوز|همچنان|ما ?زال|لا ?يزال|ادامه دارد"), re.I)
+_EFFECT = re.compile(_f(r"respond\w*|\bwork(?:s|ing|ed)?\b|\bhelp(?:s|ing|ed)?\b|effective|بی ?اثر|اثر|جواب|کمک|ينفع|لا يفيد"), re.I)  # a «not any more» about a TREATMENT is not the sign being gone
+
+
+_NEG_EFFECT = re.compile(_f(r"(?:no longer|\bnot\b|n.?t)\W+(?:\w+\W+){0,2}(?:respond\w*|work\w*|help\w*|effective)|(?:اثر|جواب|کمک)\W+(?:\w+\W+){0,1}(?:نمی ?کند|نمی ?دهد|نمیکند)"), re.I)
+
+
+def _resolves(text: str) -> bool:
+    return bool(_NOW_NO.search(text)) and not _EFFECT.search(text)
+
+
+_COORD = re.compile(_f(r"\s(?:and|و|plus|also)\s"), re.I)
+_PRESENT_TOKENS = frozenset(_f(w) for w in ("دارم", "دارد", "هست", "هستم", "have", "has", "am", "is", "are"))  # Arabic «عندي» is verbless: «كان عندي» is past, «عندي» alone is present
+
+
+def _segment(clause: str, start: int) -> tuple:
+    """(begin, end) of the coordinated segment («… and …» / «… و …») that holds the position."""
+    seg_start, seg_end = 0, len(clause)
+    for b in _COORD.finditer(clause):
+        if b.end() <= start:
+            seg_start = b.end()
+        elif b.start() >= start:
+            seg_end = b.start()
+            break
+    return seg_start, seg_end
+
+
+def _said_in_past(clause: str, start: int) -> bool:
+    """The verb NEAREST to the sign decides (SOV Persian after it, SVO English before it): «تب دارم و دیروز تهوع داشتم» -> fever present, nausea past."""
+    if _STILL.search(clause):
+        return False
+    seg_start, seg_end = _segment(clause, start)  # Codex P1, PR 305: «I have a fever AND had nausea» - each sign is bound to the verb of its OWN coordinated segment first
+    own = [t for t in am.tokens(clause[seg_start:seg_end]) if t in _PAST_TOKENS or t in _PRESENT_TOKENS]
+    if own:
+        return own[0] in _PAST_TOKENS if len(own) == 1 else (own[-1] in _PAST_TOKENS)
+    if _STILL.search(clause):  # «I had a fever yesterday and STILL have it today»
+        return False
+    toks = am.tokens(clause)
+    at = len(am.tokens(clause[:start]))
+    best = None
+    for i, tok in enumerate(toks):
+        if tok in _PAST_TOKENS or tok in _PRESENT_TOKENS:
+            dist = (abs(i - at), 0 if i >= at else 1)  # a tie goes to the verb AFTER the sign
+            if best is None or dist < best[0]:
+                best = (dist, tok in _PAST_TOKENS)
+    return bool(best and best[1])
+
+
 def signs_in(text: str) -> tuple[list[str], list[str]]:
     """(present, denied) accompanying signs named in the text. Polarity is read per CLAUSE: «تب و علامت دیگری ندارم» / «no fever or cough» denies the whole list,
     «تب و لرز دارم و بدنم درد نمی‌کند» keeps fever and chills and denies the body aches (a clause with an affirmative verb is never denied as a whole)."""
     t = am.norm(text)
     present: list[str] = []
     denied: list[str] = []
-    for clause in _CLAUSE_SPLIT.split(t):
+    where: dict = {}  # sign -> (clause index, said in the past, position) of the FIRST mention
+    later: dict = {}  # sign -> clause indexes where it is said AFFIRMATIVELY in the present («the fever has returned»)
+    clauses = _CLAUSE_SPLIT.split(t)
+    named: list = []  # the signs each clause names (present or denied)
+    for idx, clause in enumerate(clauses):
         toks = set(am.tokens(clause))
         deny_all = bool(toks & _NEG_TOKENS) and not (toks & _AFF_TOKENS)
+        names: set = set()
         for key, rx in _SIGN_RX.items():
             m = rx.search(clause)
             if not m:
                 continue
+            names.add(key)
             before = clause[: m.start()][-40:] + " "
             after = clause[m.end():][:40]
             local = _NEG_BEFORE.search(before) or _NEG_LOCAL_AFTER.search(after)
+            if local and not _NEG_BEFORE.search(before) and _NEG_EFFECT.search(clause[m.end():]):  # only the negation AFTER the sign; «no fever and the pill does not work» keeps its denial (Codex P2, round 4)  # Codex P1, PR 305: «a fever that is no longer RESPONDING to paracetamol» negates the treatment, not the fever
+                local = None
             lacking = key == "appetite" and _LACK.search(clause)  # «no appetite» / «اشتها ندارم» SAYS the appetite is gone: the negation is the sign itself
             target = denied if ((deny_all or local) and not lacking) else present
+            past_here = _said_in_past(clause, m.start()) if target is present else False
+            if target is present and not past_here:
+                later.setdefault(key, []).append(idx)
             if key not in present and key not in denied:
                 target.append(key)
+                if target is present:
+                    where[key] = (idx, past_here, m.start())
+        named.append(names)
+    # DEBT-PT6-5 (Codex P1, PR 305): a sign is gone only when THE STATEMENT ABOUT IT says so - in its own clause («my nausea is gone», «تب داشتم و الان خوب شد») or, for a
+    # sign said in the past, in the very next clause when that clause names no OTHER sign («I had nausea, but not now»). A «not now» about one sign never drops another.
+    for key in [k for k in present if k in where]:
+        idx, past, start = where[key]
+        seg = clauses[idx][slice(*_segment(clauses[idx], start))]
+        own = _resolves(seg) or (_resolves(clauses[idx]) and past and named[idx] == {key})
+        nxt = past and idx + 1 < len(clauses) and _resolves(clauses[idx + 1]) and named[idx + 1] <= {key}
+        returned = any(i > idx for i in later.get(key, ()))  # Codex P1: «I had a fever but not now. The fever has returned.»
+        if (own or nxt) and not returned:
+            present.remove(key)
+            denied.append(key)
     return present, denied
 
 
@@ -398,8 +476,8 @@ def conclude(db: Any, uid: int, state: dict, lang: str, today: Optional[date] = 
     if entry is not None and kind != "topical" and _fits(entry, category, str(state.get("said") or "")):  # R-179: the usual adult use TIMES, as the leaflet / a doctor gives them
         use = otc_usage.line(entry.key, form, name, lang, _age(db, uid))
     label = [use or _t("medpack.label.food" if with_food else "medpack.label.plain", lang, name=name)]
-    if entry is not None:
-        label.append(_t("medpack.cautions", lang, cautions=entry.text("care", lang)))
+    if entry is not None:  # DEBT-PT6-6: the «check you do not have these» comes BEFORE the dose, never after it
+        label.insert(0, _t("medpack.cautions", lang, cautions=entry.text("care", lang, otc_knowledge.sex_of(db, uid))))
     elif facts is not None and facts.cautions:
         label.append(_t("medpack.cautions", lang, cautions=("، " if lang in ("fa", "ar") else ", ").join(list(facts.cautions[:4]))))
     parts.append(" ".join(label))

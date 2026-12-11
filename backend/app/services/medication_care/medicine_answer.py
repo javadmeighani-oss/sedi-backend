@@ -364,7 +364,7 @@ _PLAIN_SUB = {
 }
 
 
-def facts_from_entry(entry: Any, category: str, lang: str, wanted: frozenset = frozenset()) -> "db_.Facts":
+def facts_from_entry(entry: Any, category: str, lang: str, wanted: frozenset = frozenset(), sex: Optional[str] = None) -> "db_.Facts":
     """R-177 step C: the reviewed library entry in the SAME shape as a web search result, so the voice layer (and its validator) work unchanged.
     ``uses`` holds only the entry's OWN indications for the confirmed complaint (Codex P2, PR 295: never the user's broad category label)."""
     uses = [entry.text("what", lang)]
@@ -373,7 +373,7 @@ def facts_from_entry(entry: Any, category: str, lang: str, wanted: frozenset = f
         uses += [_PLAIN_SUB[k].get(lang) or _PLAIN_SUB[k]["en"] for k in allowed if k in wanted and k in _PLAIN_SUB]
     elif category in _PLAIN_CATEGORY and category in entry.suits:
         uses.append(_PLAIN_CATEGORY[category].get(lang) or _PLAIN_CATEGORY[category]["en"])
-    return db_.Facts(generic_name=entry.key, drug_class="", uses=tuple(u for u in uses if u), cautions=(entry.text("care", lang),),
+    return db_.Facts(generic_name=entry.key, drug_class="", uses=tuple(u for u in uses if u), cautions=(entry.text("care", lang, sex),),
                      food="with_food" if entry.with_food else "any", hosts=(), urls=(), two_source=False, on_date=date.today().isoformat())
 
 
@@ -414,7 +414,7 @@ def compose_sick(db: Any, user_id: int, name: str, generic: str, symptom: str, l
     if entry is not None:
         wanted = sub_symptoms(category, symptom)
         if entry.fits(category, wanted):  # the voice only ever sees a confirmed fit (Codex P1 round 2, PR 293)
-            spoken = voice(facts_from_entry(entry, category, lang, wanted), name, symptom, _user_context(db, user_id), lang, client)
+            spoken = voice(facts_from_entry(entry, category, lang, wanted, otc_knowledge.sex_of(db, user_id)), name, symptom, _user_context(db, user_id), lang, client)
         body = spoken or kb_reply(entry, name, category, lang, symptom)
     else:
         try:
@@ -428,11 +428,11 @@ def compose_sick(db: Any, user_id: int, name: str, generic: str, symptom: str, l
         body = spoken or fallback(facts, name, category, lang, symptom)
     parts = [body["relation"], "\n".join(body["care"])]
     with_food = (entry.with_food if entry is not None else (facts is not None and facts.food == "with_food")) and kind == "oral"
-    parts.append(sedi_copy.t("medpack.label.food" if with_food else "medpack.label.plain", lang, name=name))
-    if entry is not None:
-        parts.append(sedi_copy.t("medpack.cautions", lang, cautions=entry.text("care", lang)))
+    if entry is not None:  # DEBT-PT6-6: «check you do not have these» before the way to take it
+        parts.append(sedi_copy.t("medpack.cautions", lang, cautions=entry.text("care", lang, otc_knowledge.sex_of(db, user_id))))
     elif facts is not None and facts.cautions:
         parts.append(sedi_copy.t("medpack.cautions", lang, cautions=_join(list(facts.cautions[:4]), lang)))
+    parts.append(sedi_copy.t("medpack.label.food" if with_food else "medpack.label.plain", lang, name=name))
     parts.append(sedi_copy.t("medpack.doctor", lang))
     parts.append(body["question"])
     return Reply(text="\n\n".join(p for p in parts if p), voiced=spoken is not None, searched=facts is not None,
