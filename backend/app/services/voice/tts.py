@@ -130,7 +130,8 @@ def synthesize(text: str, language: str, *, client: Any = None) -> SpeechResult:
     key = hashlib.sha256("\x1f".join([style.STYLE_VERSION, model, voice, fmt, lang, spoken]).encode("utf-8")).hexdigest()
     hit = _cache_get(key)
     if hit is not None:
-        return SpeechResult(hit.audio, hit.mime, hit.model, hit.voice, hit.fmt, hit.chunks, hit.truncated, hit.tokens_in, hit.tokens_out, cached=True)
+        # Codex P2: no provider call happened, so a replay carries NO token usage (the ledger must not count the first generation twice)
+        return SpeechResult(hit.audio, hit.mime, hit.model, hit.voice, hit.fmt, hit.chunks, hit.truncated, 0, 0, cached=True)
     c = client if client is not None else _default_client()
     try:
         with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL, len(parts))) as pool:

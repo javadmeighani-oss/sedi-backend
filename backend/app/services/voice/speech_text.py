@@ -99,6 +99,25 @@ _OP_SIGNS = re.compile(r">=|<=|≥|≤|>|<|~(?!~)")
 _PERCENT = re.compile(r"(?<=\d)\s*[%٪]")
 
 
+# Codex P2: «1:10» may be a dilution / mixing RATIO, not a clock time. A colon pair is spoken as a time only in a clearly clock context:
+# the word right before it is a time cue («ساعت»، at …), or a day-part / am-pm follows, or the hour is 13..23 or written with a leading zero.
+_CUE_BEFORE = {
+    "ساعت", "تا", "از", "حدود", "قبل", "بعد", "نزدیک", "around", "at", "by", "until", "till", "from", "before", "after", "to",
+    "الساعة", "الساعه", "في", "عند", "حوالي", "قبل", "بعد", "إلى",
+}
+_CUE_AFTER = {"صبح", "ظهر", "عصر", "شب", "بامداد", "بعدازظهر", "am", "pm", "a.m.", "p.m.", "ص", "م", "صباحا", "صباحاً", "مساء", "مساءً", "ظهرا"}
+_TOKEN = re.compile(r"[^\s،,.;:!؟?()]+")
+
+
+def _is_clock(m: "re.Match[str]") -> bool:
+    hour = m.group(1)
+    if len(hour) == 2 and hour.startswith("0") or int(hour) >= 13:
+        return True
+    before = _TOKEN.findall(m.string[: m.start()])
+    after = _TOKEN.findall(m.string[m.end(): m.end() + 24])
+    return bool((before and before[-1].lower() in _CUE_BEFORE) or (after and after[0].lower() in _CUE_AFTER))
+
+
 def _time_words(h: int, m: int, lang: str) -> str:
     hw = _words(h, lang)
     if hw is None:
@@ -132,7 +151,7 @@ def prepare(text: str, lang: str) -> str:
     t = _PERCENT.sub(_OPS[lang]["%"], t)
     t = re.sub(r"[ \t]{2,}", " ", t).strip()
     t = _UNIT.sub(lambda m: m.group(1).strip() + " " + _UNITS[lang][m.group(2).lower()], t)
-    t = _TIME.sub(lambda m: _time_words(int(m.group(1)), int(m.group(2)), lang), t)
+    t = _TIME.sub(lambda m: _time_words(int(m.group(1)), int(m.group(2)), lang) if _is_clock(m) else m.group(0), t)
 
     def num(m: "re.Match[str]") -> str:
         w = _words(int(m.group(1)), lang)

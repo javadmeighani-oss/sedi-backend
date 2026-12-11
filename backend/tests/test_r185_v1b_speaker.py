@@ -57,6 +57,31 @@ def test_long_numbers_decimals_and_dates_are_left_alone(text):
             assert token in out
 
 
+@pytest.mark.parametrize("text,lang", [
+    ("با نسبت 1:10 رقیق کن.", "fa"), ("در نسبت ۱:۲ مخلوط کن", "fa"), ("Dilute at a ratio of 1:10.", "en"), ("Mix 1:5 with water", "en"),
+    ("اخلط بنسبة 1:10", "ar"), ("نسبت 2:30 است", "fa"),
+])
+def test_ratios_are_not_read_as_clock_times(text, lang):
+    """Codex P2: a dilution / mixing ratio keeps its numbers and gets no «minutes»."""
+    out = st.prepare(text, lang)
+    assert "دقیقه" not in out and "دقيقة" not in out
+    ratio = [t for t in text.translate(st._DIGITS).split() if ":" in t][0].strip(".")
+    assert ratio in out.replace(".", "")  # the colon pair itself is untouched
+
+
+@pytest.mark.parametrize("text,lang,expected", [
+    ("ساعت ۸:۳۰ صبح", "fa", "ساعت هشت و سی دقیقه صبح"),
+    ("تا 9:15 صبر کن", "fa", "تا نه و پانزده دقیقه صبر کن"),
+    ("8:30 صبح بیا", "fa", "هشت و سی دقیقه صبح بیا"),
+    ("نوبت 14:20 است", "fa", "نوبت چهارده و بیست دقیقه است"),
+    ("نوبت 08:05 است", "fa", "نوبت هشت و پنج دقیقه است"),
+    ("see you at 7:45 pm", "en", "see you at seven forty-five pm"),
+    ("الساعة 9:30", "ar", "الساعة تسعة وثلاثون دقيقة"),
+])
+def test_clock_times_are_still_spoken_in_clock_contexts(text, lang, expected):
+    assert st.prepare(text, lang) == expected
+
+
 def test_markup_links_and_emoji_are_not_read():
     raw = "**سلام** 😊 [این مقاله](https://x.example/a) را ببین https://y.example/b\n- مورد اول\n1. مورد دوم"
     out = st.prepare(raw, "fa")
@@ -144,6 +169,7 @@ def test_same_text_is_served_from_the_short_cache_without_a_second_provider_call
     a = tts.synthesize("سلام.", "fa", client=f)
     b = tts.synthesize("سلام.", "fa", client=f)
     assert len(f.calls) == 1 and b.cached and b.audio == a.audio
+    assert (a.tokens_in, a.tokens_out) == (10, 20) and (b.tokens_in, b.tokens_out) == (0, 0)  # Codex P2: a replay carries no provider usage
     tts.synthesize("سلام.", "en", client=f)  # another language is another clip
     assert len(f.calls) == 2
 
