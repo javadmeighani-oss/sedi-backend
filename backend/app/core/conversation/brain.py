@@ -484,6 +484,19 @@ def _maybe_append_crisis_support(messages: list, db, user_id, user_message: str,
         pass
 
 
+def _maybe_append_subject_scope(messages: list, db, user_id, user_message: str, language: str) -> None:
+    """R-183 / DEBT-PT6-1: a sex-specific condition stated as the user's OWN against the profile sex is answered as information (or for someone close), never accepted
+    as the user's own. Fail-open; one deterministic owner (intelligence.subject_scope)."""
+    try:
+        from backend.app.services.intelligence import subject_scope as _ss
+
+        hint = _ss.hint_for_turn(db, user_id, user_message, language)
+        if hint:
+            messages.append({"role": "system", "content": hint})
+    except Exception:  # noqa: BLE001 - optional enrichment; never break the chat
+        pass
+
+
 def _maybe_append_interview_guide(messages: list, db, user_id, user_message: str, language: str) -> None:
     """R-109: the slot-driven interview skeleton (symptom / work-life checklist, memory gaps, «how are you now?»). Fail-open; kill
     switch SEDI_INTERVIEW_GUIDE_DISABLED (code default ON, no env change)."""
@@ -887,6 +900,7 @@ class ConversationBrain:
             _turn_links = _maybe_append_health_research(messages, self.db, user_id, user_message, lang)  # R-156: readable article links go below the bubble
             _maybe_append_symptom_triage(messages, user_message, lang)
             _maybe_append_crisis_support(messages, self.db, user_id, user_message, lang)
+            _maybe_append_subject_scope(messages, self.db, user_id, user_message, lang)
             _maybe_append_interview_guide(messages, self.db, user_id, user_message, lang)
 
             if not structured_mode:

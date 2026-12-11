@@ -40,6 +40,12 @@ def _rx(*parts: str) -> re.Pattern:
     return re.compile(_f("|".join(parts)), re.I)
 
 
+def _digits(n: int, lang: str) -> str:
+    """R-064 / DEBT-PT6-7: a number put into a catalog sentence is written in the digits of the language (۱۲ / ١٢ / 12)."""
+    table = {"fa": "۰۱۲۳۴۵۶۷۸۹", "ar": "٠١٢٣٤٥٦٧٨٩"}.get(lang)
+    return str(n).translate(str.maketrans("0123456789", table)) if table else str(n)
+
+
 # ---- the user's words (folded: ي->ی, ك->ک, ة->ه, أ/إ/آ->ا, digits -> latin) ------------------------------------------------------------------------------
 _SENT = _rx(r"(?:عکس|تصویر) بسته.{0,60}(?:فرستادم|فرستاده ام)", r"i sent you the pack", r"ارسلت لک صوره علبه")
 _SICK = _rx(r"مریض", r"بیمار(?!ستان)", r"سرما ?خورد", r"حالم (?:بد|خوب نیست)", r"تب (?:دارم|کرده)", r"\bsick\b", r"\bill\b", r"unwell", r"i (?:have|caught) (?:a )?(?:cold|flu|fever)", r"مرضت", r"مریضه", r"تعبان", r"عندی (?:حمی|زکام)")
@@ -297,7 +303,7 @@ def _finish_sick(db: Any, uid: int, name: str, body: str, lang: str, urls: tuple
         # Codex P2 round 3, PR 291: an answer that ends with a clinical question has its reply read as a DETAIL, never an outcome report; the R-178 interview
         # answer ends without a question, so the next message may already report the outcome
         _write_draft(db, uid, {"step": "detail" if asks_question else "status", "name": name})
-        parts.append(sedi_copy.t("medpack.sick.followup", lang, hours=FOLLOWUP_HOURS))
+        parts.append(sedi_copy.t("medpack.sick.followup", lang, hours=_digits(FOLLOWUP_HOURS, lang)))
     return "\n\n".join(parts)
 
 

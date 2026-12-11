@@ -94,7 +94,7 @@ def _how(db: Any, uid: int, pack: dict, entry: Any, kind: str, lang: str) -> str
 def _harm(db: Any, uid: int, pack: dict, entry: Any, lang: str) -> str:
     name = pack["name"]
     if entry is not None:
-        cautions = sedi_copy.t("medpack.cautions", lang, cautions=entry.text("care", lang))
+        cautions = sedi_copy.t("medpack.cautions", lang, cautions=entry.text("care", lang, otc_knowledge.sex_of(db, uid)))
         return f"{cautions}\n\n{sedi_copy.t('medq.harm.leaflet', lang, name=name)}"
     facts = _web_facts(db, {**pack, "uid": uid}, lang, "medicine_harms_question")
     if facts is None or not facts.cautions:

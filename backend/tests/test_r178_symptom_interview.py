@@ -20,6 +20,9 @@ LANGS = ["fa", "en", "ar"]
 TODAY = date(2026, 12, 10)
 
 
+_DIG = {"fa": "۱۲", "ar": "١٢", "en": "12"}  # DEBT-PT6-7: the hours are written in the digits of the language
+
+
 class _DB:
     def commit(self):
         pass
@@ -114,7 +117,7 @@ def test_ordinary_headache_is_understood_recorded_and_followed(w):
     open_interview(w, "fa", "headache")
     r = say("نه، تب و علامت دیگری ندارم و اولین بار است")
     assert sedi_copy.t("medpack.ic.simple", "fa", topic=sedi_copy.t("medpack.iq.topic.headache", "fa"), causes=sedi_copy.t("medpack.iq.causes.headache", "fa")) in r
-    assert sedi_copy.t("medpack.care.headache", "fa") in r and sedi_copy.t("medpack.sick.followup", "fa", hours=12) in r
+    assert sedi_copy.t("medpack.care.headache", "fa") in r and sedi_copy.t("medpack.sick.followup", "fa", hours="۱۲") in r
     ep = w.log[-1]
     assert (ep["k"], ep["t"], ep["h"], ep["b"], ep["m"]) == ("symptom", "headache", "simple", "first", "GELOPAIN 400") and ep["a"] == "none"
     assert w.readable and "GELOPAIN 400" in w.readable[-1] and w.draft["step"] == "status"
@@ -177,7 +180,7 @@ def test_every_complaint_in_every_language_runs_the_same_interview_and_records_a
     last = say(NONE_FIRST[lang], lang)
     if w.draft.get("step") == "sick_q":  # a complaint that still needs one more answer (the why) is answered once more
         last = say(NONE_FIRST[lang], lang)
-    assert sedi_copy.t(f"medpack.care.{cat}", lang) in last and sedi_copy.t("medpack.sick.followup", lang, hours=12) in last
+    assert sedi_copy.t(f"medpack.care.{cat}", lang) in last and sedi_copy.t("medpack.sick.followup", lang, hours=_DIG[lang]) in last
     assert w.log and w.log[-1]["k"] == "symptom" and w.draft["step"] == "status" and len(w.followups) == 1
     assert sedi_copy.t("medpack.ic.recorded", lang, topic=sedi_copy.t(f"medpack.iq.topic.{w.log[-1]['t']}", lang)) in last
 
@@ -492,7 +495,7 @@ def test_an_ordinary_headache_answer_gives_use_times_exact_food_rest_and_no_doct
     r = say(NONE_FIRST["fa"])
     assert sedi_copy.t("medpack.use.ibuprofen.tab", "fa", name="GELOPAIN 400", mg="۴۰۰", n="۱", max="۳") in r  # 1 x 400 mg every 8 h with meals, max 3 a day
     assert sedi_copy.t("medpack.food.headache", "fa") in r and sedi_copy.t("medpack.care.headache", "fa") in r
-    assert sedi_copy.t("medpack.doctor", "fa") not in r and "پزشک" not in r.split(sedi_copy.t("medpack.sick.followup", "fa", hours=12))[0].replace(sedi_copy.t("medpack.cautions", "fa", cautions="x")[:0], "")[:0]
+    assert sedi_copy.t("medpack.doctor", "fa") not in r and "پزشک" not in r.split(sedi_copy.t("medpack.sick.followup", "fa", hours="۱۲"))[0].replace(sedi_copy.t("medpack.cautions", "fa", cautions="x")[:0], "")[:0]
 
 
 @pytest.mark.parametrize("lang", ["fa", "en", "ar"])

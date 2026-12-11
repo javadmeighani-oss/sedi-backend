@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Any, Optional
 
 from backend.app.services.i8 import answer_meaning as am
 from backend.app.services.medication_care import registry_data
@@ -37,9 +37,41 @@ class Entry:
             return True
         return bool(set(allowed) & set(wanted))
 
-    def text(self, field: str, lang: str) -> str:
+    def text(self, field: str, lang: str, sex: Optional[str] = None) -> str:
         data = self.what if field == "what" else self.care
-        return data.get(lang) or data["en"]
+        out = data.get(lang) or data["en"]
+        return without_pregnancy(out) if (field == "care" and sex == "male") else out
+
+
+# DEBT-PT6-1 (R-183): a man is never told «pregnancy» in the list of cautions. Only the plain list items are removed (pregnancy / pregnancy or
+# breastfeeding, in the three languages); compound wording such as «before pregnancy» is left as it is.
+_ITEM = (r"(?:pregnancy(?: or breastfeeding| and breastfeeding)?|بارداری(?: یا شیردهی| و شیردهی)?|(?:ال)?حمل(?: أو (?:ال)?(?:رضاعة|إرضاع)| و(?:ال)?(?:إرضاع|رضاعة))?)"
+         r"(?:\s*\([^)]*\))?")
+_SEP = r"[،,;؛]"
+_PREG_MID = re.compile(r"(?:(?<=^)|(?<=" + _SEP + r"\s)|(?<=" + _SEP + r"))\s*(?:(?:یا|or|أو|و|and)\s+)?" + _ITEM + r"(?=\s*" + _SEP + r")\s*" + _SEP + r"\s*", re.I)
+_PREG_OR_SEMI = re.compile(r"\s*[،,]?\s*(?:یا|or|أو|و|and)\s+" + _ITEM + r"(?=\s*[;؛])", re.I)
+_PREG_TAIL = re.compile(r"\s*[،,؛;]?\s*(?:یا|or|أو|و|and)?\s*" + _ITEM + r"\s*$", re.I)
+_LEADING_JOINER = re.compile(r"^\s*(?:أو|یا|or|و|and)\s+", re.I)
+
+
+def without_pregnancy(text: str) -> str:
+    out = _PREG_OR_SEMI.sub("", text)
+    out = _PREG_MID.sub(" ", out).strip()
+    out = _PREG_TAIL.sub("", out).strip()
+    out = _LEADING_JOINER.sub("", out)
+    return re.sub(r"\s{2,}", " ", out)
+
+
+def sex_of(db: Any, uid: Any) -> Optional[str]:
+    """The profile sex ("male" / "female") or None (unknown never blocks an answer)."""
+    try:
+        from backend.app import models
+
+        row = db.query(models.UserProfileCore).filter(models.UserProfileCore.user_id == int(uid)).first()
+        value = str(getattr(row, "sex", "") or "").strip().lower()
+        return value if value in ("male", "female") else None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _fix(text: str) -> str:

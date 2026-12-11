@@ -239,7 +239,7 @@ def test_ill_is_an_interview_then_a_symptom_aware_answer_and_one_followup(w, ans
         r = say("نه، علامت دیگری ندارم و اولین بار است")
     else:
         r = first
-    assert sedi_copy.t(f"medpack.care.{cat}", "fa") in r and sedi_copy.t("medpack.sick.followup", "fa", hours=12) in r
+    assert sedi_copy.t(f"medpack.care.{cat}", "fa") in r and sedi_copy.t("medpack.sick.followup", "fa", hours="۱۲") in r
     assert len(w.followups) == 1 and w.followups[0][1] == "soon" and w.followups[0][2]["first_hours"] == 12
     assert w.draft["step"] == "status"
 
