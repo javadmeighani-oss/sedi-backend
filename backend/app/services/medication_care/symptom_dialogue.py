@@ -81,7 +81,7 @@ _AFF_TOKENS = frozenset(_f(w) for w in ("دارم", "دارد", "هست", "هس�
 _NEG_LOCAL_AFTER = re.compile(_f(r"^\W*(?:\w+\W+){0,2}?(?:ندارم|ندارد|نداشتم|نیست|نبود|نمی ?کند|نمی ?کنه|نمی ?کنم|\bnone\b|\bno\b|\bnot\b|لا يوجد|ليس|ما عندي)"), re.I)
 
 
-_LACK = re.compile(_f(r"اشتها ندارم|اشتهایی ندارم|اشتهام (?:کم|نیست)|بی ?اشتها|\bno appetite|\bloss of appetite|\black of appetite|\bnot hungry|ليس لدي شهية|لا شهية|فقدان الشهية|لا أشتهي"), re.I)
+_LACK = re.compile(_f(r"(?<!بی )(?<!بی)اشتها ندارم|(?<!بی )(?<!بی)اشتهایی ندارم|اشتهام (?:کم|نیست)|\bno appetite|\bnot hungry|ليس لدي شهية|لا شهية|لا أشتهي"), re.I)  # only a negation that IS the sign («no appetite»); «no LOSS of appetite» stays a denial (Codex P2, PR 298)
 
 
 def signs_in(text: str) -> tuple[list[str], list[str]]:

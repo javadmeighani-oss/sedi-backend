@@ -15,6 +15,9 @@ from backend.app.services.i8 import answer_meaning as am
 
 _MG = re.compile(r"(\d{2,4})\s*(?:mg|میلی ?گرم|ملی ?گرم|ملغ)", re.I)
 
+_LIQUID = re.compile(r"/\s*\d*\s*(?:ml|میلی ?لیتر|مل)\b|\b(?:syrup|suspension|solution|drops?|liquid|elixir|spray|sachet|powder|injection|ampoule|vial)\b|شربت|قطره|محلول|سوسپانسیون|پودر|آمپول|ساشه|شراب|محلول|معلق|قطرة|حقنة", re.I)
+_SOLID = re.compile(r"\b(?:tablets?|tabs?|caplets?|capsules?|caps?|film[- ]?coated|softgels?)\b|قرص|کپسول|کپسول|أقراص|قرص|كبسولة", re.I)
+
 # key -> strength (mg) -> (tablets per dose, max tablets per 24 h). One adult schedule per medicine; the leaflet interval/frequency sentence lives in the catalog.
 _SCHEDULE = {
     "ibuprofen": {200: ("1-2", 6), 400: ("1", 3)},
@@ -42,10 +45,10 @@ def strength_mg(form: Optional[str], name: Optional[str] = "") -> Optional[int]:
 def line(key: str, form: Optional[str], name: str, lang: str) -> Optional[str]:
     """The use-times sentence for this medicine and pack, or None (the medicine has no leaflet schedule here)."""
     table = _SCHEDULE.get(key)
-    if not table:
+    if not table or _LIQUID.search(am.norm(form or "")):  # Codex P1, PR 298: a syrup / suspension / solution / drops is dosed per ml, never by tablet counts
         return None
     mg = strength_mg(form, name)
-    if mg in table:
+    if mg in table and _SOLID.search(am.norm(form or "")):  # tablet counts only for a CONFIRMED solid-dose pack (a printed «tablet / capsule»)
         n, maximum = table[mg]
         return sedi_copy.t(f"medpack.use.{key}.tab", lang, name=name, mg=_num(mg, lang), n=_num(n, lang), max=_num(maximum, lang))
     return sedi_copy.t(f"medpack.use.{key}.any", lang, name=name)

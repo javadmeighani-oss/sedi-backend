@@ -532,3 +532,27 @@ def test_a_strength_the_leaflet_schedule_is_not_written_for_never_gets_numbers_f
     text = otc_usage.line("ibuprofen", "800 mg tablet", "Ibu 800", "en")
     assert text == sedi_copy.t("medpack.use.ibuprofen.any", "en", name="Ibu 800")  # a prescription strength: the generic adult range + «check your pack», no tablet count
     assert otc_usage.line("aspirin", "500 mg", "Aspirin", "en") is None  # no schedule in this table: the leaflet sentence stays
+
+
+# ---- R-179 Codex round 1 (PR 298) ------------------------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("key, form", [("ibuprofen", "200 mg/5 ml suspension"), ("cetirizine", "10 mg/ml oral solution"), ("paracetamol", "120 mg/5 ml syrup"),
+                                         ("ibuprofen", "شربت ۱۰۰ میلی‌گرم در ۵ میلی‌لیتر"), ("loratadine", "5 mg/5 ml syrup"), ("ibuprofen", "200 mg drops")])
+def test_a_liquid_pack_never_gets_tablet_counts(key, form):
+    assert otc_usage.line(key, form, "X 200", "en") is None
+
+
+def test_a_pack_with_no_printed_form_gets_no_tablet_count():
+    text = otc_usage.line("ibuprofen", "", "GELOPAIN 400", "en")
+    assert text == sedi_copy.t("medpack.use.ibuprofen.any", "en", name="GELOPAIN 400")
+
+
+@pytest.mark.parametrize("text, signs", [("I have no appetite", {"appetite"}), ("اشتها ندارم", {"appetite"}), ("بی‌اشتهایی دارم", {"appetite"}), ("I have lost my appetite", set())])
+def test_lack_of_appetite_said_plainly_is_present(text, signs):
+    present, _ = sd.signs_in(text)
+    assert signs <= set(present)
+
+
+@pytest.mark.parametrize("text", ["No loss of appetite", "بی‌اشتهایی ندارم", "no nausea and no loss of appetite"])
+def test_an_explicit_denial_of_appetite_loss_stays_a_denial(text):
+    present, _ = sd.signs_in(text)
+    assert "appetite" not in present
