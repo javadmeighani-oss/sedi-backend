@@ -17,7 +17,7 @@ case "${FLAG}" in
   SEDI_I5_LINK_DISCOVERY_ENABLED|SEDI_PUBLIC_WEB_LOOKUP_ENABLED|SEDI_HEALTH_RESEARCH_ENABLED|SEDI_HEALTH_RESEARCH_STORE_ENABLED) ;;  # R-153 2b: explicit «search it» health education (default OFF)
   SEDI_I7_PERIOD_SUMMARY_JOBS_ENABLED|SEDI_EVENT_CARE_NOTIFS_ENABLED|SEDI_CARE_NAV_MEMORY_FIRST_ENABLED|SEDI_SITE_READERS_ENABLED|SEDI_USAGE_METERING_ENABLED|SEDI_ENTITLEMENT_ENFORCE_ENABLED|SEDI_PAYMENTS_ENABLED) ;;  # R-138 plans (default OFF); R-021: I7 daily/weekly/monthly/yearly memory summaries (deterministic compression, consent-gated)
   SEDI_EXERCISE_MEDIA_ENABLED|SEDI_EXERCISE_LIBRARY_GROWTH_ENABLED) ;;  # R-158/R-161: exercise picture/video search + weekly library growth (default OFF; ON = Tier 2 sentence)
-  SEDI_VOICE_SPEAK_ENABLED) ;;  # R-184/R-185 V1b: Sedi's reader POST /voice/speak (default OFF; ON = Tier 2 sentence; needs the production OpenAI key to allow gpt-audio)
+  SEDI_VOICE_SPEAK_ENABLED|SEDI_MEDIA_RETAIN_AUDIO_ENABLED) ;;  # R-184/R-185 V1b: Sedi's reader POST /voice/speak (default OFF; ON = Tier 2 sentence; needs the production OpenAI key to allow gpt-audio)
   *) echo "FLAG_NOT_ALLOWED"; exit 2 ;;
 esac
 s "flag_name" "${FLAG}"
