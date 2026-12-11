@@ -207,14 +207,20 @@ def delete_day_note(db: Session, user_id: int, note_id: int) -> bool:
 # raw turns (inside the 30-day window only)
 # ----------------------------------------------------------------------------------------------------------------------
 def _turn_dict(m: models.Memory, zone) -> dict[str, Any]:
+    from backend.app.services.i7.governed_raw import voice_of_turn
+
     local = _utc(m.created_at).astimezone(zone)
-    return {
+    out = {
         "id": int(m.id),
         "time": local.strftime("%H:%M"),
         "created_at": _utc(m.created_at).isoformat(),
         "user_message": m.user_message or "",
         "sedi_response": m.sedi_response,
     }
+    voice = voice_of_turn(m)  # R-185 V1d: the turn came from a voice message ({"attachment_id": n}) - the app shows its player
+    if voice:
+        out["voice"] = voice
+    return out
 
 
 def _eligible_turns_of_day(db: Session, user_id: int, day: date, zone) -> list[models.Memory]:
