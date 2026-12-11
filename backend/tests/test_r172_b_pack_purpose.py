@@ -230,18 +230,23 @@ def test_the_medicine_draft_is_excluded_from_the_model_context():
 
 # ---- ill ---------------------------------------------------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("answer, cat", [("تب و گلودرد از دیروز", "cold"), ("کمردرد از دو روز پیش", "muscle"), ("بی‌حالی و ضعف", "general"), ("از صبح سردرد دارم", "headache")])
-def test_ill_gets_a_symptom_aware_answer_and_one_followup(w, answer, cat):
+def test_ill_is_an_interview_then_a_symptom_aware_answer_and_one_followup(w, answer, cat):
+    # R-178: the symptom opens a short specialist interview (kept in the draft); the finished answer comes after the user's reply
     assert say("مریض شده‌ام و GELOPAIN 400 می‌خورم") == sedi_copy.t("medpack.sick.ask", "fa", name="GELOPAIN 400")
-    r = say(answer)
-    assert sedi_copy.t(f"medpack.care.{cat}", "fa") in r and sedi_copy.t(f"medpack.q.{cat}", "fa") in r and sedi_copy.t("medpack.doctor", "fa") in r
-    assert sedi_copy.t("medpack.sick.followup", "fa", hours=12) in r
+    first = say(answer)
+    if w.draft.get("step") == "sick_q":  # a complaint without alarm signs opens the interview; «fever + sore throat» already says enough for the picture
+        assert ("؟" in first) and not w.followups
+        r = say("نه، علامت دیگری ندارم و اولین بار است")
+    else:
+        r = first
+    assert sedi_copy.t(f"medpack.care.{cat}", "fa") in r and sedi_copy.t("medpack.sick.followup", "fa", hours=12) in r
     assert len(w.followups) == 1 and w.followups[0][1] == "soon" and w.followups[0][2]["first_hours"] == 12
-    assert w.draft["step"] == "detail"
+    assert w.draft["step"] == "status"
 
 
 def test_a_symptom_already_in_the_first_sentence_is_not_asked_again(w):
     r = say("سرم درد می‌کند و می‌خواهم GELOPAIN 400 بخورم، مریضم")
-    assert r and sedi_copy.t("medpack.care.headache", "fa") in r and w.draft["step"] == "detail"
+    assert r and sedi_copy.t("medpack.iq.sorry", "fa") in r and sedi_copy.t("medpack.iq.assoc.headache", "fa") in r and w.draft["step"] == "sick_q"
 
 
 def test_a_red_flag_in_the_ill_answer_is_left_to_the_safety_layer(w):

@@ -187,7 +187,7 @@ def open_purpose(db: Any, user_id: Optional[int], name: str, generic: str = "", 
     """The pack card was just shown: its question is now open (I6 draft, 24 h), so the user's next sentence is read as the answer."""
     if db is not None and user_id and (name or "").strip():
         running = _read_draft(db, int(user_id))
-        if (running and running.get("step") in ("purpose", "take", "sick")
+        if (running and running.get("step") in ("purpose", "take", "sick", "sick_q")
                 and am.norm(str(running.get("name") or "")) == am.norm(name)):  # Codex P2, PR 290: re-reading the SAME pack never overwrites a RUNNING question;
             return  # a NEW pack (another name) replaces the old draft, so «I take it» can never start the previous medicine
         # phone test 2026-12-10: a finished answer (status / detail, kept 48 h for the outcome) must NOT swallow the new photo - the card asks its purpose again
@@ -207,7 +207,7 @@ def _start_sick(db: Any, uid: int, pack: dict, lang: str, said: str = "") -> Opt
     from backend.app.services.medication_care import medicine_answer as ma
 
     if said and ma.category_of(said) != "general":  # R-066 / R-174: the symptom is already in the sentence («my head hurts and I want to take this») - no second question
-        return _sick_answer(db, uid, draft, said, lang)
+        return _sick_answer(db, uid, draft, said, lang, direct=True)
     _write_draft(db, uid, draft)
     return sedi_copy.t("medpack.sick.ask", lang, name=pack["name"])
 
@@ -264,21 +264,13 @@ def _take_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Option
     return "\n\n".join(parts)
 
 
-def _sick_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Optional[str]:
-    from backend.app.services.care_navigation.symptom_triage import triage
-
-    if triage(text, lang).red_flag:
-        _clear_draft(db, uid)
-        return None  # a real emergency sign is the safety layer's turn
-    name = str(draft["name"])
+def _finish_sick(db: Any, uid: int, name: str, body: str, lang: str, urls: tuple = (), *, asks_question: bool = False) -> str:
+    """The answer is complete: keep its sources, create the ~12 h follow-up task and open the outcome window (R-068 / R-103)."""
     from backend.app.services.medication_care import medicine_answer as ma
 
-    _clear_draft(db, uid)
-    _record_use(db, uid, f"{name}: sick, wants to take it ({_reason_of(text) or '-'}) [{_today(db, uid).isoformat()}]")
-    answer = ma.compose_sick(db, uid, name, str(draft.get("generic") or ""), text, lang, form=str(draft.get("form") or ""))  # R-174: the symptom understood in relation to THIS medicine
-    if answer.urls:
-        ma.remember_sources(db, uid, name, answer.urls)
-    parts = [answer.text]
+    if urls:
+        ma.remember_sources(db, uid, name, urls)
+    parts = [body]
     task = None
     try:
         from backend.app.services.i10 import commitment_followup as cf
@@ -293,10 +285,72 @@ def _sick_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Option
         except Exception:  # noqa: BLE001
             pass
     if task is not None:
-        # Codex P2 round 3, PR 291: the answer ends with a clinical question; its answer is a DETAIL, never an outcome report
-        _write_draft(db, uid, {"step": "detail", "name": name})
+        # Codex P2 round 3, PR 291: an answer that ends with a clinical question has its reply read as a DETAIL, never an outcome report; the R-178 interview
+        # answer ends without a question, so the next message may already report the outcome
+        _write_draft(db, uid, {"step": "detail" if asks_question else "status", "name": name})
         parts.append(sedi_copy.t("medpack.sick.followup", lang, hours=FOLLOWUP_HOURS))
     return "\n\n".join(parts)
+
+
+def _after_turn(db: Any, uid: int, draft: dict, turn: Any, lang: str) -> str:
+    """R-178: an interview turn either keeps the interview open (the state lives in the pack draft) or is the finished answer."""
+    name = str(draft["name"])
+    if turn.state is not None:
+        _write_draft(db, uid, {"step": "sick_q", "name": name, "generic": str(draft.get("generic") or ""), "form": str(draft.get("form") or ""), "dlg": turn.state})
+        return turn.text
+    return _finish_sick(db, uid, name, turn.text, lang)
+
+
+def _interview_on() -> bool:
+    from backend.app.services.interview import symptom_interview as si
+
+    return si.enabled()
+
+
+def _sick_answer(db: Any, uid: int, draft: dict, text: str, lang: str, *, direct: bool = False) -> Optional[str]:
+    from backend.app.services.care_navigation.symptom_triage import triage
+
+    if triage(text, lang).red_flag:
+        _clear_draft(db, uid)
+        return None  # a real emergency sign is the safety layer's turn
+    name = str(draft["name"])
+    from backend.app.services.medication_care import medicine_answer as ma
+
+    _clear_draft(db, uid)
+    _record_use(db, uid, f"{name}: sick, wants to take it ({_reason_of(text) or '-'}) [{_today(db, uid).isoformat()}]")
+    if _interview_on():  # R-178: a specialist interview on the shared engine (kill switch SEDI_SYMPTOM_INTERVIEW_DISABLED = the old one-shot answer below)
+        try:
+            from backend.app.services.medication_care import symptom_dialogue as sd
+
+            return _after_turn(db, uid, draft, sd.begin(db, uid, draft, text, lang, direct=direct), lang)
+        except Exception:  # noqa: BLE001 - fail-open: the old answer is still a good answer
+            logger.info("pack_purpose_dialogue_failed")
+    answer = ma.compose_sick(db, uid, name, str(draft.get("generic") or ""), text, lang, form=str(draft.get("form") or ""))  # R-174: the symptom understood in relation to THIS medicine
+    return _finish_sick(db, uid, name, answer.text, lang, tuple(answer.urls), asks_question=True)
+
+
+def _sick_turn(db: Any, uid: int, draft: dict, text: str, lang: str) -> Optional[str]:
+    """R-178: the user's reply to an interview question (the open state is ``draft['dlg']``)."""
+    from backend.app.services.care_navigation.symptom_triage import triage
+    from backend.app.services.interview import symptom_interview as si
+
+    if si.asks_new_topic(text):
+        _clear_draft(db, uid)
+        return None
+    if triage(text, lang).red_flag:
+        _clear_draft(db, uid)
+        return None
+    try:
+        from backend.app.services.medication_care import symptom_dialogue as sd
+
+        turn = sd.step(db, uid, dict(draft.get("dlg") or {}), text, lang)
+    except Exception:  # noqa: BLE001
+        logger.info("pack_purpose_dialogue_step_failed")
+        _clear_draft(db, uid)
+        return None
+    if turn is None:
+        return None  # not an answer: the normal chat replies, the interview stays open (24 h)
+    return _after_turn(db, uid, draft, turn, lang)
 
 
 def _status_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Optional[str]:
@@ -308,6 +362,12 @@ def _status_answer(db: Any, uid: int, draft: dict, text: str, lang: str) -> Opti
         return None  # not a status answer: the draft stays for the real answer, the chat goes on
     _clear_draft(db, uid)
     _record_use(db, uid, f"{name}: outcome {'better' if better else 'not better'} [{_today(db, uid).isoformat()}]")
+    try:
+        from backend.app.services.i7 import health_episodes as _he
+
+        _he.set_outcome(db, uid, name, "better" if better else "not_better")  # R-178: the episode learns how it ended (the «prolonged» signal reads it)
+    except Exception:  # noqa: BLE001
+        logger.info("pack_purpose_episode_outcome_failed")
     if better:
         try:
             from backend.app.services.i10 import commitment_followup as cf
@@ -344,6 +404,10 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
                 draft, shown = {}, named
         if draft:
             step = draft.get("step")
+            if step == "lab_why":
+                from backend.app.services.i7 import lab_why  # R-178 am.1: the reply to the question under a lab card (what changed before the test / was it out of range before)
+
+                return lab_why.answer(db, uid, draft, msg, lang)
             if step == "detail":
                 _write_draft(db, uid, {"step": "status", "name": str(draft["name"])})  # the next messages may report the outcome
                 return None  # the detail goes to the normal chat (it is the user's answer to Sedi's question)
@@ -364,6 +428,8 @@ def handle(db: Any, user_id: Optional[int], text: str, lang: str) -> Optional[st
                 return _take_answer(db, uid, draft, msg, lang)
             if step == "sick":
                 return _sick_answer(db, uid, draft, msg, lang)
+            if step == "sick_q":
+                return _sick_turn(db, uid, draft, msg, lang)
         known = [shown] if shown else packs(db, uid)
         if not known:
             return None
