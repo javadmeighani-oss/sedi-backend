@@ -103,12 +103,12 @@ def _legacy_onboarding_enabled() -> bool:
 # ---------------- Introduce User ----------------
 
 
-def _turn_id_of(db: Session, user_id: int, message: str, after_id: int = 0) -> Optional[int]:
+def _turn_id_of(db: Session, user_id: int, message: str, after_id: int = 0, reply: Optional[str] = None) -> Optional[int]:
     """R-185 V1c: id of the turn stored by THIS request for the app's «listen» button (a turn with id <= ``after_id`` is an older one;
     fail-open, None when this reply was not stored or on any error)."""
     from backend.app.services.i7.governed_raw import latest_turn_id
 
-    return latest_turn_id(db, user_id, message, after_id=after_id)
+    return latest_turn_id(db, user_id, message, after_id=after_id, reply=reply)
 
 
 @router.post("/introduce", response_model=InteractionResponse)
@@ -364,7 +364,7 @@ async def chat(
             continued_from_notification=None,
             source_notification_id=None,
             conversation_id=payload.conversation_id,
-            turn_id=_turn_id_of(db, user_id, message, _turn_baseline),
+            turn_id=_turn_id_of(db, user_id, message, _turn_baseline, terminal_text),
         )
 
     # Legacy gate4.user_chat_reminder demoted: canonical I3/I1 REMINDER→UserEvent
@@ -515,7 +515,7 @@ async def chat(
                 source_notification_id=response_source_notification_id,
                 conversation_id=response_conversation_id,
                 links=_override_links,
-                turn_id=_turn_id_of(db, user.id, message, _turn_baseline),
+                turn_id=_turn_id_of(db, user.id, message, _turn_baseline, override.assistant_message),
             )
 
         # Section 15-I1/I4: connected orchestration gateway (always invoked).
@@ -574,7 +574,7 @@ async def chat(
             source_notification_id=response_source_notification_id,
             conversation_id=response_conversation_id,
             links=reply_links,
-            turn_id=_turn_id_of(db, user.id, message, _turn_baseline),
+            turn_id=_turn_id_of(db, user.id, message, _turn_baseline, reply_text),
         )
     except HTTPException:
         # Re-raise HTTP exceptions (validation errors, etc.)

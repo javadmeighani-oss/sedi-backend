@@ -124,10 +124,11 @@ def last_turn_id(db: Session, user_id: int) -> int:
         return 0
 
 
-def latest_turn_id(db: Session, user_id: int, message: str, *, minutes: int = 10, after_id: int = 0) -> Optional[int]:
+def latest_turn_id(db: Session, user_id: int, message: str, *, minutes: int = 10, after_id: int = 0, reply: Optional[str] = None) -> Optional[int]:
     """R-185 V1c: the id of the chat turn that was just stored for ``message`` (newest readable turn of this user in the last ``minutes``
     whose user text equals it AND whose id is greater than ``after_id``, the newest id seen before this request: a turn that was NOT stored
-    this time is never mistaken for an older one, Codex P2), so the app can ask Sedi to READ the reply aloud (``POST /voice/speak {turn_id}``).
+    this time is never mistaken for an older one, Codex P2). An OLDER turn (id <= ``after_id``) is accepted only when its stored reply is exactly
+    ``reply``: that is the idempotent replay of the same answer (Codex round 2 P2), never a different answer), so the app can ask Sedi to READ the reply aloud (``POST /voice/speak {turn_id}``).
     Additive and fail-open: None when nothing matches or on any error; the chat reply never depends on it."""
     try:
         from backend.app.services.i7.retention import eligible_raw_filter
@@ -138,14 +139,20 @@ def latest_turn_id(db: Session, user_id: int, message: str, *, minutes: int = 10
         since = datetime.utcnow() - timedelta(minutes=minutes)
         rows = (
             eligible_raw_filter(db.query(models.Memory))
-            .filter(models.Memory.user_id == user_id, models.Memory.created_at >= since, models.Memory.id > int(after_id or 0))
+            .filter(models.Memory.user_id == user_id, models.Memory.created_at >= since)
             .order_by(models.Memory.id.desc())
             .limit(6)
             .all()
         )
+        wanted_reply = " ".join((reply or "").split())
+        floor = int(after_id or 0)
         for r in rows:
-            if " ".join((r.user_message or "").split()) == wanted and (r.sedi_response or "").strip():
+            if " ".join((r.user_message or "").split()) != wanted or not (r.sedi_response or "").strip():
+                continue
+            if r.id > floor:
                 return int(r.id)
+            if wanted_reply and " ".join((r.sedi_response or "").split()) == wanted_reply:
+                return int(r.id)  # a successful idempotent replay: the stored answer IS this answer
     except Exception:  # noqa: BLE001
         return None
     return None

@@ -87,3 +87,13 @@ def test_last_turn_id_is_zero_for_a_new_user_and_fail_open():
             raise RuntimeError("db down")
 
     assert last_turn_id(Boom(), 1) == 0
+
+
+def test_idempotent_replay_of_the_same_answer_keeps_its_turn_id(sdb):
+    """Codex round 2 P2: a repeated command/terminal reply is stored once (replay); the older row IS this answer."""
+    old = _turn(sdb, text="امروز هدفم چیست", reply="هدف امروز تو ۲۰۰۰ کیلوکالری است", minutes_ago=1)
+    baseline = last_turn_id(sdb, 1)
+    assert latest_turn_id(sdb, 1, "امروز هدفم چیست", after_id=baseline, reply="هدف امروز تو  ۲۰۰۰ کیلوکالری است") == old.id
+    # a DIFFERENT answer that was not stored never borrows it
+    assert latest_turn_id(sdb, 1, "امروز هدفم چیست", after_id=baseline, reply="پاسخ دیگر") is None
+    assert latest_turn_id(sdb, 1, "امروز هدفم چیست", after_id=baseline) is None
