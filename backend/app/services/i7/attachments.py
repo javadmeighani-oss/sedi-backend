@@ -98,6 +98,15 @@ def _meta(row: models.UserAttachment, *, with_findings: bool = False) -> dict[st
         "processed_at": row.processed_at.isoformat() if row.processed_at else None,
         "confirmed": row.status == "confirmed",
     }
+    if row.kind == "audio":  # R-185 V1a: the words always stay; the sound may or may not still be there
+        from backend.app.services.i7 import media_tier
+
+        out["transcript"] = row.summary
+        out["audio_available"] = row.content is not None
+        out["audio_expires_at"] = (
+            (row.created_at + timedelta(days=media_tier.audio_retention_days())).isoformat()
+            if row.content is not None and row.created_at else None
+        )
     if with_findings:
         try:
             out["findings"] = json.loads(row.extracted_json) if row.extracted_json else None
@@ -223,6 +232,62 @@ def get_attachment(db: Session, user_id: int, attachment_id: int, language: str 
     return _with_analysis(db, user_id, row, _meta(row, with_findings=True), language)
 
 
+def can_access_audio(db: Session, requester_id: int, row: models.UserAttachment) -> bool:
+    """R-185 am.2: the ONE place that decides who may listen to a stored voice. Today: the owner, with memory read consent.
+    Doctor / physiotherapist / Sedi-side access (HealthSubject grants + a listen audit) is added HERE later, nowhere else."""
+    from backend.app.services.i6.consent_service import PERM_READ
+
+    return int(row.user_id) == int(requester_id) and _has(db, requester_id, PERM_READ)
+
+
+def get_audio(db: Session, user_id: int, attachment_id: int) -> tuple[bytes, str]:
+    """(bytes, mime) of a kept voice. AUDIO_NOT_KEPT (410) once it was never kept / deleted after the retention window — the transcript stays."""
+    row = (
+        db.query(models.UserAttachment)
+        .filter(models.UserAttachment.id == attachment_id, models.UserAttachment.kind == "audio")
+        .first()
+    )
+    if row is None or not can_access_audio(db, user_id, row):
+        raise AttachmentError("NOT_FOUND", 404)  # never reveal that someone else's clip exists
+    data = AttachmentStore.get(row)
+    if data is None:
+        raise AttachmentError("AUDIO_NOT_KEPT", 410)
+    return data, row.mime
+
+
+def link_turn(db: Session, user_id: int, attachment_id: int, message: Optional[str] = None) -> dict[str, Any]:
+    """The chat turn the user just sent from this voice message keeps a pointer to it (``provenance_json["voice"]``), so a reloaded history can
+    show the player. Matches the newest turn of this user in the last 30 minutes whose text equals ``message`` (default: the transcript).
+    Additive, fail-open: {"linked": False} when nothing matches; chat itself never depends on it."""
+    from backend.app.services.i7.governed_raw import _load_provenance
+
+    row = _owned(db, user_id, attachment_id)
+    if row.kind != "audio" or not row.summary:
+        raise AttachmentError("NOT_A_VOICE_WITH_TEXT", 409)
+    wanted = " ".join((message if message is not None else row.summary).split())
+    if not wanted:
+        return {"linked": False}
+    try:
+        since = _utcnow() - timedelta(minutes=30)
+        turns = (
+            db.query(models.Memory)
+            .filter(models.Memory.user_id == user_id, models.Memory.created_at >= since)
+            .order_by(models.Memory.id.desc())
+            .limit(6)
+            .all()
+        )
+        for t in turns:
+            if " ".join((t.user_message or "").split()) == wanted:
+                prov = _load_provenance(t)
+                prov["voice"] = {"attachment_id": int(row.id)}
+                t.provenance_json = json.dumps(prov, sort_keys=True)
+                db.commit()
+                return {"linked": True, "turn_id": int(t.id)}
+    except Exception:  # noqa: BLE001
+        db.rollback()
+    return {"linked": False}
+
+
 # ---------------------------------------------------------------------------------------------- model calls (injected in tests)
 _ANALYZE_PROMPT = """You read ONE medical/health document or photo a user gave their health companion. Output JSON only:
 {"document_type":"lab_result|prescription|report|imaging|medicine_package|other","summary":"<=500 chars, neutral, in the user's language",
@@ -277,6 +342,14 @@ def _transcribe_with_openai(data: bytes, filename: str, mime: str, language: str
     kwargs: dict[str, Any] = {"model": model, "file": (filename or "voice.m4a", data, mime)}
     if language in ("fa", "ar", "en"):
         kwargs["language"] = language
+    from backend.app.services.i7 import voice_text
+
+    hint = voice_text.stt_hint(language)
+    if hint:  # R-185 V1a: tell the model the assistant's name; a model that refuses a prompt must not break transcription
+        try:
+            return (prompts.client.audio.transcriptions.create(**kwargs, prompt=hint).text or "").strip()
+        except Exception:  # noqa: BLE001
+            pass
     return (prompts.client.audio.transcriptions.create(**kwargs).text or "").strip()
 
 
@@ -375,7 +448,9 @@ def process_attachment(
             text = (transcriber or (lambda b, n, m: _transcribe_with_openai(b, n, m, language)))(
                 data, row.filename or "voice.m4a", row.mime
             )
-            text = " ".join(text.split())[:MAX_TRANSCRIPT_CHARS]
+            from backend.app.services.i7 import voice_text
+
+            text = voice_text.fix_brand(" ".join(text.split())[:MAX_TRANSCRIPT_CHARS], language)  # R-007: «سدی» -> «صدی» where she is addressed
             if not text:
                 raise ValueError("empty transcript")
             row.summary = text
