@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import os
 
-STYLE_VERSION = "v1"
-DEFAULT_MODEL = "gpt-audio"
+STYLE_VERSION = "v2"
+DEFAULT_MODEL = "gpt-audio-1.5"  # R-184 am.7: the 1.5 family read «قرص» correctly in the V0 rounds (D-860); env SEDI_TTS_MODEL can still pick another
 DEFAULT_VOICE = "marin"
 DEFAULT_FORMAT = "wav"  # R-184 am.5: the app reads the loudness of the PCM to move the resonance with her voice (mp3 stays selectable by SEDI_TTS_FORMAT)
 
@@ -25,9 +25,12 @@ _COMMON = (
 
 _LANG = {
     "fa": (
-        "Speak natural standard Tehran Persian as a native Iranian woman would, with NO foreign accent: Persian vowels and consonants, "
-        "correct stress and ezafe; never an Arabic, Turkish, Hindi or English accent. Say the letter ق as the Persian voiced uvular sound. "
-        "The name «صدی» is pronounced Sa-di."
+        "Speak natural standard Tehran Persian exactly as a native Iranian woman and radio announcer from Tehran would, with NO foreign accent. "
+        "Use Persian phonology only: Persian vowels (short a, e, o; long ā, i, u), Persian consonants; ع is a light glottal stop (never a pharyngeal), "
+        "ح is a soft h, ق and غ are the voiced uvular sound, ث/س/ص are s, ذ/ز/ض/ظ are z. Never read Persian as Arabic: no Arabic case endings, no "
+        "Arabic stress, no Arabic or Turkish or Hindi or English intonation. Persian word stress falls on the last syllable; statements end with a "
+        "gentle falling tone, questions rise lightly. Join words smoothly with the ezafe (-e), keep the half-space words (می‌، نمی‌) as one word. "
+        "Medical words (قرص، دارو، سرگیجه، تهوع) are read as in everyday Tehrani speech. The name «صدی» is pronounced Sa-di."
     ),
     "ar": (
         "Speak clear modern standard Arabic with a natural, soft, educated delivery and correct pronunciation. The name «صدي» is pronounced Sa-di."
