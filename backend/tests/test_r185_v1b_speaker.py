@@ -141,7 +141,7 @@ def test_reader_sends_the_prepared_text_with_the_persona_and_returns_audio(monke
     f = _Fake()
     res = tts.synthesize("ساعت ۸:۳۰ قرص را بخور.", "fa", client=f)
     c = f.calls[0]
-    assert c["model"] == "gpt-audio" and c["audio"] == {"voice": "marin", "format": "wav"} and c["modalities"] == ["text", "audio"]
+    assert c["model"] == "gpt-audio-1.5" and c["audio"] == {"voice": "marin", "format": "wav"} and c["modalities"] == ["text", "audio"]
     assert c["messages"][1]["content"] == "ساعت هشت و سی دقیقه قرص را بخور."  # the user turn is the SPOKEN text
     assert "EXACTLY" in c["messages"][0]["content"] and "ق" in c["messages"][0]["content"] and "Sa-di" in c["messages"][0]["content"]
     assert res.audio == b"AUDIO1" and res.mime == "audio/wav" and (res.tokens_in, res.tokens_out) == (10, 20) and not res.cached and f.options["timeout"] == 60
@@ -455,3 +455,13 @@ def test_wav_default_joins_chunks_into_one_valid_file(monkeypatch):
     with wave.open(io.BytesIO(res.audio), "rb") as r:
         assert (r.getnchannels(), r.getsampwidth(), r.getframerate()) == (1, 2, 24000)
         assert r.getnframes() == sum(100 * (i + 1) for i in range(res.chunks))
+
+
+def test_style_v2_keeps_the_persian_accent_rules_and_the_cache_key_changes_with_the_version():
+    """R-184 am.7: the Persian instruction names the Persian phonology and stress, never Arabic reading; a new style version never serves old audio."""
+    from backend.app.services.voice import speech_style as style
+
+    assert style.STYLE_VERSION != "v1"
+    fa = style.instruction("fa")
+    assert "NO foreign accent" in fa and "last syllable" in fa and "Never read Persian as Arabic" in fa
+    assert "Sa-di" in fa and "EXACTLY as written" in fa
