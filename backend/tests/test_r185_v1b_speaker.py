@@ -400,6 +400,70 @@ def test_replies_less_than_fifteen_minutes_apart_are_one_conversation_counted_on
     assert [r.weight for r in rows] == [1, 0, 0, 1] and all(r.kind == "voice_assistant" for r in rows)
 
 
+def test_session_accounting_is_separate_per_user_and_kind(pdb):
+    start = datetime(2026, 12, 12, 9)
+    for user_id, kind in [(1, "voice_assistant"), (2, "voice_assistant"), (1, "doc_analysis")]:
+        for _ in range(2):
+            assert ent.record(pdb, user_id, kind, now_utc=start)
+        expected = 1 if kind == "voice_assistant" else 2
+        assert ent.used_today(pdb, user_id, ent.tehran_day(start), only_kind=kind) == expected
+
+
+def _assert_concurrent_session_accounting(engine, user_id):
+    """Each worker has its own transaction, as on separate API requests."""
+    sessions = sessionmaker(bind=engine)
+    start = datetime(2026, 12, 12, 9)
+    count = 8
+    with ThreadPoolExecutor(count) as pool:
+        # A continuation extends the window. Exactly 15 minutes of inactivity starts a new one.
+        for minutes, expected in [(0, 1), (10, 1), (24, 1), (39, 2)]:
+            ready = Barrier(count, timeout=10)
+            now = start + timedelta(minutes=minutes)
+
+            def write(index):
+                with sessions() as session:
+                    session.connection()
+                    ready.wait()
+                    return ent.record(session, user_id, "voice_assistant", now_utc=now,
+                                      tokens_in=10 if index == 0 else 0, tokens_out=20 if index == 0 else 0)
+
+            assert list(pool.map(write, range(count))) == [True] * count
+            with sessions() as session:
+                rows = session.query(models.UsageLedger).filter_by(
+                    user_id=user_id, kind="voice_assistant", created_at=now,
+                ).all()
+                assert len(rows) == count
+                assert sum(r.tokens_in for r in rows) == 10 and sum(r.tokens_out for r in rows) == 20
+                assert ent.used_today(session, user_id, ent.tehran_day(now), only_kind="voice_assistant") == expected
+
+
+def test_concurrent_voice_accounting_sqlite(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEDI_USAGE_METERING_ENABLED", "1")
+    engine = create_engine("sqlite:///" + (tmp_path / "voice.sqlite").as_posix())
+    try:
+        with engine.connect() as conn:
+            conn.exec_driver_sql("PRAGMA journal_mode=WAL")
+        models.UsageLedger.__table__.create(engine)
+        _assert_concurrent_session_accounting(engine, 1)
+    finally:
+        engine.dispose()
+
+
+def test_concurrent_voice_accounting_postgres(db, monkeypatch):
+    monkeypatch.setenv("SEDI_USAGE_METERING_ENABLED", "1")
+    engine = db.get_bind().engine
+    if engine.dialect.name != "postgresql":
+        pytest.skip("Requires the PostgreSQL test service")
+    # The db fixture's outer transaction is invisible to the workers. Use a committed
+    # test user in the same ephemeral test database, cleaned up by the session fixture.
+    with sessionmaker(bind=engine, expire_on_commit=False)() as setup:
+        user = models.User(name="Voice session test", secret_key="test")
+        setup.add(user)
+        setup.commit()
+        user_id = user.id
+    _assert_concurrent_session_accounting(engine, user_id)
+
+
 def test_a_configured_cap_limits_conversations_not_replies_and_leaves_the_shared_pool(pdb, tmp_path, monkeypatch):
     _plans_file(tmp_path, monkeypatch, {"free": 2, "plus": None, "pro": None})
     day = datetime(2026, 12, 11, 9, 0, 0)

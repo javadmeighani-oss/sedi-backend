@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Dict, Optional
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from backend.app import models
@@ -82,21 +82,24 @@ def used_today(db: Session, user_id: int, day: Optional[date] = None, exclude_ki
     return int(q.scalar() or 0)
 
 
+def _session_active(user_id: int, kind: str, now: datetime, window: int):
+    """One rolling-window predicate for eligibility checks and ledger inserts."""
+    last = (
+        select(models.UsageLedger.created_at)
+        .where(models.UsageLedger.user_id == user_id, models.UsageLedger.kind == kind)
+        .order_by(models.UsageLedger.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    return last > now.replace(tzinfo=None) - timedelta(minutes=window)
+
+
 def in_session(db: Session, user_id: int, kind: str, now_utc: Optional[datetime] = None) -> bool:
-    """R-186 am.2: True when this kind already STARTED a counted conversation less than its session window ago (so this call continues it)."""
+    """A reply strictly inside the window of the last reply continues that conversation."""
     window = catalog.session_window_min(kind)
     if not window:
         return False
-    now = (now_utc or datetime.utcnow())
-    if now.tzinfo is not None:
-        now = now.replace(tzinfo=None)
-    last = (
-        db.query(models.UsageLedger.created_at)
-        .filter(models.UsageLedger.user_id == user_id, models.UsageLedger.kind == kind)
-        .order_by(models.UsageLedger.id.desc())
-        .first()
-    )
-    return bool(last and last[0] is not None and now - last[0] < timedelta(minutes=window))
+    return bool(db.scalar(select(_session_active(user_id, kind, now_utc or datetime.utcnow(), window))))
 
 
 @dataclass
@@ -167,7 +170,17 @@ def record(db: Session, user_id: int, kind: str, *, model: Optional[str] = None,
     if not metering_enabled() or catalog.is_free_kind(kind):
         return False
     try:
-        weight = 0 if in_session(db, user_id, kind, now_utc) else catalog.kind_weight(kind)  # R-186 am.2: a continued conversation is recorded, not counted
+        weight = catalog.kind_weight(kind)
+        window = catalog.session_window_min(kind)
+        if window:
+            if db.get_bind().dialect.name == "postgresql":
+                # The first reply has no ledger row to lock. Take a transaction lock
+                # before the INSERT so READ COMMITTED sees the preceding writer's row.
+                db.execute(select(func.pg_advisory_xact_lock(func.hashtext("sedi:usage:" + kind), user_id)))
+            # SQLite serializes writers. Keep the lookup inside the INSERT so two
+            # connections cannot both decide to charge before either writes.
+            now_utc = now_utc or datetime.utcnow()
+            weight = case((_session_active(user_id, kind, now_utc, window), 0), else_=weight)
         extra: Dict[str, Any] = {}
         if now_utc is not None:  # an explicit clock (tests, replays) also stamps the row so the conversation window reads the same clock
             extra["created_at"] = now_utc.replace(tzinfo=None) if now_utc.tzinfo is not None else now_utc
