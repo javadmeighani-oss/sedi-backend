@@ -14,8 +14,8 @@ import threading
 import wave
 import time
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError as FutureTimeout
+from dataclasses import dataclass, replace
 from typing import Any, Optional
 
 from backend.app.services.voice import speech_style as style
@@ -46,27 +46,13 @@ class SpeechResult:
 
 
 _cache: "OrderedDict[str, tuple[float, SpeechResult]]" = OrderedDict()
+_inflight: dict[str, Future[Optional[SpeechResult]]] = {}
 _lock = threading.Lock()
 
 
-def _cache_get(key: str) -> Optional[SpeechResult]:
-    with _lock:
-        hit = _cache.get(key)
-        if hit is None:
-            return None
-        if time.time() - hit[0] > CACHE_TTL_S:
-            _cache.pop(key, None)
-            return None
-        _cache.move_to_end(key)
-        return hit[1]
-
-
-def _cache_put(key: str, res: SpeechResult) -> None:
-    with _lock:
-        _cache[key] = (time.time(), res)
-        _cache.move_to_end(key)
-        while len(_cache) > CACHE_MAX:
-            _cache.popitem(last=False)
+def _replay(result: SpeechResult) -> SpeechResult:
+    # Only the caller that contacted the provider records token usage.
+    return replace(result, tokens_in=0, tokens_out=0, cached=True)
 
 
 def clear_cache() -> None:
@@ -120,20 +106,59 @@ def _join(fmt: str, parts: list) -> bytes:
     raise ValueError("format cannot be joined")
 
 
-def synthesize(text: str, language: str, *, client: Any = None) -> SpeechResult:
+def synthesize(
+    text: str, language: str, *, scope: Optional[tuple[int, int]] = None, client: Any = None,
+) -> SpeechResult:
+    """Scope stored replies to (authenticated user, eligible turn). Offline listening rounds have no scope."""
     lang = language if language in ("fa", "ar", "en") else "en"
     spoken = speech_text.prepare(text, lang)
     parts, truncated = speech_text.chunks(spoken)
     if not parts:
         raise SpeechUnavailable("NOTHING_TO_SPEAK")
     model, voice, fmt = style.model(), style.voice(), style.audio_format()
-    key = hashlib.sha256("\x1f".join([style.STYLE_VERSION, model, voice, fmt, lang, spoken]).encode("utf-8")).hexdigest()
-    hit = _cache_get(key)
-    if hit is not None:
-        # Codex P2: no provider call happened, so a replay carries NO token usage (the ledger must not count the first generation twice)
-        return SpeechResult(hit.audio, hit.mime, hit.model, hit.voice, hit.fmt, hit.chunks, hit.truncated, 0, 0, cached=True)
-    c = client if client is not None else _default_client()
+    fields = [str(scope), style.STYLE_VERSION, model, voice, fmt, lang, spoken]
+    key = hashlib.sha256("\x1f".join(fields).encode("utf-8")).hexdigest()
+    # A cache miss and ownership of the work must be decided atomically.
+    with _lock:
+        hit = _cache.get(key)
+        if hit is not None:
+            if time.monotonic() - hit[0] <= CACHE_TTL_S:
+                _cache.move_to_end(key)
+                return _replay(hit[1])
+            del _cache[key]
+        pending = _inflight.get(key)
+        owner = pending is None
+        if pending is None:
+            pending = _inflight[key] = Future()
+
+    if not owner:
+        try:
+            shared = pending.result(timeout=REQUEST_TIMEOUT_S)
+        except FutureTimeout:
+            # The original call still owns the work. Never start another on timeout.
+            raise SpeechUnavailable("WAIT_TIMEOUT") from None
+        if shared is None:
+            raise SpeechUnavailable("SYNTHESIS_FAILED")
+        return _replay(shared)
+
+    result = None
     try:
+        result = _generate(parts, truncated, lang, model, voice, fmt, client)
+        return result
+    finally:
+        # Release waiters even on failure, without sharing provider exceptions or tracebacks.
+        with _lock:
+            del _inflight[key]
+            if result is not None:
+                _cache[key] = (time.monotonic(), result)
+                while len(_cache) > CACHE_MAX:
+                    _cache.popitem(last=False)
+        pending.set_result(result)
+
+
+def _generate(parts: list[str], truncated: bool, lang: str, model: str, voice: str, fmt: str, client: Any) -> SpeechResult:
+    try:
+        c = client if client is not None else _default_client()
         with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL, len(parts))) as pool:
             done = list(pool.map(lambda p: _speak_chunk(c, p, lang, model, voice, fmt), parts))
     except Exception as exc:  # noqa: BLE001 - provider/network error; only the class name is kept (no text, no audio)
@@ -144,9 +169,7 @@ def synthesize(text: str, language: str, *, client: Any = None) -> SpeechResult:
         audio = _join(fmt, [d[0] for d in done])
     except Exception:  # noqa: BLE001
         raise SpeechUnavailable("JOIN_FAILED") from None
-    res = SpeechResult(
+    return SpeechResult(
         audio=audio, mime=style.mime(fmt), model=model, voice=voice, fmt=fmt, chunks=len(parts), truncated=truncated,
         tokens_in=sum(d[1] for d in done), tokens_out=sum(d[2] for d in done),
     )
-    _cache_put(key, res)
-    return res

@@ -59,7 +59,7 @@ def speak(body: SpeakBody, auth_user: models.User = Depends(get_current_user), d
         raise HTTPException(status_code=422, detail="NOTHING_TO_SPEAK")
     plans.require(db, auth_user.id, "voice_assistant")  # 429 only when enforcement is ON and a cap is set (none today)
     try:
-        res = tts.synthesize(text, _lang(turn, auth_user))
+        res = tts.synthesize(text, _lang(turn, auth_user), scope=(auth_user.id, turn.id))
     except tts.SpeechUnavailable:
         raise HTTPException(status_code=503, detail="SPEECH_UNAVAILABLE")
     plans.record(db, auth_user.id, "voice_assistant", model=res.model, tokens_in=res.tokens_in, tokens_out=res.tokens_out)
