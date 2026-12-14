@@ -28,5 +28,6 @@ arabic-reshaper>=3.0,<4
 python-bidi>=0.4.2,<0.7
 
 # R-187: Sedi's own speaking engine (Persian VITS on CPU; eSpeak NG phonemes, the same build the approved listening rounds used)
-onnxruntime==1.32.0
+onnxruntime==1.32.0; python_version >= "3.11"  # the image (Python 3.12)
+onnxruntime==1.23.2; python_version < "3.11"  # CI runners on Python 3.10
 espeakng-loader==0.2.4
