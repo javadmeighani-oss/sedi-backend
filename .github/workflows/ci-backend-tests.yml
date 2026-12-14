@@ -115,8 +115,8 @@ jobs:
             backend/tests/contracts/test_v1_openapi_snapshot.py \
             -q
 
-      - name: Run voice playback and concurrent session accounting tests
-        run: python -m pytest -q backend/tests/test_r185_v1b_speaker.py --tb=short
+      - name: Run voice playback, concurrent session accounting and own speaking engine tests
+        run: python -m pytest -q backend/tests/test_r185_v1b_speaker.py backend/tests/test_r187_speaking_engine.py --tb=short
 
       # Run from repo root so backend.app = outer backend (nested backend/backend/ would else be used)
       - name: Compile acceptance test
