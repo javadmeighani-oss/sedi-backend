@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import base64
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timedelta
+from threading import Barrier, Event
 from types import SimpleNamespace
 
 import pytest
@@ -176,6 +178,97 @@ def test_same_text_is_served_from_the_short_cache_without_a_second_provider_call
     assert len(f.calls) == 2
 
 
+def _synchronize_readers(monkeypatch, count):
+    # Hold the generator until every other caller has joined the same request.
+    joined = Barrier(count, timeout=5)
+
+    class ObservedFuture(Future):
+        def result(self, timeout=None):
+            joined.wait()
+            return super().result(timeout)
+
+    generate = tts._generate
+
+    def blocked(*args):
+        joined.wait()
+        return generate(*args)
+
+    monkeypatch.setattr(tts, "Future", ObservedFuture)
+    monkeypatch.setattr(tts, "_generate", blocked)
+
+
+@pytest.mark.parametrize("language,text,count", [
+    ("fa", "سلام، خوشحالم که صحبت می‌کنیم.", 8),
+    ("ar", "كيف حالك؟", 3),
+    ("en", "This is a longer spoken reply. " * 30, 2),
+])
+def test_concurrent_replays_generate_each_chunk_and_charge_tokens_once(monkeypatch, language, text, count):
+    _synchronize_readers(monkeypatch, count)
+    provider = _Fake()
+
+    def read():
+        return tts.synthesize(text, language, scope=(11, 42), client=provider)
+
+    with ThreadPoolExecutor(count) as pool:
+        jobs = [pool.submit(read) for _ in range(count)]
+        results = [job.result(timeout=10) for job in jobs]
+    original, = [r for r in results if not r.cached]
+    chunks = len(st.chunks(st.prepare(text, language))[0])
+    assert len(provider.calls) == original.chunks == chunks
+    assert (original.tokens_in, original.tokens_out) == (10 * chunks, 20 * chunks)
+    assert all(r.audio == original.audio and r.chunks == chunks for r in results)
+    assert all((r.tokens_in, r.tokens_out) == (0, 0) for r in results if r.cached)
+    assert read().cached and len(provider.calls) == chunks
+
+
+@pytest.mark.parametrize("failure", ["provider", "empty", "join"])
+def test_shared_failure_wakes_waiter_and_allows_clean_retry(monkeypatch, failure):
+    def broken_join(*args):
+        raise ValueError("private message")
+
+    provider = _Fake(fail_on=1 if failure == "provider" else None, empty=failure == "empty")
+    with monkeypatch.context() as patch, ThreadPoolExecutor(2) as pool:
+        _synchronize_readers(patch, 2)
+        if failure == "join":
+            patch.setattr(tts, "_join", broken_join)
+        jobs = [pool.submit(tts.synthesize, "سلام", "fa", scope=(1, 2), client=provider) for _ in range(2)]
+        errors = [job.exception(timeout=10) for job in jobs]
+    assert len(provider.calls) == 1 and all(isinstance(e, tts.SpeechUnavailable) for e in errors)
+    expected = {"provider": "RuntimeError", "empty": "EMPTY_AUDIO", "join": "JOIN_FAILED"}
+    assert {str(e) for e in errors} == {expected[failure], "SYNTHESIS_FAILED"}
+    assert not tts.synthesize("سلام", "fa", scope=(1, 2), client=_Fake()).cached
+
+
+def test_wait_timeout_keeps_owner_and_distinct_requests_independent(monkeypatch):
+    started, release = Event(), Event()
+
+    class SlowProvider(_Fake):
+        def _create(self, **kw):
+            started.set()
+            assert release.wait(5)
+            return super()._create(**kw)
+
+    slow, other = SlowProvider(), _Fake()
+    monkeypatch.setattr(tts, "REQUEST_TIMEOUT_S", 0)
+    with ThreadPoolExecutor(1) as pool:
+        job = pool.submit(tts.synthesize, "سلام", "fa", scope=(11, 42), client=slow)
+        try:
+            assert started.wait(5)
+            for _ in range(2):
+                with pytest.raises(tts.SpeechUnavailable, match="WAIT_TIMEOUT"):
+                    tts.synthesize("سلام", "fa", scope=(11, 42), client=other)
+            for scope, text, lang in [
+                ((12, 42), "سلام", "fa"), ((11, 43), "سلام", "fa"),
+                ((11, 42), "درود", "fa"), ((11, 42), "سلام", "ar"),
+            ]:
+                assert not tts.synthesize(text, lang, scope=scope, client=other).cached
+        finally:
+            release.set()
+        assert not job.result(timeout=5).cached
+    assert tts.synthesize("سلام", "fa", scope=(11, 42), client=other).cached
+    assert len(slow.calls) == 1 and len(other.calls) == 4
+
+
 def test_provider_failure_or_empty_audio_or_no_text_is_speech_unavailable_never_a_crash():
     with pytest.raises(tts.SpeechUnavailable) as e:
         tts.synthesize("سلام. خداحافظ.", "fa", client=_Fake(fail_on=1))
@@ -307,6 +400,70 @@ def test_replies_less_than_fifteen_minutes_apart_are_one_conversation_counted_on
     assert [r.weight for r in rows] == [1, 0, 0, 1] and all(r.kind == "voice_assistant" for r in rows)
 
 
+def test_session_accounting_is_separate_per_user_and_kind(pdb):
+    start = datetime(2026, 12, 12, 9)
+    for user_id, kind in [(1, "voice_assistant"), (2, "voice_assistant"), (1, "doc_analysis")]:
+        for _ in range(2):
+            assert ent.record(pdb, user_id, kind, now_utc=start)
+        expected = 1 if kind == "voice_assistant" else 2
+        assert ent.used_today(pdb, user_id, ent.tehran_day(start), only_kind=kind) == expected
+
+
+def _assert_concurrent_session_accounting(engine, user_id):
+    """Each worker has its own transaction, as on separate API requests."""
+    sessions = sessionmaker(bind=engine)
+    start = datetime(2026, 12, 12, 9)
+    count = 8
+    with ThreadPoolExecutor(count) as pool:
+        # A continuation extends the window. Exactly 15 minutes of inactivity starts a new one.
+        for minutes, expected in [(0, 1), (10, 1), (24, 1), (39, 2)]:
+            ready = Barrier(count, timeout=10)
+            now = start + timedelta(minutes=minutes)
+
+            def write(index):
+                with sessions() as session:
+                    session.connection()
+                    ready.wait()
+                    return ent.record(session, user_id, "voice_assistant", now_utc=now,
+                                      tokens_in=10 if index == 0 else 0, tokens_out=20 if index == 0 else 0)
+
+            assert list(pool.map(write, range(count))) == [True] * count
+            with sessions() as session:
+                rows = session.query(models.UsageLedger).filter_by(
+                    user_id=user_id, kind="voice_assistant", created_at=now,
+                ).all()
+                assert len(rows) == count
+                assert sum(r.tokens_in for r in rows) == 10 and sum(r.tokens_out for r in rows) == 20
+                assert ent.used_today(session, user_id, ent.tehran_day(now), only_kind="voice_assistant") == expected
+
+
+def test_concurrent_voice_accounting_sqlite(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEDI_USAGE_METERING_ENABLED", "1")
+    engine = create_engine("sqlite:///" + (tmp_path / "voice.sqlite").as_posix())
+    try:
+        with engine.connect() as conn:
+            conn.exec_driver_sql("PRAGMA journal_mode=WAL")
+        models.UsageLedger.__table__.create(engine)
+        _assert_concurrent_session_accounting(engine, 1)
+    finally:
+        engine.dispose()
+
+
+def test_concurrent_voice_accounting_postgres(db, monkeypatch):
+    monkeypatch.setenv("SEDI_USAGE_METERING_ENABLED", "1")
+    engine = db.get_bind().engine
+    if engine.dialect.name != "postgresql":
+        pytest.skip("Requires the PostgreSQL test service")
+    # The db fixture's outer transaction is invisible to the workers. Use a committed
+    # test user in the same ephemeral test database, cleaned up by the session fixture.
+    with sessionmaker(bind=engine, expire_on_commit=False)() as setup:
+        user = models.User(name="Voice session test", secret_key="test")
+        setup.add(user)
+        setup.commit()
+        user_id = user.id
+    _assert_concurrent_session_accounting(engine, user_id)
+
+
 def test_a_configured_cap_limits_conversations_not_replies_and_leaves_the_shared_pool(pdb, tmp_path, monkeypatch):
     _plans_file(tmp_path, monkeypatch, {"free": 2, "plus": None, "pro": None})
     day = datetime(2026, 12, 11, 9, 0, 0)
@@ -344,7 +501,8 @@ def _turn(db, uid, reply="سلام، ساعت ۸:۳۰ قرص را بخور."):
 
     _seed_consent(db, uid)
     res = try_durable_raw_write(db, user_id=uid, user_message="چطوری", sedi_response=reply, language="fa", actor_user_id=uid)
-    return res.row.id
+    assert res.durable and res.memory is not None
+    return res.memory.id
 
 
 def test_speak_route_is_off_by_default(client, db, monkeypatch):
@@ -385,20 +543,23 @@ def test_speak_route_needs_memory_read_consent(client, db, monkeypatch):
 
 
 def test_speak_route_reads_the_callers_own_reply_and_fails_open(client, db, monkeypatch):
-    from backend.tests.test_i5_i8_lifestyle_weekly_nutrition_exercise import _user
+    from backend.tests.test_i5_i8_lifestyle_weekly_nutrition_exercise import _seed_consent, _user
 
     monkeypatch.setenv("SEDI_VOICE_SPEAK_ENABLED", "true")
     a = _user(db, "+17770185002", tz="Asia/Tehran")
     b = _user(db, "+17770185003", tz="Asia/Tehran")
+    _seed_consent(db, b.id)  # reach the ownership check instead of failing the consent check
     tid = _turn(db, a.id)
     seen = {}
 
-    def fake(text, lang, client=None):
+    def fake(text, lang, *, scope):
+        seen["scope"] = scope
         seen["text"], seen["lang"] = text, lang
         return tts.SpeechResult(b"AUDIOBYTES", "audio/mpeg", "gpt-audio", "marin", "mp3", 1, False, 11, 22)
 
     monkeypatch.setattr(tts, "synthesize", fake)
     ok = client.post("/voice/speak", json={"turn_id": tid}, headers=_auth(a.id))
+    assert seen["scope"] == (a.id, tid)
     assert ok.status_code == 200 and ok.content == b"AUDIOBYTES" and ok.headers["content-type"].startswith("audio/mpeg")
     assert ok.headers["cache-control"] == "no-store" and seen["lang"] == "fa" and "قرص" in seen["text"]
     assert client.post("/voice/speak", json={"turn_id": tid}, headers=_auth(b.id)).status_code == 404  # someone else's turn
@@ -406,11 +567,35 @@ def test_speak_route_reads_the_callers_own_reply_and_fails_open(client, db, monk
     assert client.post("/voice/speak", json={"turn_id": tid, "text": "free text"}, headers=_auth(a.id)).status_code == 422  # never free text
     assert client.post("/voice/speak", json={"turn_id": tid}).status_code in (401, 403)
 
-    def boom(text, lang, client=None):
+    def boom(text, lang, *, scope):
         raise tts.SpeechUnavailable("RuntimeError")
 
     monkeypatch.setattr(tts, "synthesize", boom)
     assert client.post("/voice/speak", json={"turn_id": tid}, headers=_auth(a.id)).status_code == 503
+
+
+def test_speak_route_replay_records_usage_once_and_rechecks_consent(client, db, monkeypatch):
+    from backend.app.routers import voice
+    from backend.tests.test_i5_i8_lifestyle_weekly_nutrition_exercise import _user
+
+    monkeypatch.setenv("SEDI_VOICE_SPEAK_ENABLED", "true")
+    monkeypatch.setenv("SEDI_USAGE_METERING_ENABLED", "1")
+    provider = _Fake()
+    monkeypatch.setattr(tts, "_default_client", lambda: provider)
+    user = _user(db, "+17770185006", tz="Asia/Tehran")
+    tid = _turn(db, user.id)
+    headers = _auth(user.id)
+
+    def request():
+        return client.post("/voice/speak", json={"turn_id": tid}, headers=headers)
+
+    first, replay = request(), request()
+    assert first.status_code == replay.status_code == 200 and first.content == replay.content
+    monkeypatch.setattr(voice, "has_permission", lambda *args: False)
+    assert request().status_code == 403
+    assert len(provider.calls) == 1
+    rows = db.query(models.UsageLedger).filter_by(user_id=user.id, kind="voice_assistant").all()
+    assert sorted((row.tokens_in, row.tokens_out) for row in rows) == [(0, 0), (10, 20)]
 
 
 def test_profile_usage_view_leaves_capped_kinds_out_of_the_shared_pool(pdb, tmp_path, monkeypatch):
