@@ -601,9 +601,15 @@ def test_speak_route_replay_records_usage_once_and_rechecks_consent(client, db, 
 def test_profile_usage_view_leaves_capped_kinds_out_of_the_shared_pool(pdb, tmp_path, monkeypatch):
     """Codex P2 (round 3): the displayed shared allowance matches what check() enforces; the capped kind is reported on its own."""
     _plans_file(tmp_path, monkeypatch, {"free": 2, "plus": None, "pro": None})
-    now = datetime.utcnow()
+    # Anchored on today's Tehran day (the old "now - 500 min" fell on yesterday after Tehran midnight: a time-dependent red).
+    from datetime import timezone
+    from zoneinfo import ZoneInfo
+
+    day_start_utc = (
+        datetime.combine(ent.tehran_day(), datetime.min.time(), tzinfo=ZoneInfo("Asia/Tehran")).astimezone(timezone.utc).replace(tzinfo=None)
+    )
     for i in range(3):  # three SEPARATE voice conversations (hours apart) under a cap of 2 would have emptied the shared pool of 3
-        ent.record(pdb, 1, "voice_assistant", now_utc=now - timedelta(minutes=500 - i * 100))
+        ent.record(pdb, 1, "voice_assistant", now_utc=day_start_utc + timedelta(minutes=30 + i * 100))
     view = ent.usage_view(pdb, 1, "fa")
     assert view["used_today"] == 0 and view["remaining_today"] == 3
     assert view["kind_usage"]["voice_assistant"]["limit"] == 2 and view["kind_usage"]["voice_assistant"]["used"] >= 1

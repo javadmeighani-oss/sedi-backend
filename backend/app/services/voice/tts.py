@@ -1,8 +1,10 @@
 # backend.app.services.voice.tts
 """R-184 / R-185 V1b: the READER. Turns a reply Sedi already produced (and all her guards approved) into speech; never produces content.
 
-Adapter seam: ``synthesize`` talks to ONE function, ``_speak_chunk``; another provider (or model) only replaces that function / the env
-settings in ``speech_style``. Fail-open: any provider error becomes ``SpeechUnavailable`` and the text chat is untouched.
+R-187: the reader is one SENSE (``services/senses``): an ordered chain of speak engines. Sedi's OWN engine on her server
+(``local_reader``, Persian) comes first when ``SEDI_VOICE_LOCAL_FA_ENABLED`` is on; the hosted reader (``_speak_chunk``, settings in
+``speech_style``) serves Arabic / English and is the fallback. Fail-open: when no engine can read, ``SpeechUnavailable`` and the text chat is
+untouched.
 No text or audio is ever logged.
 """
 from __future__ import annotations
@@ -10,6 +12,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
+import os
 import threading
 import wave
 import time
@@ -18,6 +21,9 @@ from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError as Futur
 from dataclasses import dataclass, replace
 from typing import Any, Optional
 
+from backend.app.services.senses import registry
+from backend.app.services.senses.registry import EngineInfo, SenseUnavailable
+from backend.app.services.voice import local_reader
 from backend.app.services.voice import speech_style as style
 from backend.app.services.voice import speech_text
 
@@ -115,8 +121,11 @@ def synthesize(
     parts, truncated = speech_text.chunks(spoken)
     if not parts:
         raise SpeechUnavailable("NOTHING_TO_SPEAK")
-    model, voice, fmt = style.model(), style.voice(), style.audio_format()
-    fields = [str(scope), style.STYLE_VERSION, model, voice, fmt, lang, spoken]
+    engines = [e for e in registry.chain("speak", lang, own_first=_own_first) if e.ready()]
+    if not engines:
+        raise SpeechUnavailable("NO_ENGINE")
+    # The first engine of the chain names the cache entry: switching engines never replays the other engine's audio.
+    fields = [str(scope), engines[0].cache_id(), lang, spoken]
     key = hashlib.sha256("\x1f".join(fields).encode("utf-8")).hexdigest()
     # A cache miss and ownership of the work must be decided atomically.
     with _lock:
@@ -143,7 +152,7 @@ def synthesize(
 
     result = None
     try:
-        result = _generate(parts, truncated, lang, model, voice, fmt, client)
+        result = _read(engines, parts, truncated, lang, client)
         return result
     finally:
         # Release waiters even on failure, without sharing provider exceptions or tracebacks.
@@ -154,6 +163,72 @@ def synthesize(
                 while len(_cache) > CACHE_MAX:
                     _cache.popitem(last=False)
         pending.set_result(result)
+
+
+def local_fa_enabled() -> bool:
+    return os.environ.get("SEDI_VOICE_LOCAL_FA_ENABLED", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _own_first(language: str) -> bool:
+    return language == "fa" and local_fa_enabled()
+
+
+def _read(engines: list, parts: list[str], truncated: bool, lang: str, client: Any) -> SpeechResult:
+    """Walk the chain: the first engine that reads wins; a failing one hands over to the next (no text, no audio in any error)."""
+    reason = "NO_ENGINE"
+    for engine in engines:
+        try:
+            return engine.read(parts, truncated, lang, client)
+        except (SpeechUnavailable, SenseUnavailable) as exc:
+            reason = str(exc) or type(exc).__name__
+    raise SpeechUnavailable(reason)
+
+
+class _HostedReader:
+    """The hosted reader (gpt-audio family, settings in speech_style): all three languages, the fallback of Sedi's own engine."""
+
+    info = EngineInfo(kind="speak", name="hosted_reader", version="hosted", languages=frozenset({"fa", "ar", "en"}), on_sedi_server=False)
+
+    def ready(self) -> bool:
+        return True
+
+    def cache_id(self) -> str:
+        return "\x1f".join([self.info.name, style.STYLE_VERSION, style.model(), style.voice(), style.audio_format()])
+
+    def read(self, parts: list[str], truncated: bool, lang: str, client: Any) -> SpeechResult:
+        return _generate(parts, truncated, lang, style.model(), style.voice(), style.audio_format(), client)
+
+
+class _OwnReader:
+    """Sedi's own engine on her server (Persian, R-187): no tokens, deterministic, cannot answer or add words."""
+
+    def __init__(self, engine: Any) -> None:
+        self.engine = engine
+        self.info = engine.info
+
+    def ready(self) -> bool:
+        return bool(self.engine.ready())
+
+    def cache_id(self) -> str:
+        return "\x1f".join([self.info.name, self.info.version])
+
+    def read(self, parts: list[str], truncated: bool, lang: str, client: Any) -> SpeechResult:
+        audio, _rate = self.engine.speak(parts, lang)
+        if not audio:
+            raise SpeechUnavailable("EMPTY_AUDIO")
+        return SpeechResult(
+            audio=audio, mime=style.mime("wav"), model=getattr(self.engine, "model_label", self.info.name), voice=local_reader.SPEAKER,
+            fmt="wav", chunks=len(parts), truncated=truncated,
+        )
+
+
+def use_own_engine(engine: Any) -> None:
+    """Registers (or replaces) Sedi's own Persian engine in the chain. Tests pass a fake with the same contract."""
+    registry.register(_OwnReader(engine))
+
+
+registry.register(_HostedReader())
+use_own_engine(local_reader.LocalFaReader())
 
 
 def _generate(parts: list[str], truncated: bool, lang: str, model: str, voice: str, fmt: str, client: Any) -> SpeechResult:
