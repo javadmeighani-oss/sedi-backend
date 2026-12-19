@@ -9,6 +9,29 @@ from backend.app.services.senses import registry
 from backend.app.services.senses.models import ModelFile, ModelSpec
 from backend.app.services.voice import mana_pilot, mana_trial, tts
 from backend.scripts import package_mana_assets as assets
+from backend.scripts import smoke_mana_pilot as smoke
+
+
+@pytest.mark.parametrize("model,cut,tokens", [
+    ("previous-reader", False, 0),
+    (smoke.EXPECTED_READER, True, 0),
+    (smoke.EXPECTED_READER, False, 1),
+])
+def test_candidate_rejects_fallback_truncation_or_provider_usage(monkeypatch, model, cut, tokens):
+    monkeypatch.setattr(smoke, "prepare_mana_pilot", lambda: "ready")
+    result = tts.SpeechResult(b"audio", "audio/wav", model, "mana", "wav", 1, cut,
+                              tokens_in=tokens, cached=True)
+    monkeypatch.setattr(tts, "synthesize", Mock(return_value=result))
+    with pytest.raises(RuntimeError, match="case 1"):
+        smoke.main()
+
+
+def test_candidate_requires_exact_revision_and_listening_cases(monkeypatch):
+    assert {"سلام.", "خدا را شکر، همه سالم رسیدند.", "همه سالم برگشتند.",
+            "با همه دوستان صحبت کردم."}.issubset(smoke.CASES)
+    monkeypatch.setattr(mana_trial.ManaTrial, "model_label", "wrong-revision")
+    with pytest.raises(RuntimeError, match="revision"):
+        smoke.main()
 
 
 def small_spec(name: str) -> ModelSpec:
