@@ -39,12 +39,13 @@ _WORD = r"[ءآأؤإئابتثجحخدذرزسشصضطظعغفقکگلمنوه�
 _WORD = rf"{_WORD}(?:‌{_WORD})*"
 _SENTENCE = re.compile(rf"{_WORD}(?:،? +{_WORD})*[.؟]?")
 _PERSIAN_TANWIN = re.compile(r"(?<![\w\u200c])(حتم|بعد|لطف|واقع)(?:ا\u064b|\u064bا)(?![\w\u200c])")
+_WRITTEN_EZAFE = re.compile(r"(?<=[آ-ی])(?:ه\u0654|ۀ)(?=$|[\s.،؟!?؛…:])")
 
 
 class ManaTrial:
     """Local reader with explicit model directories and optional, lazy dependencies."""
 
-    info = EngineInfo("speak", "mana_ge_trial", "mana-ad9dd851-ge-9587f1e7-s2-r3",
+    info = EngineInfo("speak", "mana_ge_trial", "mana-ad9dd851-ge-9587f1e7-s2-r4",
                       frozenset({"fa"}), True, MANA, (GE,))
     model_label = info.version
 
@@ -106,6 +107,7 @@ class ManaTrial:
         # Common Persian adverbs with final tanwin are pronounced with /an/.
         # Use a phonetic spelling only in this reader's input.
         pronunciations = _PERSIAN_TANWIN.sub(r"\1ن", text)
+        pronunciations = _WRITTEN_EZAFE.sub("ه‌ی", pronunciations)
         return _DATE.sub(date, pronunciations)
 
     def warm_up(self) -> None:

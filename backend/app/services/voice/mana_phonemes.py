@@ -110,8 +110,29 @@ def align_date(w, raw):
                     return raw[:i] + [tens, 'o', unit + ending] + raw[i + 1:]
     raise ValueError('word alignment failed')
 ORDINALS = frozenset((ordinal(n) for n in range(1, 32))) | units
+_SUBJECT_COMPLEMENTS = frozenset({'سالم', 'آماده', 'خسته', 'خوشحال', 'سرحال'})
+_PLURAL_PREDICATE = re.compile(
+    r'(?:(?:ن|ن?می‌?)?(?:آمد|رفت|رسید|برگشت|ماند|بود|شد|هست)'
+    r'|(?:ب|ن|ن?می‌?)?(?:رس|مان|رو|شو)'
+    r'|ن?می‌?آی|بیای|نیای|ن?باش|بر(?:ن|ن?می‌?)?(?:گرد|گشت))'
+    r'(?:یم|ید|ند)'
+)
+_PREPOSITIONS = frozenset({'از', 'با', 'به', 'برای', 'بدون', 'تا', 'در', 'روی', 'کنار', 'میان', 'نزد'})
+
+
+def _hameh_is_subject(tokens, words, index):
+    """Recognize bare همه before a subject complement and a plural predicate."""
+    return (
+        index + 2 < len(words)
+        and tokens[index] == 'همه'
+        and tokens[index + 1] in _SUBJECT_COMPLEMENTS
+        and _PLURAL_PREDICATE.fullmatch(words[index + 2]) is not None
+        and (index == 0 or tokens[index - 1] not in _PREPOSITIONS)
+    )
+
 
 def prepare(spoken, output, phones):
+    tokens = spoken.split()
     w = words(spoken)
     base = re.sub('[,?.]', '', phones(spoken)).split()
     target = align_date(w, output.split())
@@ -125,7 +146,7 @@ def prepare(spoken, output, phones):
         return guide, guide, ['pause']
     changes = ['joined ordinal alignment'] if len(target) != len(output.split()) else []
     for i, word in enumerate(w[:-1]):
-        if spoken.split()[i].endswith('،'):
+        if tokens[i].endswith('،'):
             continue
         if word == 'منبع' and (target[i] == 'm/nb/ye1@e' or
                 (w[i + 1] in ORDINALS and target[i] in ('m/nb/@', 'm/nb/@e'))):
@@ -136,15 +157,22 @@ def prepare(spoken, output, phones):
     before = line(spoken, parts)
     after = parts.copy()
     for i, word in enumerate(w):
-        if target[i].endswith('e1') and spoken.split()[i].endswith('،') and (bare(base[i])[-1] not in 'aeɑiou'):
-            if after[i].endswith('e'):
+        if tokens[i].endswith('،') and target[i].endswith('e1') and not word.endswith('ه‌ی'):
+            base_phone = bare(base[i])
+            if base_phone.endswith('e') and bare(after[i]) == base_phone + 'je':
+                after[i] = base[i]
+                changes.append('clause boundary')
+            elif base_phone[-1] not in 'aeɑiou' and after[i].endswith('e'):
                 after[i] = after[i][:-1]
                 changes.append('clause boundary')
+        if target[i] == 'h/meye1' and _hameh_is_subject(tokens, w, i) and bare(base[i]) == 'hame':
+            after[i] = base[i]
+            changes.append('subject without ezafe')
         if word in {'کنار', 'بدون', 'میان', 'پشت', 'زیر', 'بالای'} and target[i].endswith('eye1') and (bare(base[i])[-1] not in 'aeɑiouj'):
             after[i] = base[i] + 'e'
             changes.append('consonant ezafe')
         if word in months and i and (w[i - 1] in ORDINALS):
-            if not bare(after[i - 1]).endswith('e') and (not spoken.split()[i - 1].endswith('،')):
+            if not bare(after[i - 1]).endswith('e') and not tokens[i - 1].endswith('،'):
                 after[i - 1] += 'e'
                 changes.append('ordinal ezafe')
             if word == 'مهر' and bare(after[i]) in ('mohr', 'mohre'):
@@ -161,10 +189,10 @@ def prepare(spoken, output, phones):
     if rule:
         changes.append(rule)
     if rule == 'gratitude':
-        tokens = new[2:].split()
-        rest, second = revise(' '.join(spoken.split()[3:]), ', ' + ' '.join(tokens[3:]))
+        phonetic_tokens = new[2:].split()
+        rest, second = revise(' '.join(tokens[3:]), ', ' + ' '.join(phonetic_tokens[3:]))
         if second == 'ordinal':
-            new = ', ' + ' '.join(tokens[:3]) + ' ' + rest[2:]
+            new = ', ' + ' '.join(phonetic_tokens[:3]) + ' ' + rest[2:]
             changes.append(second)
     if new.startswith(', q1') and w[0].startswith('ق'):
         changes.append('onset')

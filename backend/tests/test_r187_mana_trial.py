@@ -144,6 +144,24 @@ def test_previous_reader_gets_original_normalization_on_failure_and_can_recover(
     assert tts.synthesize("قرار ما ۲۳ مهر است.", "fa").model == engine.model_label
 
 
+@pytest.mark.parametrize("text", ["همهٔ بچه‌ها رسیدند.", "همۀ بچه‌ها رسیدند."])
+def test_mana_reads_explicit_ezafe_with_both_spellings(trial, text):
+    _, _, render = trial
+    first = tts.synthesize(text, "fa", scope=(1, 2))
+    repeat = tts.synthesize("همه‌ی بچه‌ها رسیدند.", "fa", scope=(1, 2))
+    render.assert_called_once_with("همه‌ی بچه‌ها رسیدند.")
+    assert repeat.cached and repeat.audio == first.audio
+
+
+def test_written_ezafe_normalization_is_persian_and_idempotent(trial):
+    engine, _, _ = trial
+    text = "خانهٔ کوچک، حتماً روشن است."
+    normalized = "خانه‌ی کوچک، حتمن روشن است."
+    assert engine.normalize(text, "fa") == normalized
+    assert engine.normalize(normalized, "fa") == normalized
+    assert engine.normalize(text, "ar") == text
+
+
 def test_join_complete_sentences(trial):
     _, _, render = trial
     result = tts.synthesize("سلام. خوبی؟", "fa")

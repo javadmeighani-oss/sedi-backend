@@ -62,6 +62,38 @@ def test_ezafe_stays_after_final_consonant(text, raw, base):
     assert ph.bare(guide).startswith(", manbaʔe ")
 
 
+@pytest.mark.parametrize("text,raw,base,word,expected", [
+    ("خدا را شکر، همه سالم رسیدند.", "xoda ra $okr h/meye1 salem r/sid/nd",
+     "xˈodɑ rɑ ʃˈokr, hˈameː sˈɑlem rˈasidˌand.", "همه", "hame"),
+    ("امروز همه سالم برگشتند؟", "@emruz h/meye1 salem b/rg/$t/nd",
+     "ʔemrˈuz hˈameː sˈɑlem barɡˈaʃtand?", "همه", "hame"),
+    ("همه آماده بودند.", "h/meye1 @amade bud/nd",
+     "hˈameː ʔˈɑmˈɑdeː bˈuːdand.", "همه", "hame"),
+    ("همه خسته می‌آمدند.", "h/meye1 x/ste miam/d/nd",
+     "hˈameː xaste miɑmdand.", "همه", "hame"),
+    ("امیدوارم همه سالم بمانند.", "@omidvar/m h/meye1 salem beman/nd",
+     "ʔomidvɑram hˈameː sˈɑlem bemɑnand.", "همه", "hame"),
+    ("با همه دوستان صحبت کردم.", "ba h/meye1 dostan sohb/t k/rd/m",
+     "bɑ hˈameː dˈostɑn sˈohbat kˈardam.", "همه", "hameje"),
+    ("همه سالم‌ها برگشتند.", "h/meye1 salemha b/rg/$t/nd",
+     "hˈameː sˈɑlemhɑ barɡˈaʃtand.", "همه", "hameje"),
+    ("با همه سالم برگشتند.", "ba h/meye1 salem b/rg/$t/nd",
+     "bɑ hˈameː sˈɑlem barɡˈaʃtand.", "همه", "hameje"),
+    ("همه خوب می‌دانند.", "h/meye1 xub midan/nd",
+     "hˈameː xub midɑnand.", "همه", "hameje"),
+    ("همه، یک لحظه صبر کنید.", "h/meye1 yek l/hze s/br konid",
+     "hˈameː, jˈek lˈahzeː sˈabr kˈonid.", "همه", "hame,"),
+    ("خانه، سالم ماند.", "xaneye1 salem mand", "xˈɑneː, sˈɑlem mˈɑnd.", "خانه", "xɑne,"),
+    ("همه‌ی بچه‌ها رسیدند.", "h/meye1 b/cceha r/sid/nd",
+     "hˈameːjˈeː batʃtʃˈeːhɑ rˈasidˌand.", "همه‌ی", "hameje"),
+])
+def test_context_changes_only_false_ezafe(text, raw, base, word, expected):
+    _, guide, actions = ph.prepare(text, raw, lambda _: base)
+    phone = guide.removeprefix(", ").split()[ph.words(text).index(word)]
+    assert ph.bare(phone) == expected
+    assert ("pause" in actions) == ("،" in text)
+
+
 def test_reference_list_keeps_order_and_boundaries():
     text = "منابع منبع سوم منبع اول"
     _, guide, changes = ph.prepare(
