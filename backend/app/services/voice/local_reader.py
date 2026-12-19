@@ -11,7 +11,6 @@ image build time and their SHA-256 is checked here again; a missing or altered f
 from __future__ import annotations
 
 import ctypes
-import hashlib
 import io
 import json
 import os
@@ -21,12 +20,19 @@ import wave
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from backend.app.services.senses.models import ModelFile, ModelSpec
 from backend.app.services.senses.registry import EngineInfo, SenseUnavailable
 from backend.app.services.voice import fa_reading
 
 MODEL_REVISION = "6187d7638c4f22ec8b1ab79a07f7f369ffd94661"
 MODEL_SHA256 = "1485d0360f92045b8a682cdfefa9d072cec604399f9e4585edaa2dcf5b77130b"
 CONFIG_SHA256 = "7fd9193e5e1cc80d998535cee64b053e930f5cd28237bbcf9de9c9a7638b07c4"
+MODEL = ModelSpec(
+    source="https://huggingface.co/alifthi/persian-TTS",
+    revision=MODEL_REVISION,
+    license_id="CC-BY-4.0",  # backend/THIRD_PARTY_NOTICES.md
+    files=(ModelFile("model.onnx", MODEL_SHA256), ModelFile("model.onnx.json", CONFIG_SHA256)),
+)
 SPEAKER = "mana"
 DEFAULT_DIR = "/opt/sedi/voice"
 GAP_MS = 180  # a calm breath between two prepared chunks
@@ -36,14 +42,6 @@ PEAK = 30000
 
 def _dir() -> Path:
     return Path(os.environ.get("SEDI_LOCAL_TTS_DIR") or DEFAULT_DIR)
-
-
-def _sha(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
 
 
 class _Espeak:
@@ -84,10 +82,23 @@ class _Espeak:
         return "".join(out).strip()
 
 
+_phoneme_lock = threading.Lock()
+_phoneme_engine = None
+
+
+def shared_phonemes(text: str) -> str:
+    """eSpeak maintains process-global voice state, even across separate ctypes handles."""
+    global _phoneme_engine
+    with _phoneme_lock:
+        if _phoneme_engine is None:
+            _phoneme_engine = _Espeak()
+        return _phoneme_engine(text)
+
+
 class LocalFaReader:
     info = EngineInfo(
         kind="speak", name="sedi_fa_local", version=f"vits-{MODEL_REVISION[:8]}-{SPEAKER}-r1", languages=frozenset({"fa"}),
-        on_sedi_server=True,
+        on_sedi_server=True, model=MODEL,
     )
     model_label = f"sedi-fa-vits@{MODEL_REVISION[:8]}"
 
@@ -99,13 +110,16 @@ class LocalFaReader:
         self._lock = threading.Lock()
 
     # -- readiness ---------------------------------------------------------------------------------------------------------
+    def file_status(self) -> str:
+        spec = self.info.model
+        return spec.verify(_dir()) if spec is not None else "unverified"
+
     def ready(self) -> bool:
         if self._session is not None and self._phonemize is not None and self._config is not None:
             return True
         if self._ready is None:
             try:
-                d = _dir()
-                self._ready = _sha(d / "model.onnx") == MODEL_SHA256 and _sha(d / "model.onnx.json") == CONFIG_SHA256
+                self._ready = self.file_status() == "verified"
             except Exception:  # noqa: BLE001 - missing files = not ready
                 self._ready = False
         return self._ready
@@ -114,7 +128,7 @@ class LocalFaReader:
         if self._config is None:
             self._config = json.loads((_dir() / "model.onnx.json").read_text(encoding="utf-8"))
         if self._phonemize is None:
-            self._phonemize = _Espeak()
+            self._phonemize = shared_phonemes
         if self._session is None:
             import onnxruntime as ort  # noqa: PLC0415
 

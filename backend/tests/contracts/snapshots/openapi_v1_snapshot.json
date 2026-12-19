@@ -8361,6 +8361,11 @@
       "SpeakBody": {
         "additionalProperties": false,
         "properties": {
+          "brief": {
+            "default": false,
+            "title": "Brief",
+            "type": "boolean"
+          },
           "turn_id": {
             "description": "The stored chat turn whose Sedi reply is read aloud (must belong to the caller)",
             "minimum": 1.0,

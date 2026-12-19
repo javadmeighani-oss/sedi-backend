@@ -1,5 +1,7 @@
 # app/main.py
 import os
+from asyncio import to_thread
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime
@@ -38,8 +40,15 @@ from backend.app.routers import memory_attachments, ops, schedule_done, status_r
 from backend.app.core import api_surface
 from backend.app.core.process_role import should_start_scheduler
 from backend.app.core.scheduler import start_scheduler  # For automatic notifications
+from backend.app.services.voice.mana_pilot import prepare_mana_pilot
 
 # ------------------ Create FastAPI Application ------------------
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    application.state.mana_pilot = await to_thread(prepare_mana_pilot)
+    yield
+
+
 app = FastAPI(
     title="Sedi Intelligent Health Assistant",
     description=(
@@ -48,6 +57,7 @@ app = FastAPI(
         "and integrates GPT-powered intelligence, adaptive memory, and emotional engagement."
     ),
     version="2.0.1",
+    lifespan=lifespan,
     # Pilot hardening: the API documentation is off unless SEDI_EXPOSE_DOCS is true (app.openapi() still works).
     **api_surface.docs_urls(os.environ),
 )

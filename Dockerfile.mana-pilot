@@ -1,0 +1,18 @@
+# syntax=docker/dockerfile:1
+# Build the existing backend Dockerfile as sedi-mana-base:local before this target.
+ARG SEDI_BASE_IMAGE=sedi-mana-base:local
+FROM ${SEDI_BASE_IMAGE} AS model-artifacts
+
+RUN python -m backend.scripts.package_mana_assets /opt/sedi/mana-pilot
+
+FROM ${SEDI_BASE_IMAGE} AS mana-pilot
+RUN python -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0+cpu' \
+    && python -m pip install --no-cache-dir -r backend/requirements-mana-local.txt \
+    && python -m pip check
+
+COPY --from=model-artifacts /opt/sedi/mana-pilot /opt/sedi/mana-pilot
+ENV SEDI_MANA_PILOT_ASSETS=/opt/sedi/mana-pilot \
+    HF_HUB_OFFLINE=1 \
+    HF_HUB_DISABLE_TELEMETRY=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    OMP_NUM_THREADS=1

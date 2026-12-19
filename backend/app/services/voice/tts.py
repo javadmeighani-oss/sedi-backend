@@ -21,13 +21,16 @@ from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError as Futur
 from dataclasses import dataclass, replace
 from typing import Any, Optional
 
+from backend.app import sedi_copy
 from backend.app.services.senses import registry
+from backend.app.services.senses.models import ModelSpec
 from backend.app.services.senses.registry import EngineInfo, SenseUnavailable
 from backend.app.services.voice import local_reader
 from backend.app.services.voice import speech_style as style
 from backend.app.services.voice import speech_text
 
 MAX_PARALLEL = 3
+PUBLIC_PHRASES = ("session.hello_noname", "voice.public.greeting", "voice.public.checking", "voice.public.understood")
 REQUEST_TIMEOUT_S = 60
 CACHE_MAX = 32
 CACHE_TTL_S = 20 * 60
@@ -52,7 +55,7 @@ class SpeechResult:
 
 
 _cache: "OrderedDict[str, tuple[float, SpeechResult]]" = OrderedDict()
-_inflight: dict[str, Future[Optional[SpeechResult]]] = {}
+_inflight: dict[str, Future[tuple[Optional[SpeechResult], bool]]] = {}
 _lock = threading.Lock()
 
 
@@ -121,12 +124,45 @@ def synthesize(
     parts, truncated = speech_text.chunks(spoken)
     if not parts:
         raise SpeechUnavailable("NOTHING_TO_SPEAK")
-    engines = [e for e in registry.chain("speak", lang, own_first=_own_first) if e.ready()]
-    if not engines:
-        raise SpeechUnavailable("NO_ENGINE")
-    # The first engine of the chain names the cache entry: switching engines never replays the other engine's audio.
-    fields = [str(scope), engines[0].cache_id(), lang, spoken]
-    key = hashlib.sha256("\x1f".join(fields).encode("utf-8")).hexdigest()
+    local_only = lang == "fa" and bool(mana_pilot_assets())
+    engines = [
+        e for e in registry.chain("speak", lang, own_first=_own_first)
+        if (not local_only or e.info.on_sedi_server) and e.ready()
+    ]
+    reason = "NO_ENGINE"
+    for position, engine in enumerate(engines):
+        try:
+            # Only exact original catalog text can reuse a prebuilt clip. No request fills this bank.
+            if isinstance(engine, _OwnReader):
+                clip = engine.public_clip(text, lang)
+                if clip is not None:
+                    return clip
+                # If only the backup can read this fixed phrase, avoid repeating a failed
+                # preparation. Never skip to a provider, a user cache or an unready reader.
+                if engine.public_miss(text, lang) and position + 1 < len(engines):
+                    backup = engines[position + 1]
+                    if isinstance(backup, _OwnReader):
+                        clip = backup.public_clip(text, lang)
+                        if clip is not None:
+                            return clip
+            # Optional pronunciation cues precede numeric expansion for this engine only.
+            reading, segments, cut = spoken, parts, truncated
+            normalize = getattr(engine, "normalize", None)
+            if normalize is not None:
+                reading = speech_text.prepare(normalize(speech_text.clean(text), lang), lang)
+                segments, cut = speech_text.chunks(reading)
+                if not segments:
+                    raise SenseUnavailable("NOTHING_TO_SPEAK")
+            fields = [str(scope), engine.cache_id(), lang, reading]
+            key = hashlib.sha256("\x1f".join(fields).encode("utf-8")).hexdigest()
+            return _read_cached(key, engine, segments, cut, lang, client)
+        except SenseUnavailable as exc:
+            reason = str(exc)
+    raise SpeechUnavailable(reason)
+
+
+def _read_cached(key: str, engine: Any, parts: list[str], truncated: bool, lang: str, client: Any) -> SpeechResult:
+    """Share one producer attempt. Each caller retains its own fallback policy."""
     # A cache miss and ownership of the work must be decided atomically.
     with _lock:
         hit = _cache.get(key)
@@ -142,18 +178,24 @@ def synthesize(
 
     if not owner:
         try:
-            shared = pending.result(timeout=REQUEST_TIMEOUT_S)
+            shared, retryable = pending.result(timeout=REQUEST_TIMEOUT_S)
         except FutureTimeout:
             # The original call still owns the work. Never start another on timeout.
             raise SpeechUnavailable("WAIT_TIMEOUT") from None
         if shared is None:
+            if retryable:
+                raise SenseUnavailable("SYNTHESIS_FAILED")
             raise SpeechUnavailable("SYNTHESIS_FAILED")
         return _replay(shared)
 
     result = None
+    retryable = False
     try:
-        result = _read(engines, parts, truncated, lang, client)
+        result = engine.read(parts, truncated, lang, client)
         return result
+    except (SpeechUnavailable, SenseUnavailable) as exc:
+        retryable = True
+        raise SenseUnavailable(str(exc) or type(exc).__name__) from None
     finally:
         # Release waiters even on failure, without sharing provider exceptions or tracebacks.
         with _lock:
@@ -162,32 +204,32 @@ def synthesize(
                 _cache[key] = (time.monotonic(), result)
                 while len(_cache) > CACHE_MAX:
                     _cache.popitem(last=False)
-        pending.set_result(result)
+        pending.set_result((result, retryable))
 
 
 def local_fa_enabled() -> bool:
     return os.environ.get("SEDI_VOICE_LOCAL_FA_ENABLED", "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def mana_pilot_assets() -> str:
+    """The pilot image supplies a bundle path. The current local-voice switch still gates it."""
+    return os.environ.get("SEDI_MANA_PILOT_ASSETS", "").strip() if local_fa_enabled() else ""
+
+
 def _own_first(language: str) -> bool:
     return language == "fa" and local_fa_enabled()
-
-
-def _read(engines: list, parts: list[str], truncated: bool, lang: str, client: Any) -> SpeechResult:
-    """Walk the chain: the first engine that reads wins; a failing one hands over to the next (no text, no audio in any error)."""
-    reason = "NO_ENGINE"
-    for engine in engines:
-        try:
-            return engine.read(parts, truncated, lang, client)
-        except (SpeechUnavailable, SenseUnavailable) as exc:
-            reason = str(exc) or type(exc).__name__
-    raise SpeechUnavailable(reason)
 
 
 class _HostedReader:
     """The hosted reader (gpt-audio family, settings in speech_style): all three languages, the fallback of Sedi's own engine."""
 
     info = EngineInfo(kind="speak", name="hosted_reader", version="hosted", languages=frozenset({"fa", "ar", "en"}), on_sedi_server=False)
+
+    def audit_info(self) -> EngineInfo:
+        return replace(
+            self.info, version=style.STYLE_VERSION,
+            model=ModelSpec(source=style.model(), revision=None, license_id="LicenseRef-ProviderTerms"),
+        )
 
     def ready(self) -> bool:
         return True
@@ -205,9 +247,48 @@ class _OwnReader:
     def __init__(self, engine: Any) -> None:
         self.engine = engine
         self.info = engine.info
+        self.normalize = getattr(engine, "normalize", None)
+        self._public: dict[tuple[str, str, str], SpeechResult] = {}
+        self._unavailable: set[tuple[str, str, str]] = set()
+        self._public_lock = threading.Lock()
+
+    def prepare_public(self, *, missing_for: Optional["_OwnReader"] = None) -> int:
+        """One process-local copy per fixed Persian phrase. Never use hosted fallback here."""
+        with self._public_lock:
+            if not self.info.on_sedi_server or "fa" not in self.info.languages or not self.ready():
+                return 0
+            for name in PUBLIC_PHRASES:
+                text = sedi_copy.raw(name, "fa")
+                if not isinstance(text, str) or not text or "{" in text or "}" in text:
+                    continue
+                if missing_for is not None and not missing_for.public_miss(text, "fa"):
+                    continue
+                key = (self.cache_id(), "fa", text)
+                if key in self._public:
+                    continue
+                try:
+                    reading = self.normalize(text, "fa") if self.normalize else text
+                    parts, cut = speech_text.chunks(speech_text.prepare(reading, "fa"))
+                    if parts and not cut:
+                        self._public[key] = self.read(parts, False, "fa", None)
+                        self._unavailable.discard(key)
+                except Exception:  # an optional clip must never prevent other clips or ordinary playback
+                    self._unavailable.add(key)
+            return len(self._public)
+
+    def public_clip(self, text: str, language: str) -> Optional[SpeechResult]:
+        value = self._public.get((self.cache_id(), language, text))
+        return _replay(value) if value is not None else None
+
+    def public_miss(self, text: str, language: str) -> bool:
+        return (self.cache_id(), language, text) in self._unavailable
 
     def ready(self) -> bool:
         return bool(self.engine.ready())
+
+    def file_status(self) -> str:
+        probe = getattr(self.engine, "file_status", None)
+        return probe() if probe else "unverified"
 
     def cache_id(self) -> str:
         return "\x1f".join([self.info.name, self.info.version])
@@ -225,6 +306,31 @@ class _OwnReader:
 def use_own_engine(engine: Any) -> None:
     """Registers (or replaces) Sedi's own Persian engine in the chain. Tests pass a fake with the same contract."""
     registry.register(_OwnReader(engine))
+
+
+def start_local_trial(engine: Any, *, prepare_phrases: bool = False) -> bool:
+    """Explicit trial startup only. Keep the current chain usable until the probe succeeds."""
+    if not local_fa_enabled() or not engine.info.on_sedi_server or engine.info.kind != "speak":
+        return False
+    if "fa" not in engine.info.languages or engine.info.name == local_reader.LocalFaReader.info.name:
+        return False
+    try:
+        engine.warm_up()
+        if not local_fa_enabled() or not engine.ready() or engine.file_status() != "verified":
+            return False
+    except Exception:  # an optional trial must not block startup or expose loader details
+        return False
+    reader = _OwnReader(engine)
+    if prepare_phrases:
+        reader.prepare_public()
+        for backup in registry.engines("speak"):
+            if isinstance(backup, _OwnReader) and backup.info.name != reader.info.name and backup.ready():
+                backup.prepare_public(missing_for=reader)
+                break
+        if not local_fa_enabled() or not reader.ready():
+            return False
+    registry.register(reader, first=True)
+    return True
 
 
 registry.register(_HostedReader())

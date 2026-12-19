@@ -11,8 +11,51 @@ from __future__ import annotations
 import re
 from typing import List, Tuple
 
+from backend.app import sedi_copy
+
 MAX_CHARS = 1500
 CHUNK_CHARS = 380
+
+# Only a trailing bibliography of neutral, standalone references is eligible.
+# Free-form link labels may themselves contain instructions, dates or warnings.
+_SOURCE_HEADINGS = {
+    "fa": {"منابع", "منابع و پیوندها"},
+    "ar": {"المصادر", "المراجع"},
+    "en": {"sources", "references"},
+}
+_CITATION = re.compile(r"(?:[-*•] |\d{1,2}[.)] )?\[([^\[\]]{1,64})\]\(https?://[^\s()]+\)")
+_NEUTRAL_LABEL = re.compile(
+    r"(?:(?:منبع|مرجع|المصدر|المرجع|source|reference) (?:[0-9۰-۹٠-٩]{1,2}|اول|دوم|سوم|چهارم|پنجم)"
+    r"|سازمان جهانی بهداشت|منظمة الصحة العالمية|World Health Organization|WHO|NHS|CDC|Mayo Clinic"
+    r"|(?:[a-z0-9-]+\.)+[a-z]{2,12})", re.I | re.ASCII
+)
+
+
+def brief_reading(text: str, language: str) -> str:
+    """Keep the entire answer. Replace an explicit reference list only if speech is shorter."""
+    headings = _SOURCE_HEADINGS.get(language)
+    if not headings or "\n" not in text or len(text) > 16000:
+        return text
+    lines = text.splitlines(keepends=True)
+    count = 0
+    for index in range(len(lines)-1, -1, -1):
+        line = lines[index].strip()
+        if not line:
+            continue
+        if line.strip("#* :").casefold() in headings:
+            body = "".join(lines[:index]).rstrip()
+            if count < 2 or not body or body[-1] not in ".!؟?":
+                return text
+            result = body + "\n" + sedi_copy.t("voice.brief.sources", language)
+            short_length = len(prepare(result, language))
+            if short_length <= MAX_CHARS and short_length < len(prepare(text, language)):
+                return result
+            return text
+        match = _CITATION.fullmatch(line)
+        if not match or not _NEUTRAL_LABEL.fullmatch(match[1]):
+            return text
+        count += 1
+    return text
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 

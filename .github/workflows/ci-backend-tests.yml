@@ -116,7 +116,16 @@ jobs:
             -q
 
       - name: Run voice playback, concurrent session accounting and own speaking engine tests
-        run: python -m pytest -q backend/tests/test_r185_v1b_speaker.py backend/tests/test_r187_speaking_engine.py --tb=short
+        run: >-
+          python -m pytest -q
+          backend/tests/test_r185_v1b_speaker.py
+          backend/tests/test_r185_v1d_history_voice.py
+          backend/tests/test_r187_speaking_engine.py
+          backend/tests/test_r187_model_inventory.py
+          backend/tests/test_r187_mana_trial.py
+          backend/tests/test_r187_mana_standalone.py
+          backend/tests/test_r187_public_speech.py
+          --tb=short
 
       # Run from repo root so backend.app = outer backend (nested backend/backend/ would else be used)
       - name: Compile acceptance test
