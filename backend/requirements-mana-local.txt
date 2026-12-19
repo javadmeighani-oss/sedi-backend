@@ -1,0 +1,11 @@
+# Optional CPU speech trial, Python 3.12. Not included in the server build.
+# Use the approved CPU distribution of torch for the target platform.
+torch==2.8.0+cpu
+transformers==4.53.3
+huggingface-hub==0.33.4
+safetensors==0.5.3
+tokenizers==0.21.4
+numpy==2.5.5
+onnxruntime==1.32.0
+protobuf==7.36.2
+espeakng-loader==0.2.4

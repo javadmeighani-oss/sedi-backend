@@ -7,7 +7,7 @@ Usage is metered as ``voice_assistant`` (replies <15 min apart = one conversatio
 import os
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy.orm import Session
 
 from backend.app import models
@@ -16,7 +16,7 @@ from backend.app.routers.auth_otp import get_current_user
 from backend.app.services.i6.consent_service import PERM_READ, has_permission
 from backend.app.services.i7.retention import eligible_raw_filter
 from backend.app.services.plans import entitlements as plans
-from backend.app.services.voice import tts
+from backend.app.services.voice import speech_text, tts
 
 router = APIRouter()
 
@@ -27,6 +27,7 @@ def speak_enabled() -> bool:
 
 class SpeakBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    brief: StrictBool = False
     turn_id: int = Field(..., ge=1, description="The stored chat turn whose Sedi reply is read aloud (must belong to the caller)")
 
 
@@ -58,15 +59,19 @@ def speak(body: SpeakBody, auth_user: models.User = Depends(get_current_user), d
     if not text:
         raise HTTPException(status_code=422, detail="NOTHING_TO_SPEAK")
     plans.require(db, auth_user.id, "voice_assistant")  # 429 only when enforcement is ON and a cap is set (none today)
+    lang = _lang(turn, auth_user)
+    reading = speech_text.brief_reading(text, lang) if body.brief else text
     try:
-        res = tts.synthesize(text, _lang(turn, auth_user), scope=(auth_user.id, turn.id))
+        res = tts.synthesize(reading, lang, scope=(auth_user.id, turn.id))
     except tts.SpeechUnavailable:
         raise HTTPException(status_code=503, detail="SPEECH_UNAVAILABLE")
     plans.record(db, auth_user.id, "voice_assistant", model=res.model, tokens_in=res.tokens_in, tokens_out=res.tokens_out)
     return Response(
         content=res.audio,
         media_type=res.mime,
-        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Sedi-Speech-Truncated": "1" if res.truncated else "0"},
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                 "X-Sedi-Speech-Truncated": "1" if res.truncated else "0",
+                 "X-Sedi-Speech-Brief": "1" if reading != text else "0"},
     )
 
 

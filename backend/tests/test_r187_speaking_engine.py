@@ -5,6 +5,7 @@ import io
 import os
 import threading
 import wave
+from concurrent.futures import Future, ThreadPoolExecutor
 
 import numpy as np
 import pytest
@@ -124,6 +125,116 @@ def test_switching_the_engine_never_replays_the_other_engines_audio(chain, monke
     monkeypatch.setenv("SEDI_VOICE_LOCAL_FA_ENABLED", "1")
     second = tts.synthesize("سلام", "fa", client=object())
     assert first.audio != second.audio and not second.cached
+
+
+def test_fallback_reused_only_after_primary_retry_in_same_scope(chain, monkeypatch):
+    hosted, use = chain
+    own = use(_FakeOwn(fail="BUSY"))
+    monkeypatch.setenv("SEDI_VOICE_LOCAL_FA_ENABLED", "1")
+
+    def speak(scope):
+        return tts.synthesize("سلام", "fa", client=object(), scope=scope)
+
+    first = speak((1, 2))
+    replay = speak((1, 2))
+    assert first.tokens_out == 7 and replay.cached and replay.tokens_out == 0
+    assert len(own.calls) == 2 and len(hosted) == 1
+    for scope in ((2, 2), (1, 3)):
+        assert not speak(scope).cached
+    own.fail = None
+    recovered = speak((1, 2))
+    assert recovered.audio.startswith(b"RIFFown") and not recovered.cached
+    assert speak((1, 2)).cached and len(hosted) == 3
+
+
+def test_fallback_cache_tracks_hosted_style(chain, monkeypatch):
+    hosted, use = chain
+    use(_FakeOwn(fail="BUSY"))
+    monkeypatch.setenv("SEDI_VOICE_LOCAL_FA_ENABLED", "1")
+    tts.synthesize("سلام", "fa", client=object())
+    monkeypatch.setattr(tts.style, "STYLE_VERSION", "updated")
+    assert not tts.synthesize("سلام", "fa", client=object()).cached
+    assert len(hosted) == 2
+
+
+def test_recovery_during_hosted_work_and_shared_hosted_billing(chain, monkeypatch):
+    hosted, use = chain
+    own = use(_FakeOwn(fail="BUSY"))
+    monkeypatch.setenv("SEDI_VOICE_LOCAL_FA_ENABLED", "1")
+    started, joined, release = threading.Event(), threading.Event(), threading.Event()
+    chunk = tts._speak_chunk
+
+    class ObservedFuture(Future):
+        def result(self, timeout=None):
+            joined.set()
+            return super().result(timeout)
+
+    def blocked(*args):
+        started.set()
+        assert release.wait(10)
+        return chunk(*args)
+
+    def speak():
+        return tts.synthesize("سلام", "fa", scope=(1, 2), client=object())
+
+    monkeypatch.setattr(tts, "Future", ObservedFuture)
+    monkeypatch.setattr(tts, "_speak_chunk", blocked)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        first = pool.submit(speak)
+        try:
+            assert started.wait(3)
+            own._ready = False
+            second = pool.submit(speak)
+            assert joined.wait(3)
+            own._ready, own.fail = True, None
+            recovered = pool.submit(speak).result(timeout=3)
+            assert recovered.audio.startswith(b"RIFFown") and not recovered.cached
+        finally:
+            release.set()
+        a, b = first.result(), second.result()
+    assert a.audio == b.audio and a.tokens_out == 7 and b.cached and b.tokens_out == 0
+    assert len(hosted) == 1 and speak().audio == recovered.audio
+
+
+@pytest.mark.parametrize("timeout", [False, True])
+def test_shared_local_failure_allows_fallback_but_wait_timeout_does_not(chain, monkeypatch, timeout):
+    hosted, use = chain
+    own = use(_FakeOwn(fail="BUSY"))
+    monkeypatch.setenv("SEDI_VOICE_LOCAL_FA_ENABLED", "1")
+    started, joined, release = threading.Event(), threading.Event(), threading.Event()
+    speak = own.speak
+
+    def blocked(*args):
+        started.set()
+        assert release.wait(10)
+        return speak(*args)
+
+    class ObservedFuture(Future):
+        def result(self, timeout=None):
+            joined.set()
+            return super().result(timeout)
+
+    monkeypatch.setattr(own, "speak", blocked)
+    monkeypatch.setattr(tts, "Future", ObservedFuture)
+    if timeout:
+        monkeypatch.setattr(tts, "REQUEST_TIMEOUT_S", 0)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(tts.synthesize, "سلام", "fa", client=object())
+        try:
+            assert started.wait(3)
+            second = pool.submit(tts.synthesize, "سلام", "fa", client=object())
+            assert joined.wait(3)
+            if timeout:
+                with pytest.raises(tts.SpeechUnavailable, match="WAIT_TIMEOUT"):
+                    second.result(timeout=3)
+                assert not hosted
+        finally:
+            release.set()
+        results = [first.result()] if timeout else [first.result(), second.result()]
+    assert len(own.calls) == len(hosted) == 1
+    assert sum(r.tokens_out for r in results) == 7
+    assert all(r.audio.startswith(b"HOSTED:") for r in results)
+    assert not tts._inflight
 
 
 def test_when_every_engine_fails_the_caller_gets_speech_unavailable(chain, monkeypatch):

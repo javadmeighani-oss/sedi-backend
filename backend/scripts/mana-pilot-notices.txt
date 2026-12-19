@@ -1,0 +1,25 @@
+Mana pilot model sources
+
+Mana-Persian-Piper, Mahta Fetrat, revision ad9dd8518bedf517bd7cbc9f63b8e5c844bf5bc0:
+https://huggingface.co/MahtaFetrat/Mana-Persian-Piper/tree/ad9dd8518bedf517bd7cbc9f63b8e5c844bf5bc0
+The model card labels the release MIT and identifies the Mana-TTS data.
+The card metadata names rhasspy/piper-voices. Its description identifies the Amir base checkpoint:
+https://huggingface.co/SadeghK/persian-text-to-speech/tree/main/farsi/amir
+The SadeghK repository labels the checkpoint Apache-2.0 and credits its source speaker in the model card.
+https://huggingface.co/SadeghK/persian-text-to-speech
+Dataset card: https://huggingface.co/datasets/MahtaFetrat/Mana-TTS
+
+Homo-GE2PE-Persian, revision 9587f1e7966e41eaa0c514453cff7fb89db3473e:
+https://huggingface.co/MahtaFetrat/Homo-GE2PE-Persian/tree/9587f1e7966e41eaa0c514453cff7fb89db3473e
+The repository labels the release MIT. Its notice credits Elnaz Rahmati (2025, MIT)
+and Google LLC (ByT5, Apache 2.0):
+https://huggingface.co/MahtaFetrat/Homo-GE2PE-Persian/blob/9587f1e7966e41eaa0c514453cff7fb89db3473e/NOTICE.md
+Applicable upstream license texts:
+https://huggingface.co/MahtaFetrat/Homo-GE2PE-Persian/tree/9587f1e7966e41eaa0c514453cff7fb89db3473e/LICENSES
+
+eSpeak NG is supplied as a shared library by espeakng-loader 0.2.4.
+https://github.com/espeak-ng/espeak-ng
+The existing fallback remains alifthi/persian-TTS revision 6187d7638c4f22ec8b1ab79a07f7f369ffd94661.
+https://huggingface.co/alifthi/persian-TTS/tree/6187d7638c4f22ec8b1ab79a07f7f369ffd94661
+
+This source inventory describes the internal CI image. Distribution review is a separate release item.

@@ -121,6 +121,27 @@ def iter_strings():
 # ----------------------------------------------------------------------------------------------------------------
 CATALOG: Dict[str, Dict[str, Any]] = {
 
+    'voice.public.greeting': {
+        'fa': 'سلام، خوشحالم که صحبت می‌کنیم.',
+        'ar': 'أهلاً، يسعدني أن نتحدث.',
+        'en': 'Hello, I am glad we are talking.',
+    },
+    'voice.public.checking': {
+        'fa': 'یک لحظه، بررسی می‌کنم.',
+        'ar': 'لحظة من فضلك، سأتحقق من ذلك.',
+        'en': 'One moment, I am checking.',
+    },
+    'voice.public.understood': {
+        'fa': 'متوجه شدم.',
+        'ar': 'فهمت.',
+        'en': 'I understand.',
+    },
+    'voice.brief.sources': {
+        'fa': 'منابع را در متن پیام می‌بینی.',
+        'ar': 'تجد المصادر في نص الرسالة.',
+        'en': 'The sources are in the written message.',
+    },
+
     # ---- reminder --------------------------------------------------------------
     'reminder.event.title': {
         'fa': 'یادآوری از صدی',
