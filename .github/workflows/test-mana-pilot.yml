@@ -37,9 +37,10 @@ jobs:
         run: |
           docker build --tag sedi-mana-base:local .
           docker build --file Dockerfile.mana-pilot --tag sedi-mana-pilot:ci .
-      - name: Read synthetic text and validate WAV, cache and reader identity
+      - name: Read synthetic text within a CPU and memory limit
         run: |
           docker run --rm --network none \
+            --cpus 2 --memory 1g --memory-swap 1g \
             --env SEDI_VOICE_LOCAL_FA_ENABLED=1 \
             sedi-mana-pilot:ci python -m backend.scripts.smoke_mana_pilot
 
