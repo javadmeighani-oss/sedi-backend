@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   linux-image:
-    name: Linux image and offline speech
+    name: Linux image, transfer rehearsal and offline speech
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
@@ -36,13 +36,71 @@ jobs:
       - name: Build current backend and experimental image locally
         run: |
           docker build --tag sedi-mana-base:local .
-          docker build --file Dockerfile.mana-pilot --tag sedi-mana-pilot:ci .
-      - name: Read synthetic text within a CPU and memory limit
+          docker build --file Dockerfile.mana-pilot --tag sedi-mana-pilot:ci \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
+      - name: Verify the archive and reload the exact candidate
+        shell: bash
         run: |
+          set -euo pipefail
+          archive="${RUNNER_TEMP}/sedi-mana-pilot.tar"
+          image="sedi-mana-pilot:ci"
+          before="$(docker image inspect --format '{{.Id}}' "$image")"
+          base_id="$(docker image inspect --format '{{.Id}}' sedi-mana-base:local)"
+          test "$before" != "$base_id"
+          tested_sha="$(git rev-parse HEAD)"
+          docker image save --output "$archive" "$image"
+          sha256sum "$archive" > "$archive.sha256"
+          sha256sum --check "$archive.sha256"
+          docker image rm "$image"
+          if docker image inspect "$image" > /dev/null 2>&1; then
+            echo "::error::Pilot image tag remained after removal"
+            exit 1
+          fi
+          docker image load --input "$archive"
+          test "$(docker image inspect --format '{{.Id}}' "$image")" = "$before"
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$tested_sha"
+          test "$(docker image inspect --format '{{.Id}}' sedi-mana-base:local)" = "$base_id"
+          jq -n \
+            --arg checkout_sha "$tested_sha" \
+            --arg pilot_image_id "$before" \
+            --arg base_image_id "$base_id" \
+            --arg archive_sha256 "$(cut -d' ' -f1 "$archive.sha256")" \
+            --argjson archive_bytes "$(stat -c '%s' "$archive")" \
+            '{checkout_sha:$checkout_sha, pilot_image_id:$pilot_image_id, base_image_id:$base_image_id,
+              archive_sha256:$archive_sha256, archive_bytes:$archive_bytes, reload_verified:true}' \
+            > "${RUNNER_TEMP}/mana-transfer.json"
+          cat "${RUNNER_TEMP}/mana-transfer.json"
+      - name: Read synthetic text with the restored image
+        shell: bash
+        run: |
+          set -euo pipefail
           docker run --rm --network none \
             --cpus 2 --memory 1g --memory-swap 1g \
             --env SEDI_VOICE_LOCAL_FA_ENABLED=1 \
-            sedi-mana-pilot:ci python -m backend.scripts.smoke_mana_pilot
+            sedi-mana-pilot:ci python -m backend.scripts.smoke_mana_pilot \
+            | tee "${RUNNER_TEMP}/mana-smoke.json"
+      - name: Verify ordinary startup and local fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --network none \
+            --env SEDI_VOICE_LOCAL_FA_ENABLED=0 sedi-mana-base:local python -c \
+            'from backend.app.services.voice.mana_pilot import prepare_mana_pilot; assert prepare_mana_pilot() == "disabled"; print("BASE_IMAGE_PILOT=DISABLED")'
+          docker run --rm --network none \
+            --cpus 2 --memory 1g --memory-swap 1g \
+            --env SEDI_VOICE_LOCAL_FA_ENABLED=1 \
+            --env SEDI_MANA_PILOT_ASSETS=/opt/sedi/missing-pilot-bundle \
+            sedi-mana-pilot:ci python -c \
+            'from backend.app.services.voice import local_reader, tts; from backend.app.services.voice.mana_pilot import prepare_mana_pilot; assert prepare_mana_pilot() == "unavailable"; r = tts.synthesize("سلام.", "fa", scope=(1, 1)); assert r.model == local_reader.LocalFaReader.model_label and not r.tokens_in and not r.tokens_out; print("FAILED_PILOT_LOCAL_FALLBACK=PASS")'
+      - name: Publish test evidence only
+        uses: actions/upload-artifact@v4
+        with:
+          name: mana-pilot-evidence
+          path: |
+            ${{ runner.temp }}/mana-transfer.json
+            ${{ runner.temp }}/mana-smoke.json
+          if-no-files-found: error
+          retention-days: 7
 
   postgres-voice:
     name: Voice routes on disposable PostgreSQL
